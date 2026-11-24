@@ -1,0 +1,26 @@
+/*
+ * Design tokens: the only place colours and type sizes are defined.
+ * ISA-101 rule: grey is normal; colour appears only when something is wrong.
+ */
+:root {
+  /* Palette */
+  --panel: #d5d8da; /* page: the cabinet's steel grey */
+  --face: #eef0f1; /* instrument faces where values sit */
+  --ink: #1f2428; /* values and primary text */
+  --graphite: #5e666c; /* labels, units, times */
+  --caution: #c98a00; /* abnormal, not failed (stale) — fills only, never text */
+  --fault: #b3261e; /* failed (backend unreachable) */
+  --on-fault: #ffffff; /* text on a fault fill */
+
+  /* Type: one family, a classical scale (14 / 16 / 21 / 72) */
+  --font: "B612", system-ui, sans-serif;
+  --size-small: 0.875rem;
+  --size-body: 1rem;
+  --size-label: 1.3125rem;
+  --size-value: 4.5rem;
+
+  /* Spacing */
+  --gap: 1rem;
+  --gap-large: 2rem;
+  --edge: 4px; /* width of a state edge on a face */
+}

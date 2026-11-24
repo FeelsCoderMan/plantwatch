@@ -1,0 +1,75 @@
+.panel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+  align-items: flex-start;
+}
+
+.problem {
+  flex-basis: 100%;
+  padding: var(--gap) var(--gap-large);
+  background: var(--fault);
+  color: var(--on-fault);
+  font-weight: 700;
+}
+
+.note {
+  flex-basis: 100%;
+  color: var(--graphite);
+}
+
+.face {
+  flex: 1 1 16rem;
+  max-width: 24rem;
+  padding: var(--gap) var(--gap-large) var(--gap) calc(var(--gap-large) - var(--edge));
+  background: var(--face);
+  border-left: var(--edge) solid transparent;
+  border-radius: 2px;
+}
+
+.face[data-state="stale"] {
+  border-left-color: var(--caution);
+}
+
+.label {
+  font-size: var(--size-label);
+  font-weight: 400;
+  color: var(--graphite);
+}
+
+.reading {
+  display: flex;
+  align-items: baseline;
+  gap: 0.25em;
+  font-variant-numeric: tabular-nums;
+}
+
+.value {
+  font-size: var(--size-value);
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.face[data-state="stale"] .value {
+  color: var(--graphite);
+}
+
+.unit {
+  font-size: var(--size-label);
+  color: var(--graphite);
+}
+
+.time {
+  display: flex;
+  gap: 0.5em;
+  align-items: center;
+  font-size: var(--size-small);
+  color: var(--graphite);
+}
+
+.staleTag {
+  padding: 0 0.4em;
+  background: var(--caution);
+  color: var(--ink);
+  font-weight: 700;
+}
