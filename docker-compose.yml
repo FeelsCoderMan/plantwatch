@@ -1,5 +1,10 @@
 name: plantwatch
 
+# The frontend keeps its own compose file and .env (its single source of truth).
+include:
+  - path: frontend/compose.yml
+    env_file: frontend/.env
+
 services:
   postgres:
     image: postgres:18-alpine

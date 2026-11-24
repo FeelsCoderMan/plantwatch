@@ -1,0 +1,20 @@
+# Included from the root docker-compose.yml with env_file: frontend/.env, so
+# ${...} here resolves from frontend/.env (and BACKEND_HTTP_PORT from backend/.env).
+services:
+  frontend:
+    build:
+      context: .
+    environment:
+      FRONTEND_HTTP_PORT: ${FRONTEND_HTTP_PORT:?run make env}
+      BACKEND_HTTP_PORT: ${BACKEND_HTTP_PORT:?run make env} # the only backend value this container sees
+    ports:
+      - "${FRONTEND_HOST_PORT:?run make env}:${FRONTEND_HTTP_PORT:?run make env}"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      # 127.0.0.1, not localhost: localhost resolves to IPv6 first, and nginx listens on IPv4.
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:$${FRONTEND_HTTP_PORT}/ || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
