@@ -46,7 +46,9 @@ func runStep(ctx context.Context, log *logger.Logger, step func() error, doneEve
 
 // all returns the migration chain in the order it must be applied.
 func all() []*gormigrate.Migration {
-	return []*gormigrate.Migration{}
+	return []*gormigrate.Migration{
+		createMeasurements(),
+	}
 }
 
 // runner builds the migrator: transactional, refusing unknown applied IDs.
