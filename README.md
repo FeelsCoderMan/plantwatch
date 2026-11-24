@@ -2,15 +2,16 @@
 
 An operator console and Go backend for simulated industrial devices on Modbus TCP: live values, relay control and automatic fan control.
 
-> **Status:** early skeleton. The Go backend starts against Postgres, migrates its schema, and serves health probes. The Simulator serves the temperature/humidity Sensor over Modbus TCP, and the backend Polls it every second and stores each Measurement. The React UI, auth, and metrics land in later steps. The full README (architecture, register map, API, credentials, trade-offs) comes with the Core release.
+> **Status:** early skeleton. The Go backend starts against Postgres, migrates its schema, and serves health probes. The Simulator serves the temperature/humidity Sensor over Modbus TCP, and the backend Polls it every second and stores each Measurement. The React console shows the latest Measurements, refreshed every second. Auth and metrics land in later steps. The full README (architecture, register map, API, credentials, trade-offs) comes with the Core release.
 
 ## Run it
 
 Requirements: Docker with Compose v2, `make`, `openssl`.
 
 ```sh
-make env              # create backend/.env from backend/.env.example (generates secrets)
+make env              # create backend/.env and frontend/.env from their .env.example (generates secrets)
 docker compose up     # or: make up (rebuilds images first)
+# then open the console: http://localhost:13000
 ```
 
 `make env` never overwrites an existing `.env`. It fills every variable marked `# REQUIRED:` with a random value and links the repo-root `.env` to `backend/.env`. That way, Docker Compose and the containers read the same file: **`backend/.env` is the single source of truth**. Every setting is required, and nothing has a built-in default. Without `make env`, Compose stops with `run make env`.
@@ -19,6 +20,7 @@ docker compose up     # or: make up (rebuilds images first)
 
 | Service | Host port | What it is |
 |---|---|---|
+| `frontend` | **13000** (`FRONTEND_HOST_PORT`) | The operator console (React, served by nginx, which proxies `/api` to the backend) |
 | `backend` | **18080** (`BACKEND_HOST_PORT`) | Go HTTP server |
 | `postgres` | 5432 on `127.0.0.1` only (`POSTGRES_HOST_PORT`) | Device database, published for local inspection |
 | `modbus-sim` | 5020 on `127.0.0.1` only (`MODBUS_SENSOR_HOST_PORT`) | The Simulator: the Sensor over Modbus TCP |
@@ -72,14 +74,31 @@ The backend keeps one long-lived Modbus connection per Device and Polls it every
 
 Pollers hand each Poll's Measurements over a bounded queue to a single recorder that writes them to Postgres. **Polling never waits for storage:** if the database falls behind and the queue (64 Polls) is full, that Poll's Measurements are dropped with a `measurements_dropped` warning rather than delaying the next Poll. On shutdown the pollers stop first, then the recorder writes whatever is still queued.
 
+## Console (frontend)
+
+A React + TypeScript app built with Vite and served by nginx. The browser talks only to nginx, which forwards `/api` to the backend, so there's no CORS and no backend hostname in the app. The frontend has its own `frontend/.env`, included by Compose. The backend's port is read from `backend/.env`, its single source.
+
+The design follows **ISA-101**, the standard for "high-performance" control-room screens: **grey is normal, and colour appears only when something is wrong.**
+
+| State | What you see |
+|---|---|
+| Normal | Values in large type with their unit and the time they were measured |
+| Stale (a Measurement older than 3 s) | Amber edge and a "Stale" tag; the value dims |
+| Backend unreachable or too slow (2 s limit) | Red banner: "Can't reach the backend. Showing values from …"; the last values stay, marked Stale |
+| Backend answered with an error | Red banner naming the status, e.g. "The backend answered with an error (500)" |
+| Malformed answer | Red banner; the data is rejected at the boundary and never shown as `NaN` |
+| Nothing measured yet | "Waiting for the first measurement from the sensor." |
+
+The typeface is **B612** (designed for Airbus cockpit displays), bundled with the app so the console needs no third-party request. The frontend uses **TypeScript 6.0**, not 7.0, because typescript-eslint doesn't support 7 yet.
+
 ## Make targets
 
 | Target | Does |
 |---|---|
 | `make env` | Create `.env` files and the root `.env` link (never overwrites) |
 | `make up` / `make down` | Build and start / stop the stack |
-| `make test` | `go test -race ./...` in `backend/`, including database tests against a throwaway Postgres (Docker required; `go test -short` skips them) |
-| `make lint` | `golangci-lint` from its pinned Docker image |
+| `make test` | Every test: `backend-test` (`go test -race`, incl. database tests against a throwaway Postgres; Docker required, `go test -short` skips them) and `frontend-test` (Vitest) |
+| `make lint` | `backend-lint` (golangci-lint) and `frontend-lint` (type-check, ESLint, Prettier) |
 | `make fmt` | `gofmt` the backend |
 | `make migrate-up` / `make migrate-down` | Apply pending migrations / roll back the last one |
 
