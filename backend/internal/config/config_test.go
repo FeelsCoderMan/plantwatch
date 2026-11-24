@@ -146,6 +146,75 @@ func TestLoadMigrate(t *testing.T) {
 	}
 }
 
+func TestLoadSimulator(t *testing.T) {
+	tests := map[string]struct {
+		change       map[string]string
+		remove       []string
+		want         config.Simulator
+		wantProblems []string
+	}{
+		"valid environment, no database or HTTP variables needed": {
+			remove: []string{"POSTGRES_HOST", "POSTGRES_PASSWORD", "BACKEND_HTTP_PORT"},
+			want: config.Simulator{
+				Log:        config.Log{Level: logger.LevelInfo, Format: logger.FormatJSON},
+				Sensor:     config.ModbusDevice{Port: 5020, UnitID: 1},
+				SensorTick: time.Second,
+			},
+		},
+		"lowest unit ID accepted": {
+			change: map[string]string{"MODBUS_SENSOR_UNIT_ID": "1"},
+			want: config.Simulator{
+				Log:        config.Log{Level: logger.LevelInfo, Format: logger.FormatJSON},
+				Sensor:     config.ModbusDevice{Port: 5020, UnitID: 1},
+				SensorTick: time.Second,
+			},
+		},
+		"highest unit ID accepted": {
+			change: map[string]string{"MODBUS_SENSOR_UNIT_ID": "247"},
+			want: config.Simulator{
+				Log:        config.Log{Level: logger.LevelInfo, Format: logger.FormatJSON},
+				Sensor:     config.ModbusDevice{Port: 5020, UnitID: 247},
+				SensorTick: time.Second,
+			},
+		},
+		"unit ID 0 is broadcast, not a device": {
+			change:       map[string]string{"MODBUS_SENSOR_UNIT_ID": "0"},
+			wantProblems: []string{"MODBUS_SENSOR_UNIT_ID"},
+		},
+		"unit ID 248 is reserved": {
+			change:       map[string]string{"MODBUS_SENSOR_UNIT_ID": "248"},
+			wantProblems: []string{"MODBUS_SENSOR_UNIT_ID"},
+		},
+		"unit ID not a number": {
+			change:       map[string]string{"MODBUS_SENSOR_UNIT_ID": "one"},
+			wantProblems: []string{"MODBUS_SENSOR_UNIT_ID"},
+		},
+		"tick missing": {
+			remove:       []string{"SIM_SENSOR_TICK"},
+			wantProblems: []string{"SIM_SENSOR_TICK"},
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			vars := validVars()
+			maps.Copy(vars, tc.change)
+			for _, k := range tc.remove {
+				delete(vars, k)
+			}
+
+			got, err := config.LoadSimulator(lookupFrom(vars))
+
+			if diff := cmp.Diff(tc.wantProblems, problemVariables(t, err)); diff != "" {
+				t.Fatalf("problem variables mismatch (-want +got):\n%s", diff)
+			}
+			if diff := cmp.Diff(tc.want, got); diff != "" {
+				t.Fatalf("config mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
 func validVars() map[string]string {
 	return map[string]string{
 		"LOG_LEVEL":                "info",
@@ -159,6 +228,9 @@ func validVars() map[string]string {
 		"POSTGRES_DB":              "plantwatch",
 		"POSTGRES_SSLMODE":         "disable",
 		"DB_CONNECT_TIMEOUT":       "30s",
+		"MODBUS_SENSOR_PORT":       "5020",
+		"MODBUS_SENSOR_UNIT_ID":    "1",
+		"SIM_SENSOR_TICK":          "1s",
 	}
 }
 

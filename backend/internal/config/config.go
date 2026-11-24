@@ -27,6 +27,20 @@ type Migrate struct {
 	Postgres Postgres
 }
 
+// Simulator is the Modbus Simulator's configuration: its Devices, no database.
+type Simulator struct {
+	Log        Log
+	Sensor     ModbusDevice
+	SensorTick time.Duration // how often the Sensor's random walk steps
+}
+
+// ModbusDevice is where one Device listens and which unit ID it answers to.
+// The Simulator serves it there and the backend polls it there.
+type ModbusDevice struct {
+	Port   int
+	UnitID uint8
+}
+
 // Log configures the process logger.
 type Log struct {
 	Level  logger.Level
@@ -61,6 +75,9 @@ func (s Server) LogSettings() Log { return s.Log }
 // LogSettings returns the logger section; bootstrap uses it to build the logger.
 func (m Migrate) LogSettings() Log { return m.Log }
 
+// LogSettings returns the logger section; bootstrap uses it to build the logger.
+func (s Simulator) LogSettings() Log { return s.Log }
+
 // LoadServer reads the server's variables through lookup (os.LookupEnv in
 // production). On failure it returns an *env.Error listing every problem.
 func LoadServer(lookup func(string) (string, bool)) (Server, error) {
@@ -72,11 +89,17 @@ func LoadMigrate(lookup func(string) (string, bool)) (Migrate, error) {
 	return load(lookup, readMigrate)
 }
 
+// LoadSimulator reads the Simulator's variables, as LoadServer does.
+func LoadSimulator(lookup func(string) (string, bool)) (Simulator, error) {
+	return load(lookup, readSimulator)
+}
+
 // Variables returns every variable any binary reads, each once, in order of
 // first use. .env.example must declare exactly these.
 func Variables() []string {
 	var names []string
-	for _, k := range append(keysOf(readServer), keysOf(readMigrate)...) {
+	all := slices.Concat(keysOf(readServer), keysOf(readMigrate), keysOf(readSimulator))
+	for _, k := range all {
 		if !slices.Contains(names, k) {
 			names = append(names, k)
 		}
@@ -90,6 +113,17 @@ func readServer(r *env.Reader) Server {
 
 func readMigrate(r *env.Reader) Migrate {
 	return Migrate{Log: readLog(r), Postgres: readPostgres(r)}
+}
+
+func readSimulator(r *env.Reader) Simulator {
+	return Simulator{
+		Log: readLog(r),
+		Sensor: ModbusDevice{
+			Port:   env.Parse(r, "MODBUS_SENSOR_PORT", env.Port),
+			UnitID: env.Parse(r, "MODBUS_SENSOR_UNIT_ID", ParseUnitID),
+		},
+		SensorTick: env.Parse(r, "SIM_SENSOR_TICK", env.PositiveDuration),
+	}
 }
 
 func readLog(r *env.Reader) Log {
