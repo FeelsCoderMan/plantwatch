@@ -1,0 +1,40 @@
+# --- AI tooling / agent working files ---
+CLAUDE.md
+AGENTS.md
+.claude/
+docs/agents/
+.scratch/
+GLOSSARY.md
+GLOSSARY-MAP.md
+docs/adr/
+CODING_STANDARDS.md
+
+# --- Secrets ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# --- Go ---
+/bin/
+*.test
+*.out
+coverage.*
+
+# --- Node / frontend ---
+node_modules/
+dist/
+.vite/
+
+# --- Python (identity service) ---
+__pycache__/
+*.py[cod]
+.venv/
+*.sqlite3
+
+# --- Editors / OS ---
+.idea/
+.vscode/
+*.swp
+.DS_Store
