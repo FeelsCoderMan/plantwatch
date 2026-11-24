@@ -24,3 +24,7 @@ FROM runtime AS migrate
 COPY --from=build /out/migrate /usr/local/bin/migrate
 # The command (up/down) comes from Compose.
 ENTRYPOINT ["/usr/local/bin/migrate"]
+
+FROM runtime AS modbus-sim
+COPY --from=build /out/modbus-sim /usr/local/bin/modbus-sim
+ENTRYPOINT ["/usr/local/bin/modbus-sim"]

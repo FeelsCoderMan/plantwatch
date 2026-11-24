@@ -18,6 +18,22 @@ services:
       timeout: 3s
       retries: 15
 
+  # The Simulator: hosts the simulated Devices, one Modbus TCP port per Device.
+  # The backend does not depend on it: a missing Device must show as down, not block startup.
+  modbus-sim:
+    build:
+      context: backend
+      target: modbus-sim
+    env_file: backend/.env
+    ports:
+      # Bound to 127.0.0.1 on purpose: inspect with tools like mbpoll, never expose to the network.
+      - "127.0.0.1:${MODBUS_SENSOR_HOST_PORT:?run make env}:${MODBUS_SENSOR_PORT:?run make env}"
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z localhost $${MODBUS_SENSOR_PORT} || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
   # One-shot: applies pending migrations, then exits. The backend starts only if it succeeds.
   migrate:
     build:
