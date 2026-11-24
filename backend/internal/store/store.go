@@ -29,10 +29,10 @@ func Connect(ctx context.Context, pg config.Postgres, log *logger.Logger) (*DB, 
 	ctx, cancel := context.WithTimeout(ctx, pg.ConnectTimeout)
 	defer cancel()
 
-	gormLog := newGormLogger(log.With(logger.String("component", "gorm")))
+	gormLogs := newGormLogAdapter(log.With(logger.String("component", "gorm")))
 	wait := connectRetryStart
 	for attempt := 1; ; attempt++ {
-		g, err := open(ctx, pg, gormLog)
+		g, err := open(ctx, pg, gormLogs)
 		if err == nil {
 			log.Info(ctx, eventDatabaseConnected, "database connected", logger.Int("attempt", attempt))
 			return &DB{gorm: g}, nil
@@ -77,7 +77,7 @@ func (db *DB) Close() error {
 // open makes one connection attempt bounded by ctx: the pool is created
 // without connecting, PingContext connects under ctx, and only then is GORM
 // attached (its own ping takes no context, so it is disabled).
-func open(ctx context.Context, pg config.Postgres, gormLog gormlogger.Interface) (*gorm.DB, error) {
+func open(ctx context.Context, pg config.Postgres, gormLogs gormlogger.Interface) (*gorm.DB, error) {
 	sqlDB, err := sql.Open(pgxDriverName, dsn(pg))
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)
@@ -87,7 +87,7 @@ func open(ctx context.Context, pg config.Postgres, gormLog gormlogger.Interface)
 		return nil, fmt.Errorf("connect database: %w", err)
 	}
 	g, err := gorm.Open(postgres.New(postgres.Config{Conn: sqlDB}), &gorm.Config{
-		Logger:               gormLog,
+		Logger:               gormLogs,
 		DisableAutomaticPing: true,
 	})
 	if err != nil {

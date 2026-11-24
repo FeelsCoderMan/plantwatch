@@ -12,34 +12,37 @@ import (
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
 )
 
-// gormLogger routes GORM's logging through the project logger: failed queries
-// are errors, slow queries are warnings, everything else is debug.
-type gormLogger struct {
+// gormLogAdapter is an adapter, not a logger: GORM only accepts its own logger
+// interface, so this satisfies it and forwards every call to the project's
+// logger.Logger. It writes nothing itself. Failed queries become errors, slow
+// queries warnings, everything else debug.
+type gormLogAdapter struct {
 	log *logger.Logger
 }
 
-func newGormLogger(log *logger.Logger) gormlogger.Interface {
-	return gormLogger{log: log}
+// newGormLogAdapter returns GORM's logger interface backed by log.
+func newGormLogAdapter(log *logger.Logger) gormlogger.Interface {
+	return gormLogAdapter{log: log}
 }
 
-func (g gormLogger) LogMode(gormlogger.LogLevel) gormlogger.Interface { return g }
+func (g gormLogAdapter) LogMode(gormlogger.LogLevel) gormlogger.Interface { return g }
 
-func (g gormLogger) Info(ctx context.Context, msg string, args ...any) {
+func (g gormLogAdapter) Info(ctx context.Context, msg string, args ...any) {
 	g.log.Debug(ctx, eventDatabaseDriver, fmt.Sprintf(msg, args...))
 }
 
-func (g gormLogger) Warn(ctx context.Context, msg string, args ...any) {
+func (g gormLogAdapter) Warn(ctx context.Context, msg string, args ...any) {
 	g.log.Warn(ctx, eventDatabaseDriver, fmt.Sprintf(msg, args...))
 }
 
 // Error is debug-level on purpose: GORM calls it for errors it also returns
 // (e.g. a failed connect), and the caller logs the returned error. Logging both
 // would record every failure twice. Query failures arrive through Trace.
-func (g gormLogger) Error(ctx context.Context, msg string, args ...any) {
+func (g gormLogAdapter) Error(ctx context.Context, msg string, args ...any) {
 	g.log.Debug(ctx, eventDatabaseDriver, fmt.Sprintf(msg, args...))
 }
 
-func (g gormLogger) Trace(ctx context.Context, begin time.Time, query func() (string, int64), err error) {
+func (g gormLogAdapter) Trace(ctx context.Context, begin time.Time, query func() (string, int64), err error) {
 	elapsed := time.Since(begin)
 	switch {
 	case isLoggableQueryError(err):
