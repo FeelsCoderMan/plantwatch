@@ -24,9 +24,8 @@ const (
 
 // Modbus server limits for each simulated Device.
 const (
-	idleClientTimeout   = 30 * time.Second // a client idle this long is disconnected
-	maxClients          = 5                // the backend plus the occasional mbpoll
-	sensorRegisterCount = 2                // input registers 0 (temperature) and 1 (humidity)
+	idleClientTimeout = 30 * time.Second // a client idle this long is disconnected
+	maxClients        = 5                // the backend plus the occasional mbpoll
 )
 
 // Log events.

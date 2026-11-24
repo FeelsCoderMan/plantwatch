@@ -7,4 +7,6 @@ const tenths = 10
 const (
 	SensorTemperature uint16 = 0 // °C ×10, signed
 	SensorHumidity    uint16 = 1 // % RH ×10, unsigned
+
+	SensorRegisterCount = 2 // input registers in the Sensor's block
 )

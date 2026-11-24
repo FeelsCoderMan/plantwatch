@@ -64,5 +64,5 @@ func (h sensorHandler) isOwnUnit(unitID uint8) bool {
 
 // inSensorMap reports whether [addr, addr+quantity) lies within the Sensor's registers.
 func inSensorMap(addr, quantity uint16) bool {
-	return int(addr)+int(quantity) <= sensorRegisterCount
+	return int(addr)+int(quantity) <= registers.SensorRegisterCount
 }

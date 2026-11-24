@@ -4,7 +4,10 @@
 // the two can never disagree.
 package registers
 
-import "math"
+import (
+	"fmt"
+	"math"
+)
 
 // EncodeTemperature scales °C into a register: tenths of a degree, as a signed
 // 16-bit two's-complement value (−12.3 °C → 0xFF85).
@@ -25,4 +28,22 @@ func EncodeHumidity(percent float64) uint16 {
 // DecodeHumidity is the inverse of EncodeHumidity.
 func DecodeHumidity(register uint16) float64 {
 	return float64(register) / tenths
+}
+
+// SensorValues are the Sensor's decoded quantities.
+type SensorValues struct {
+	Temperature float64 // °C
+	Humidity    float64 // % RH
+}
+
+// DecodeSensor decodes the Sensor's input registers, read as one block
+// starting at SensorTemperature.
+func DecodeSensor(regs []uint16) (SensorValues, error) {
+	if len(regs) != SensorRegisterCount {
+		return SensorValues{}, fmt.Errorf("sensor: want %d registers, got %d", SensorRegisterCount, len(regs))
+	}
+	return SensorValues{
+		Temperature: DecodeTemperature(regs[SensorTemperature]),
+		Humidity:    DecodeHumidity(regs[SensorHumidity]),
+	}, nil
 }
