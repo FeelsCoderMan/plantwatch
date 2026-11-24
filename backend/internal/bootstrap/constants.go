@@ -1,0 +1,19 @@
+package bootstrap
+
+import (
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
+)
+
+// Process exit codes shared by every backend binary.
+const (
+	ExitOK      = 0 // clean exit
+	ExitFailure = 1 // runtime or configuration failure
+	ExitUsage   = 2 // invalid command-line arguments
+)
+
+// Log events.
+const (
+	EventStartupFailed       logger.Event = "startup_failed"        // a binary could not start (shared by every main)
+	eventConfigInvalid       logger.Event = "config_invalid"        // environment variables missing or invalid
+	eventDatabaseCloseFailed logger.Event = "database_close_failed" // closing the pool on exit failed
+)

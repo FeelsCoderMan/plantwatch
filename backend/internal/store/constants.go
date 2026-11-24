@@ -1,0 +1,27 @@
+package store
+
+import (
+	"time"
+
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
+)
+
+const (
+	// slowQueryThreshold is the duration above which a query is logged as slow.
+	slowQueryThreshold = 200 * time.Millisecond
+	// connectRetryStart is the first wait between connection attempts; it doubles each time.
+	connectRetryStart = 500 * time.Millisecond
+	// connectRetryMax caps the wait between connection attempts.
+	connectRetryMax = 5 * time.Second
+	// pgxDriverName is the database/sql driver registered by pgx's stdlib package.
+	pgxDriverName = "pgx"
+)
+
+// Log events.
+const (
+	eventDatabaseConnected    logger.Event = "database_connected"     // a connection attempt succeeded
+	eventDatabaseConnectRetry logger.Event = "database_connect_retry" // an attempt failed; retrying
+	eventDatabaseQueryFailed  logger.Event = "database_query_failed"  // a query returned an error
+	eventDatabaseQuerySlow    logger.Event = "database_query_slow"    // a query exceeded slowQueryThreshold
+	eventDatabaseDriver       logger.Event = "database_driver"        // GORM's own diagnostic messages
+)
