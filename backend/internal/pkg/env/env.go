@@ -64,6 +64,12 @@ func Parse[T any](r *Reader, key string, parse func(string) (T, error)) T {
 	return out
 }
 
+// Reject records a problem with key found by a check spanning several
+// variables (e.g. one must be shorter than another).
+func (r *Reader) Reject(key, reason string) {
+	r.fail(key, reason)
+}
+
 // Err returns an *Error listing every problem, or nil if there were none.
 func (r *Reader) Err() error {
 	if !r.hasProblems() {

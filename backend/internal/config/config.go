@@ -19,6 +19,15 @@ type Server struct {
 	Log      Log
 	HTTP     HTTP
 	Postgres Postgres
+	Modbus   Modbus
+}
+
+// Modbus is how the backend reaches and Polls the Devices.
+type Modbus struct {
+	SimHost        string       // where the Simulator runs
+	Sensor         ModbusDevice // the Sensor's port and unit ID, shared with the Simulator
+	PollInterval   time.Duration
+	RequestTimeout time.Duration // must be shorter than PollInterval
 }
 
 // Migrate is the migration tool's configuration: no HTTP settings.
@@ -108,7 +117,7 @@ func Variables() []string {
 }
 
 func readServer(r *env.Reader) Server {
-	return Server{Log: readLog(r), HTTP: readHTTP(r), Postgres: readPostgres(r)}
+	return Server{Log: readLog(r), HTTP: readHTTP(r), Postgres: readPostgres(r), Modbus: readModbus(r)}
 }
 
 func readMigrate(r *env.Reader) Migrate {
@@ -117,13 +126,39 @@ func readMigrate(r *env.Reader) Migrate {
 
 func readSimulator(r *env.Reader) Simulator {
 	return Simulator{
-		Log: readLog(r),
-		Sensor: ModbusDevice{
-			Port:   env.Parse(r, "MODBUS_SENSOR_PORT", env.Port),
-			UnitID: env.Parse(r, "MODBUS_SENSOR_UNIT_ID", ParseUnitID),
-		},
+		Log:        readLog(r),
+		Sensor:     readSensorDevice(r),
 		SensorTick: env.Parse(r, "SIM_SENSOR_TICK", env.PositiveDuration),
 	}
+}
+
+// readModbus reads the backend's polling settings and checks the request
+// timeout leaves room before the next Poll.
+func readModbus(r *env.Reader) Modbus {
+	m := Modbus{
+		SimHost:        r.String("MODBUS_SIM_HOST"),
+		Sensor:         readSensorDevice(r),
+		PollInterval:   env.Parse(r, "MODBUS_POLL_INTERVAL", env.PositiveDuration),
+		RequestTimeout: env.Parse(r, "MODBUS_REQUEST_TIMEOUT", env.PositiveDuration),
+	}
+	if !fitsWithinInterval(m.RequestTimeout, m.PollInterval) {
+		r.Reject("MODBUS_REQUEST_TIMEOUT", "must be shorter than MODBUS_POLL_INTERVAL")
+	}
+	return m
+}
+
+// readSensorDevice reads the Sensor's address, shared by Simulator and backend.
+func readSensorDevice(r *env.Reader) ModbusDevice {
+	return ModbusDevice{
+		Port:   env.Parse(r, "MODBUS_SENSOR_PORT", env.Port),
+		UnitID: env.Parse(r, "MODBUS_SENSOR_UNIT_ID", ParseUnitID),
+	}
+}
+
+// fitsWithinInterval reports whether a request timeout ends before the next
+// Poll; unset (zero) values were already reported as problems, so they pass.
+func fitsWithinInterval(timeout, interval time.Duration) bool {
+	return timeout == 0 || interval == 0 || timeout < interval
 }
 
 func readLog(r *env.Reader) Log {

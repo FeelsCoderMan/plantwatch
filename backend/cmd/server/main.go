@@ -37,6 +37,9 @@ func run() int {
 	}
 	defer closeDB()
 
+	stopIngest := startIngest(ctx, cfg.Modbus, db, log)
+	defer stopIngest() // runs before closeDB, so the recorder's last writes still reach the database
+
 	if err := serve(ctx, cfg.HTTP, db, log); err != nil {
 		log.Error(ctx, eventServerFailed, "server stopped with error", err)
 		return bootstrap.ExitFailure

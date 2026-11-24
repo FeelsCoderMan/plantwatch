@@ -29,6 +29,7 @@ func TestLoadServer(t *testing.T) {
 					Host: "postgres", Port: 5432, User: "plantwatch", Password: "s3cret",
 					DB: "plantwatch", SSLMode: config.SSLModeDisable, ConnectTimeout: 30 * time.Second,
 				},
+				Modbus: wantModbus,
 			},
 		},
 		"missing variable": {
@@ -72,7 +73,20 @@ func TestLoadServer(t *testing.T) {
 					Host: "postgres", Port: 5432, User: "plantwatch", Password: "s3cret",
 					DB: "plantwatch", SSLMode: config.SSLModeAllow, ConnectTimeout: 30 * time.Second,
 				},
+				Modbus: wantModbus,
 			},
+		},
+		"request timeout equal to the poll interval": {
+			change:       map[string]string{"MODBUS_REQUEST_TIMEOUT": "1s"},
+			wantProblems: []string{"MODBUS_REQUEST_TIMEOUT"},
+		},
+		"request timeout longer than the poll interval": {
+			change:       map[string]string{"MODBUS_REQUEST_TIMEOUT": "2s"},
+			wantProblems: []string{"MODBUS_REQUEST_TIMEOUT"},
+		},
+		"simulator host missing": {
+			remove:       []string{"MODBUS_SIM_HOST"},
+			wantProblems: []string{"MODBUS_SIM_HOST"},
 		},
 		"sslmode not supported": {
 			change:       map[string]string{"POSTGRES_SSLMODE": "verify-full"},
@@ -231,6 +245,9 @@ func validVars() map[string]string {
 		"MODBUS_SENSOR_PORT":       "5020",
 		"MODBUS_SENSOR_UNIT_ID":    "1",
 		"SIM_SENSOR_TICK":          "1s",
+		"MODBUS_SIM_HOST":          "modbus-sim",
+		"MODBUS_POLL_INTERVAL":     "1s",
+		"MODBUS_REQUEST_TIMEOUT":   "500ms",
 	}
 }
 
