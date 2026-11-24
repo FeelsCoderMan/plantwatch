@@ -1,18 +1,13 @@
 package sim_test
 
 import (
-	"context"
 	"errors"
-	"net"
-	"strconv"
 	"testing"
-	"time"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/simonvetter/modbus"
 
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/sim"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/testutil"
 )
 
 func TestSensorServer_OverTheWire(t *testing.T) {
@@ -70,7 +65,7 @@ func TestSensorServer_OverTheWire(t *testing.T) {
 		},
 	}
 
-	addr := startSensorServer(t)
+	addr := testutil.StartSensorSimulator(t, sensorUnitID)
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
 			client := dial(t, addr, tc.unitID)
@@ -85,28 +80,6 @@ func TestSensorServer_OverTheWire(t *testing.T) {
 			}
 		})
 	}
-}
-
-// startSensorServer runs a Sensor server that never ticks (so its values stay
-// at the start state) on a free local port, until the test ends.
-func startSensorServer(t *testing.T) string {
-	t.Helper()
-	addr := freeAddr(t)
-	_, port, _ := net.SplitHostPort(addr)
-	sensor := sim.NewSensor(sim.SensorState{Temperature: sim.SensorStartTemperature, Humidity: sim.SensorStartHumidity})
-	srv := sim.NewSensorServer(sim.ServerConfig{Host: "127.0.0.1", Port: mustAtoi(t, port), UnitID: sensorUnitID}, sensor, logger.Discard())
-
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan error, 1)
-	go func() { done <- srv.Run(ctx) }()
-	t.Cleanup(func() {
-		cancel()
-		if err := <-done; err != nil {
-			t.Errorf("server stopped with error: %v", err)
-		}
-	})
-	waitUntilListening(t, addr)
-	return addr
 }
 
 func readInput(addr, quantity uint16) func(c *modbus.ModbusClient) ([]uint16, error) {
@@ -130,40 +103,4 @@ func dial(t *testing.T, addr string, unitID uint8) *modbus.ModbusClient {
 		t.Fatalf("set unit id: %v", err)
 	}
 	return c
-}
-
-func freeAddr(t *testing.T) string {
-	t.Helper()
-	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("find free port: %v", err)
-	}
-	addr := ln.Addr().String()
-	if err := ln.Close(); err != nil {
-		t.Fatalf("release free port: %v", err)
-	}
-	return addr
-}
-
-func waitUntilListening(t *testing.T, addr string) {
-	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		conn, err := (&net.Dialer{Timeout: 50 * time.Millisecond}).DialContext(t.Context(), "tcp", addr)
-		if err == nil {
-			_ = conn.Close()
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	t.Fatalf("server never listened on %s", addr)
-}
-
-func mustAtoi(t *testing.T, s string) int {
-	t.Helper()
-	n, err := strconv.Atoi(s)
-	if err != nil {
-		t.Fatalf("atoi %q: %v", s, err)
-	}
-	return n
 }

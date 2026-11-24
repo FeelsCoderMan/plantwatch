@@ -2,7 +2,6 @@ package server_test
 
 import (
 	"context"
-	"net"
 	"net/http"
 	"testing"
 	"time"
@@ -10,6 +9,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/server"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/testutil"
 )
 
 func TestRun(t *testing.T) {
@@ -35,7 +35,7 @@ func TestRun(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			addr := tc.addr
 			if addr == "" {
-				addr = freeAddr(t)
+				addr = testutil.FreeAddr(t)
 			}
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
@@ -46,7 +46,7 @@ func TestRun(t *testing.T) {
 
 			slowStatus := make(chan int, 1)
 			if tc.cancel {
-				waitUntilListening(t, addr)
+				testutil.WaitUntilListening(t, addr)
 			}
 			if tc.inFlight {
 				go func() { slowStatus <- get(addr) }()
@@ -80,35 +80,6 @@ func slowHandler() http.Handler {
 		time.Sleep(slowRequest)
 		w.WriteHeader(http.StatusOK)
 	})
-}
-
-// freeAddr returns a local address with a currently unused port.
-func freeAddr(t *testing.T) string {
-	t.Helper()
-	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("find free port: %v", err)
-	}
-	addr := ln.Addr().String()
-	if err := ln.Close(); err != nil {
-		t.Fatalf("release free port: %v", err)
-	}
-	return addr
-}
-
-// waitUntilListening blocks until addr accepts TCP connections.
-func waitUntilListening(t *testing.T, addr string) {
-	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		conn, err := (&net.Dialer{Timeout: 50 * time.Millisecond}).DialContext(t.Context(), "tcp", addr)
-		if err == nil {
-			_ = conn.Close()
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	t.Fatalf("server never listened on %s", addr)
 }
 
 // get issues GET / and returns the status, or 0 if the request failed.
