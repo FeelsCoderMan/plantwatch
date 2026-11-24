@@ -10,5 +10,6 @@ import (
 func handlerGroups(db *store.DB) []api.HandlerGroup {
 	return []api.HandlerGroup{
 		api.NewHealth(db),
+		api.NewMeasurements(store.NewMeasurements(db)),
 	}
 }

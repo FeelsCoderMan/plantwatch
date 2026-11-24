@@ -2,7 +2,7 @@
 
 An operator console and Go backend for simulated industrial devices on Modbus TCP: live values, relay control and automatic fan control.
 
-> **Status:** early skeleton. The Go backend starts against Postgres, migrates its schema, and serves health probes. The Simulator serves the temperature/humidity Sensor over Modbus TCP; polling, the React UI, auth, and metrics land in later steps. The full README (architecture, register map, API, credentials, trade-offs) comes with the Core release.
+> **Status:** early skeleton. The Go backend starts against Postgres, migrates its schema, and serves health probes. The Simulator serves the temperature/humidity Sensor over Modbus TCP, and the backend Polls it every second and stores each Measurement. The React UI, auth, and metrics land in later steps. The full README (architecture, register map, API, credentials, trade-offs) comes with the Core release.
 
 ## Run it
 
@@ -30,6 +30,7 @@ The backend uses host port 18080 rather than 8080, because 8080 is often already
 |---|---|
 | `GET /healthz` | 200 while the process is up (never checks dependencies) |
 | `GET /readyz` | 200 when the database answers, 503 otherwise |
+| `GET /api/measurements/latest` | The newest Measurement per Device and Quantity, e.g. `[{"device":"sensor","quantity":"temperature","value":26.4,"unit":"°C","measured_at":"…"}]`; `[]` before the first Poll (unauthenticated until auth lands) |
 
 Responses carry their meaning in the status code. Error details are logged, never sent to the client.
 
@@ -65,13 +66,19 @@ Reading an address outside the map returns `illegal data address`. Asking for an
 
 - **Modbus is implemented with a library** (`github.com/simonvetter/modbus`) rather than by hand. We judged that a hand-written server and client, hardened against the malformed frames that fault injection sends, would cost 3–4 hours. The same library on both sides keeps encoding identical. Raw protocol work still happens in the fault proxy, which manipulates Modbus frames byte by byte.
 
+## Polling
+
+The backend keeps one long-lived Modbus connection per Device and Polls it every `MODBUS_POLL_INTERVAL` (1 s). Each Poll reads the Device's registers in one request, bounded by `MODBUS_REQUEST_TIMEOUT` (500 ms). The values become Measurements that share one timestamp, the backend's UTC clock when the read completed. A failed Poll is logged (`device_poll_failed`), and the connection is reopened on the next Poll. Reconnecting is bounded by the same timeout. The library's own connect would wait up to 5 s, so the backend checks reachability first.
+
+Pollers hand each Poll's Measurements over a bounded queue to a single recorder that writes them to Postgres. **Polling never waits for storage:** if the database falls behind and the queue (64 Polls) is full, that Poll's Measurements are dropped with a `measurements_dropped` warning rather than delaying the next Poll. On shutdown the pollers stop first, then the recorder writes whatever is still queued.
+
 ## Make targets
 
 | Target | Does |
 |---|---|
 | `make env` | Create `.env` files and the root `.env` link (never overwrites) |
 | `make up` / `make down` | Build and start / stop the stack |
-| `make test` | `go test -race ./...` in `backend/` |
+| `make test` | `go test -race ./...` in `backend/`, including database tests against a throwaway Postgres (Docker required; `go test -short` skips them) |
 | `make lint` | `golangci-lint` from its pinned Docker image |
 | `make fmt` | `gofmt` the backend |
 | `make migrate-up` / `make migrate-down` | Apply pending migrations / roll back the last one |
