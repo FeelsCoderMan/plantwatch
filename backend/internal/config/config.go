@@ -1,0 +1,137 @@
+// Package config declares which environment variables each backend binary
+// needs and how each one is parsed. There are no defaults: every variable a
+// binary reads must be set.
+package config
+
+import (
+	"net"
+	"slices"
+	"strconv"
+	"time"
+
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/env"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
+)
+
+// Server is the HTTP server's configuration. Only its main sees all of it;
+// each module receives its own section.
+type Server struct {
+	Log      Log
+	HTTP     HTTP
+	Postgres Postgres
+}
+
+// Migrate is the migration tool's configuration: no HTTP settings.
+type Migrate struct {
+	Log      Log
+	Postgres Postgres
+}
+
+// Log configures the process logger.
+type Log struct {
+	Level  logger.Level
+	Format logger.Format
+}
+
+// HTTP configures the API server.
+type HTTP struct {
+	Port            int
+	ShutdownTimeout time.Duration
+}
+
+// ListenAddr is the address the server binds: every interface, on Port.
+func (h HTTP) ListenAddr() string {
+	return net.JoinHostPort("", strconv.Itoa(h.Port))
+}
+
+// Postgres holds the device database connection settings.
+type Postgres struct {
+	Host           string
+	Port           int
+	User           string
+	Password       string
+	DB             string
+	SSLMode        SSLMode
+	ConnectTimeout time.Duration // total time to keep retrying the first connection
+}
+
+// LogSettings returns the logger section; bootstrap uses it to build the logger.
+func (s Server) LogSettings() Log { return s.Log }
+
+// LogSettings returns the logger section; bootstrap uses it to build the logger.
+func (m Migrate) LogSettings() Log { return m.Log }
+
+// LoadServer reads the server's variables through lookup (os.LookupEnv in
+// production). On failure it returns an *env.Error listing every problem.
+func LoadServer(lookup func(string) (string, bool)) (Server, error) {
+	return load(lookup, readServer)
+}
+
+// LoadMigrate reads the migration tool's variables, as LoadServer does.
+func LoadMigrate(lookup func(string) (string, bool)) (Migrate, error) {
+	return load(lookup, readMigrate)
+}
+
+// Variables returns every variable any binary reads, each once, in order of
+// first use. .env.example must declare exactly these.
+func Variables() []string {
+	var names []string
+	for _, k := range append(keysOf(readServer), keysOf(readMigrate)...) {
+		if !slices.Contains(names, k) {
+			names = append(names, k)
+		}
+	}
+	return names
+}
+
+func readServer(r *env.Reader) Server {
+	return Server{Log: readLog(r), HTTP: readHTTP(r), Postgres: readPostgres(r)}
+}
+
+func readMigrate(r *env.Reader) Migrate {
+	return Migrate{Log: readLog(r), Postgres: readPostgres(r)}
+}
+
+func readLog(r *env.Reader) Log {
+	return Log{
+		Level:  env.Parse(r, "LOG_LEVEL", logger.ParseLevel),
+		Format: env.Parse(r, "LOG_FORMAT", logger.ParseFormat),
+	}
+}
+
+func readHTTP(r *env.Reader) HTTP {
+	return HTTP{
+		Port:            env.Parse(r, "BACKEND_HTTP_PORT", env.Port),
+		ShutdownTimeout: env.Parse(r, "BACKEND_SHUTDOWN_TIMEOUT", env.PositiveDuration),
+	}
+}
+
+func readPostgres(r *env.Reader) Postgres {
+	return Postgres{
+		Host:           r.String("POSTGRES_HOST"),
+		Port:           env.Parse(r, "POSTGRES_PORT", env.Port),
+		User:           r.String("POSTGRES_USER"),
+		Password:       r.String("POSTGRES_PASSWORD"),
+		DB:             r.String("POSTGRES_DB"),
+		SSLMode:        env.Parse(r, "POSTGRES_SSLMODE", ParseSSLMode),
+		ConnectTimeout: env.Parse(r, "DB_CONNECT_TIMEOUT", env.PositiveDuration),
+	}
+}
+
+// load runs read over lookup and returns its result or every problem found.
+func load[T any](lookup func(string) (string, bool), read func(*env.Reader) T) (T, error) {
+	r := env.NewReader(lookup)
+	cfg := read(r)
+	if err := r.Err(); err != nil {
+		var zero T
+		return zero, err
+	}
+	return cfg, nil
+}
+
+// keysOf returns the variables read reads, by running it over an empty environment.
+func keysOf[T any](read func(*env.Reader) T) []string {
+	r := env.NewReader(func(string) (string, bool) { return "", false })
+	read(r)
+	return r.Keys()
+}
