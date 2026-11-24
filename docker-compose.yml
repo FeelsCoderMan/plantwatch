@@ -1,0 +1,54 @@
+name: plantwatch
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    # Postgres reads POSTGRES_USER / POSTGRES_PASSWORD / POSTGRES_DB from the backend's env (ADR 0003).
+    env_file: backend/.env
+    environment:
+      PGPORT: ${POSTGRES_PORT:?run make env} # listen on the same port the backend connects to
+    ports:
+      # Bound to 127.0.0.1 on purpose: host access for inspection only, never the network.
+      - "127.0.0.1:${POSTGRES_HOST_PORT:?run make env}:${POSTGRES_PORT:?run make env}"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  # One-shot: applies pending migrations, then exits. The backend starts only if it succeeds.
+  migrate:
+    build:
+      context: backend
+      target: migrate
+    command: ["up"]
+    env_file: backend/.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  backend:
+    build:
+      context: backend
+      target: server
+    env_file: backend/.env
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "${BACKEND_HOST_PORT:?run make env}:${BACKEND_HTTP_PORT:?run make env}"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:$${BACKEND_HTTP_PORT}/readyz || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    stop_grace_period: ${BACKEND_STOP_GRACE_PERIOD:?run make env}
+
+volumes:
+  pgdata:
