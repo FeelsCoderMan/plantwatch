@@ -17,6 +17,7 @@ import (
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/measurement"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/realtime"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/registers"
 )
 
 // guard is what a route demands.
@@ -36,7 +37,10 @@ var routeGuards = map[string]guard{
 	"GET /api/measurements":        {needs: []auth.Capability{auth.ReadSensor}},
 	"GET /api/measurements/latest": {needs: []auth.Capability{auth.ReadSensor}},
 	"GET /api/devices":             {needs: []auth.Capability{auth.ReadDeviceStatus}},
-	"GET /api/ws":                  {needs: []auth.Capability{auth.ReadSensor, auth.ReadDeviceStatus}},
+	"GET /api/relays":              {needs: []auth.Capability{auth.ReadRelay}},
+	"POST /api/relays/:channel":    {needs: []auth.Capability{auth.WriteRelay}},
+	"GET /api/events":              {needs: []auth.Capability{auth.ReadEvents}},
+	"GET /api/ws":                  {needs: []auth.Capability{auth.ReadSensor, auth.ReadDeviceStatus, auth.ReadRelay, auth.ReadEvents}},
 }
 
 func TestEveryRouteIsGuarded(t *testing.T) {
@@ -78,8 +82,9 @@ func TestEveryRouteIsGuarded(t *testing.T) {
 // testRouter mounts the server's real handler groups; their stores are never
 // reached, because every probe here is refused before its handler runs.
 func testRouter(tokens *auth.Tokens) *gin.Engine {
-	board := device.NewStatusBoard([]measurement.Device{measurement.DeviceSensor}, nil, logger.Discard())
-	return api.NewRouter(logger.Discard(), handlerGroups(nil, realtime.NewHub(1), board, sessions{tokens: tokens})...)
+	board := device.NewStatusBoard([]measurement.Device{measurement.DeviceSensor}, nil, nil, logger.Discard())
+	parts := serverParts{hub: realtime.NewHub(1), board: board, relayLabels: make([]string, registers.RelayChannels)}
+	return api.NewRouter(logger.Discard(), handlerGroups(parts, sessions{tokens: tokens})...)
 }
 
 // sessionWithout signs a session holding the whole catalog except missing.
@@ -93,11 +98,13 @@ func sessionWithout(t *testing.T, tokens *auth.Tokens, missing auth.Capability) 
 	return token
 }
 
-// assertStatus sends "METHOD path" with session token ("" = none).
+// assertStatus sends "METHOD path" with session token ("" = none), from the
+// console's own origin, so the session guard (not the CSRF check) answers.
 func assertStatus(t *testing.T, router http.Handler, key, token string, want int) {
 	t.Helper()
 	method, path, _ := strings.Cut(key, " ")
-	req := httptest.NewRequestWithContext(t.Context(), method, path, nil)
+	req := httptest.NewRequestWithContext(t.Context(), method, strings.Replace(path, ":channel", "1", 1), nil)
+	req.Header.Set("Origin", "http://"+req.Host)
 	if token != "" {
 		req.Header.Add("Cookie", api.SessionCookie+"="+token) // sent by a client: Secure/HttpOnly are the server's to set
 	}

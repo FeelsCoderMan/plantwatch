@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/audit"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/config"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/device"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/ingest"
@@ -12,29 +13,38 @@ import (
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/store"
 )
 
-// startIngest starts one poller per Device and the recorder, connected by a
-// bounded channel (ADR 0007). Pollers report each Poll's outcome to board.
-// The recorder publishes each batch to live connections before storing it. The returned stop waits for the pollers to stop
-// (they stop when ctx is cancelled), closes the channel, and waits for the
-// recorder to drain it, in that order.
-func startIngest(ctx context.Context, modbus config.Modbus, db *store.DB, board *device.StatusBoard, live ingest.Publisher, log *logger.Logger) (stop func()) {
+// startIngest starts the pollers (the Sensor's, and relayCard), the
+// Measurement recorder they feed through a bounded channel (ADR 0007), and
+// the journal that writes status Events. Pollers report each Poll's outcome
+// to board. The returned stop waits for the pollers to stop (they stop when
+// ctx is cancelled), then closes the channel and waits for the recorder and
+// the journal to drain what is left.
+func startIngest(ctx context.Context, modbus config.Modbus, db *store.DB, board *device.StatusBoard,
+	relayCard *device.RelayPoller, journal *audit.Journal, live ingest.Publisher, log *logger.Logger,
+) (stop func()) {
 	batches := make(chan []measurement.Measurement, measurementBuffer)
 
 	var pollers sync.WaitGroup
 	pollers.Go(func() {
 		device.NewSensorPoller(sensorEndpoint(modbus), pollTiming(modbus), batches, board, log).Run(ctx)
 	})
+	pollers.Go(func() { relayCard.Run(ctx) })
 
-	var recorder sync.WaitGroup
-	recorder.Go(func() {
+	var writers sync.WaitGroup
+	writers.Go(func() {
 		ingest.NewRecorder(store.NewMeasurements(db), live, log).Run(ctx, batches)
 	})
+	writers.Go(func() { journal.Run(ctx) }) // drains its queue once ctx is cancelled
 
 	return func() {
 		pollers.Wait()
 		close(batches)
-		recorder.Wait()
+		writers.Wait()
 	}
+}
+
+func relayCardEndpoint(m config.Modbus) device.Endpoint {
+	return device.Endpoint{Host: m.SimHost, Port: m.RelayCard.Port, UnitID: m.RelayCard.UnitID}
 }
 
 func sensorEndpoint(m config.Modbus) device.Endpoint {

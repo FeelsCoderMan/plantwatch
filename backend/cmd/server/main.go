@@ -11,12 +11,14 @@ import (
 	"syscall"
 
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/api"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/audit"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/bootstrap"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/config"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/device"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/realtime"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/server"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/store"
 )
 
 func main() {
@@ -45,12 +47,15 @@ func run() int {
 	}
 
 	hub := realtime.NewHub(liveQueueSize)
-	live := api.NewLivePublisher(hub)
-	board := device.NewStatusBoard(polledDevices, live, log)
-	stopIngest := startIngest(ctx, cfg.Modbus, db, board, live, log)
-	defer stopIngest() // runs before closeDB, so the recorder's last writes still reach the database
+	live := api.NewLivePublisher(hub, cfg.RelayLabels)
+	journal := audit.NewJournal(store.NewEvents(db), live, eventQueueSize, log)
+	board := device.NewStatusBoard(polledDevices, live, journal, log)
+	relayCard := device.NewRelayPoller(relayCardEndpoint(cfg.Modbus), pollTiming(cfg.Modbus), board, live, log)
+	stopIngest := startIngest(ctx, cfg.Modbus, db, board, relayCard, journal, live, log)
+	defer stopIngest() // runs before closeDB, so the last writes still reach the database
 
-	if err := serve(ctx, cfg.HTTP, handlerGroups(db, hub, board, newSessions(cfg.Auth)), hub.Shutdown, log); err != nil {
+	parts := serverParts{db: db, hub: hub, board: board, relayCard: relayCard, relayLabels: cfg.RelayLabels, journal: journal}
+	if err := serve(ctx, cfg.HTTP, handlerGroups(parts, newSessions(cfg.Auth)), hub.Shutdown, log); err != nil {
 		log.Error(ctx, eventServerFailed, "server stopped with error", err)
 		return bootstrap.ExitFailure
 	}

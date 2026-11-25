@@ -38,7 +38,7 @@ func TestSensorPoller_UnreachableDeviceIsBoundedByTheRequestTimeout(t *testing.T
 // recorded, so stopping the backend never reports a Device as Degraded.
 func TestSensorPoller_ShutdownMidPollIsNotAFailure(t *testing.T) {
 	transitions := &recordingPublisher{}
-	board := device.NewStatusBoard([]measurement.Device{measurement.DeviceSensor}, transitions, logger.Discard())
+	board := device.NewStatusBoard([]measurement.Device{measurement.DeviceSensor}, transitions, nopJournal{}, logger.Discard())
 	out := make(chan []measurement.Measurement, 1)
 	ctx, cancel := context.WithCancel(context.Background())
 	poller := device.NewSensorPoller(device.Endpoint{Host: unreachableHost, Port: 502, UnitID: simUnitID},

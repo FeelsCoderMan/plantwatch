@@ -99,6 +99,11 @@ func sensorHealth(t *testing.T, board *device.StatusBoard) device.Health {
 	return device.Health{}
 }
 
+// nopJournal accepts every status change and records nothing.
+type nopJournal struct{}
+
+func (nopJournal) StatusChanged(device.Status, device.Health) {}
+
 // nopStatusPublisher accepts every transition and does nothing with it.
 type nopStatusPublisher struct{}
 
@@ -106,5 +111,5 @@ func (nopStatusPublisher) PublishStatus(device.Health) error { return nil }
 
 // sensorBoard is a board for the Sensor alone, publishing nowhere.
 func sensorBoard() *device.StatusBoard {
-	return device.NewStatusBoard([]measurement.Device{measurement.DeviceSensor}, nopStatusPublisher{}, logger.Discard())
+	return device.NewStatusBoard([]measurement.Device{measurement.DeviceSensor}, nopStatusPublisher{}, nopJournal{}, logger.Discard())
 }

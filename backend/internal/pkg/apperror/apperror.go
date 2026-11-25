@@ -19,7 +19,8 @@ type Problem struct {
 	Code  Code   `json:"error_code"`
 }
 
-// Error is an application failure. Only KindInvalid carries problems; the
+// Error is an application failure. Only KindInvalid and KindDeviceFailed
+// carry problems, the kinds whose status alone is ambiguous; the
 // constructors make any other combination impossible.
 type Error struct {
 	Kind     Kind
@@ -50,6 +51,12 @@ func InvalidIf(candidates ...*Problem) error {
 // Problems are the client-safe problems; nil for every kind but KindInvalid.
 func (e *Error) Problems() []Problem {
 	return e.problems
+}
+
+// DeviceFailed reports that a Device didn't carry out a command, with the
+// Problem saying how (e.g. it didn't answer, or refused).
+func DeviceFailed(problem Problem, cause error) *Error {
+	return &Error{Kind: KindDeviceFailed, problems: []Problem{problem}, cause: cause}
 }
 
 // NotFound reports that the thing asked for does not exist.

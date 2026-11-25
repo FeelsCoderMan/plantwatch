@@ -1,0 +1,242 @@
+package api_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
+
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/api"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/audit"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/device"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/measurement"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
+)
+
+var testLabels = []string{"Fan 1", "Heater", "Lighting", "Aux Power", "Pump", "Alarm", "Spare 7", "Spare 8"}
+
+func TestReadingRelays(t *testing.T) {
+	someOn := []bool{true, false, false, true, false, false, false, false}
+
+	tests := map[string]struct {
+		cardStatus device.Status
+		states     []bool // nil = never read
+		want       string
+	}{
+		"the last polled state of every Channel, with its label": {
+			cardStatus: device.StatusOnline,
+			states:     someOn,
+			want: `[{"channel":1,"label":"Fan 1","on":true},{"channel":2,"label":"Heater","on":false},
+				{"channel":3,"label":"Lighting","on":false},{"channel":4,"label":"Aux Power","on":true},
+				{"channel":5,"label":"Pump","on":false},{"channel":6,"label":"Alarm","on":false},
+				{"channel":7,"label":"Spare 7","on":false},{"channel":8,"label":"Spare 8","on":false}]`,
+		},
+		"unknown while the card isn't Online, never a stale guess": {
+			cardStatus: device.StatusOffline,
+			states:     someOn,
+			want:       allUnknown(),
+		},
+		"unknown before the card was ever read": {
+			cardStatus: device.StatusUnknown,
+			want:       allUnknown(),
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			router := relaysRouter(&fakeSwitcher{states: tc.states}, tc.cardStatus, &recordingJournal{})
+			rec := httptest.NewRecorder()
+
+			router.ServeHTTP(rec, asOperator(t, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/relays", nil)))
+
+			if diff := cmp.Diff(http.StatusOK, rec.Code); diff != "" {
+				t.Fatalf("status mismatch (-want +got):\n%s", diff)
+			}
+			if diff := cmp.Diff(decodeJSON(t, tc.want), decodeJSON(t, rec.Body.String())); diff != "" {
+				t.Fatalf("body mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestSwitchingRelays(t *testing.T) {
+	tests := map[string]struct {
+		path       string
+		body       string
+		cancelled  bool  // the caller gave up before the answer
+		switchOn   bool  // what the card confirms
+		switchErr  error // or why it couldn't
+		wantStatus int
+		wantBody   string     // "" = no body
+		wantEvent  *eventWant // nil = no Event recorded
+	}{
+		"a confirmed switch answers the confirmed state and records who did it": {
+			path: "/api/relays/1", body: `{"on":true}`, switchOn: true,
+			wantStatus: http.StatusOK,
+			wantBody:   `{"channel":1,"label":"Fan 1","on":true}`,
+			wantEvent:  &eventWant{audit.RelaySwitched, `{"channel":1,"label":"Fan 1","on":true}`},
+		},
+		"a caller that gives up still gets its switch recorded": {
+			path: "/api/relays/1", body: `{"on":true}`, switchOn: true, cancelled: true,
+			wantStatus: http.StatusOK,
+			wantBody:   `{"channel":1,"label":"Fan 1","on":true}`,
+			wantEvent:  &eventWant{audit.RelaySwitched, `{"channel":1,"label":"Fan 1","on":true}`},
+		},
+		"switching off": {
+			path: "/api/relays/8", body: `{"on":false}`, switchOn: false,
+			wantStatus: http.StatusOK,
+			wantBody:   `{"channel":8,"label":"Spare 8","on":false}`,
+			wantEvent:  &eventWant{audit.RelaySwitched, `{"channel":8,"label":"Spare 8","on":false}`},
+		},
+		"a card that doesn't answer": {
+			path: "/api/relays/2", body: `{"on":true}`, switchErr: device.ErrRelayUnreachable,
+			wantStatus: http.StatusBadGateway,
+			wantBody:   `{"error_code":"relay_unreachable"}`,
+			wantEvent:  &eventWant{audit.RelaySwitchFailed, `{"channel":2,"label":"Heater","wanted":true,"error_code":"relay_unreachable"}`},
+		},
+		"a card that refuses": {
+			path: "/api/relays/2", body: `{"on":false}`, switchErr: device.ErrRelayRejected,
+			wantStatus: http.StatusBadGateway,
+			wantBody:   `{"error_code":"relay_rejected"}`,
+			wantEvent:  &eventWant{audit.RelaySwitchFailed, `{"channel":2,"label":"Heater","wanted":false,"error_code":"relay_rejected"}`},
+		},
+		"a card that didn't take the new state": {
+			path: "/api/relays/3", body: `{"on":true}`, switchErr: device.ErrReadbackMismatch,
+			wantStatus: http.StatusBadGateway,
+			wantBody:   `{"error_code":"readback_mismatch"}`,
+			wantEvent:  &eventWant{audit.RelaySwitchFailed, `{"channel":3,"label":"Lighting","wanted":true,"error_code":"readback_mismatch"}`},
+		},
+		"a Channel the card doesn't have": {
+			path: "/api/relays/9", body: `{"on":true}`,
+			wantStatus: http.StatusNotFound,
+		},
+		"a Channel that isn't a number": {
+			path: "/api/relays/fan", body: `{"on":true}`,
+			wantStatus: http.StatusNotFound,
+		},
+		"a body without the wanted state": {
+			path: "/api/relays/1", body: `{}`,
+			wantStatus: http.StatusBadRequest,
+			wantBody:   `{"field":"on","error_code":"required"}`,
+		},
+		"a body that isn't JSON": {
+			path: "/api/relays/1", body: `on`,
+			wantStatus: http.StatusBadRequest,
+			wantBody:   `{"error_code":"invalid_json"}`,
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			journal := &recordingJournal{}
+			router := relaysRouter(&fakeSwitcher{on: tc.switchOn, err: tc.switchErr}, device.StatusOnline, journal)
+			reqCtx, cancel := context.WithCancel(t.Context())
+			if tc.cancelled {
+				cancel()
+			}
+			defer cancel()
+			req := sameOrigin(httptest.NewRequestWithContext(reqCtx, http.MethodPost, tc.path, strings.NewReader(tc.body)))
+			rec := httptest.NewRecorder()
+
+			router.ServeHTTP(rec, asOperator(t, req))
+
+			if diff := cmp.Diff(tc.wantStatus, rec.Code); diff != "" {
+				t.Fatalf("status mismatch (-want +got):\n%s", diff)
+			}
+			if diff := cmp.Diff(decodeBodyWithoutExpiry(t, tc.wantBody), decodeBodyWithoutExpiry(t, rec.Body.String())); diff != "" {
+				t.Fatalf("body mismatch (-want +got):\n%s", diff)
+			}
+			if diff := cmp.Diff(tc.wantEvent.events(), journal.recorded(), cmpopts.IgnoreFields(audit.Event{}, "ID", "At"), sameJSON); diff != "" {
+				t.Fatalf("recorded Events mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+// relaysRouter serves the relay endpoints over switcher, with the relay
+// card's status and a journal.
+func relaysRouter(switcher *fakeSwitcher, cardStatus device.Status, journal *recordingJournal) http.Handler {
+	devices := fakeDevices{{Device: measurement.DeviceRelayCard, Status: cardStatus}}
+	return api.NewRouter(logger.Discard(), api.NewRelays(switcher, devices, testLabels, journal, testAccess()))
+}
+
+// allUnknown is GET /api/relays with every state unknown.
+func allUnknown() string {
+	parts := make([]string, len(testLabels))
+	for i, l := range testLabels {
+		parts[i] = `{"channel":` + itoaJSON(i+1) + `,"label":"` + l + `","on":null}`
+	}
+	return "[" + strings.Join(parts, ",") + "]"
+}
+
+func itoaJSON(n int) string {
+	b, _ := json.Marshal(n)
+	return string(b)
+}
+
+// eventWant is the one Event a request should record.
+type eventWant struct {
+	typ     audit.Type
+	details string
+}
+
+func (w *eventWant) events() []audit.Event {
+	if w == nil {
+		return nil
+	}
+	return []audit.Event{{Type: w.typ, Actor: "operator", Device: measurement.DeviceRelayCard, Details: json.RawMessage(w.details)}}
+}
+
+// fakeSwitcher confirms on or fails with err; it reports states.
+type fakeSwitcher struct {
+	on     bool
+	err    error
+	states []bool
+}
+
+func (f *fakeSwitcher) Switch(_ context.Context, _ int, _ bool) (bool, error) {
+	if f.err != nil {
+		return false, fmtWrap(f.err)
+	}
+	return f.on, nil
+}
+
+func (f *fakeSwitcher) States() ([]bool, bool) { return f.states, f.states != nil }
+
+// fmtWrap wraps err as the device package does, so the API must use errors.Is.
+func fmtWrap(err error) error { return errors.Join(err, errors.New("detail for the log")) }
+
+// recordingJournal keeps every Event recorded within a request.
+type recordingJournal struct {
+	mu   sync.Mutex
+	seen []audit.Event
+}
+
+func (r *recordingJournal) Record(ctx context.Context, e audit.Event) (audit.Event, error) {
+	if ctx.Err() != nil {
+		return audit.Event{}, ctx.Err() // as a database would refuse a cancelled write
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.seen = append(r.seen, e)
+	return e, nil
+}
+
+func (r *recordingJournal) recorded() []audit.Event {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]audit.Event(nil), r.seen...)
+}
+
+// sameJSON compares JSON documents by content.
+var sameJSON = cmp.Comparer(func(a, b json.RawMessage) bool {
+	var x, y any
+	return json.Unmarshal(a, &x) == nil && json.Unmarshal(b, &y) == nil && cmp.Equal(x, y)
+})

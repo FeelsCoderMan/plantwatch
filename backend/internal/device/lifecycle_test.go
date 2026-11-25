@@ -21,8 +21,9 @@ import (
 func TestPollerThroughAFault(t *testing.T) {
 	addr, proxy := testutil.StartFaultySensorSimulator(t, simUnitID)
 	transitions := &recordingPublisher{}
+	journal := &recordingJournal{}
 	logs := &syncBuffer{}
-	board := device.NewStatusBoard([]measurement.Device{measurement.DeviceSensor}, transitions,
+	board := device.NewStatusBoard([]measurement.Device{measurement.DeviceSensor}, transitions, journal,
 		logger.New(logs, logger.LevelInfo, logger.FormatJSON))
 	batches := runCountingPoller(t, device.Endpoint{Host: "127.0.0.1", Port: testutil.SplitPort(t, addr), UnitID: simUnitID}, board)
 
@@ -43,6 +44,11 @@ func TestPollerThroughAFault(t *testing.T) {
 	waitUntil(t, "every transition is published", func() bool { return transitions.published(len(want)) })
 	if diff := cmp.Diff(want, transitions.statuses()); diff != "" {
 		t.Fatalf("published transitions mismatch (-want +got):\n%s", diff)
+	}
+	// Each change also goes to the Event log, with the status it left.
+	wantChanges := []string{"unknown→online", "online→degraded", "degraded→offline", "offline→online"}
+	if diff := cmp.Diff(wantChanges, journal.changes()); diff != "" {
+		t.Fatalf("journalled changes mismatch (-want +got):\n%s", diff)
 	}
 	// The record of going Offline says why in full, not just the code.
 	offline := logLine(t, logs, `"to":"offline"`)
@@ -189,6 +195,24 @@ func waitForStatus(t *testing.T, board *device.StatusBoard, want device.Status) 
 func waitForMoreBatches(t *testing.T, batches *batchCounter, n int) {
 	t.Helper()
 	waitUntil(t, "batches arrive again", func() bool { return batches.count() > n })
+}
+
+// recordingJournal keeps every status change it is told of, as "from→to".
+type recordingJournal struct {
+	mu   sync.Mutex
+	seen []string
+}
+
+func (r *recordingJournal) StatusChanged(from device.Status, h device.Health) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.seen = append(r.seen, string(from)+"→"+string(h.Status))
+}
+
+func (r *recordingJournal) changes() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string(nil), r.seen...)
 }
 
 // recordingPublisher keeps every published transition's status, in order.

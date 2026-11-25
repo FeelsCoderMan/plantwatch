@@ -34,3 +34,9 @@ const statusWait = 2 * time.Second
 // faultHold is how long a test keeps a Device faulted after it went Offline:
 // several retries at the backoff the test's short interval gives.
 const faultHold = 20 * pollInterval
+
+// relayUnitID is the unit ID test relay cards answer to.
+const relayUnitID uint8 = 2
+
+// slowAnswer delays each response well within requestTimeout: slow, not failed.
+const slowAnswer = requestTimeout * 5 / 8

@@ -29,6 +29,36 @@ const (
 	codeInvalidJSON         apperror.Code = "invalid_json"          // a request body isn't the JSON object expected
 )
 
+// Error codes for 502 answers: how a Device failed to carry out a command.
+// Part of the API contract.
+const (
+	codeRelayUnreachable apperror.Code = "relay_unreachable" // the relay card didn't answer (or too slowly)
+	codeRelayRejected    apperror.Code = "relay_rejected"    // the relay card refused the write
+	codeReadbackMismatch apperror.Code = "readback_mismatch" // the relay card answered, but didn't take the new state
+)
+
+// Events listing sizes.
+const (
+	defaultEventsLimit = 50  // Events listed when ?limit= is absent
+	maxEventsLimit     = 200 // the most one listing may ask for
+)
+
+// codeInvalidLimit: a 400 code for a limit that isn't 1–maxEventsLimit.
+const codeInvalidLimit apperror.Code = "invalid_limit"
+
+// fieldLimit is the events listing's size parameter.
+const fieldLimit = "limit"
+
+// fieldOn is the relay command's wanted state.
+const fieldOn = "on"
+
+// auditTimeout bounds storing an operator action's Event, which happens even
+// after the caller has given up.
+const auditTimeout = 5 * time.Second
+
+// maxCommandBytes caps a command body: commands are tiny.
+const maxCommandBytes = 1 << 10
+
 // Request IDs.
 const (
 	requestIDHeader = "X-Request-ID" // read from the caller, echoed in the response
@@ -49,10 +79,12 @@ const closeSessionExpired websocket.StatusCode = 4401
 const liveWriteTimeout = 2 * time.Second
 
 // Live message types: the "type" field of each message on /api/ws. Part of
-// the API contract. Reserved for later: events (05).
+// the API contract.
 const (
 	liveTypeMeasurements = "measurements"  // data: a batch of Measurements from one Poll
 	liveTypeDeviceStatus = "device_status" // data: one Device's health after its status changed
+	liveTypeEvent        = "event"         // data: one newly stored Event
+	liveTypeRelayStates  = "relay_states"  // data: every Channel's state, after they changed
 )
 
 // SessionCookie is the HttpOnly cookie holding the session token (ADR 0009).

@@ -3,6 +3,7 @@ package device
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 
 	"github.com/simonvetter/modbus"
@@ -14,6 +15,22 @@ var (
 	errMalformed  = errors.New("malformed response")            // the answer decoded to the wrong shape
 	errOutOfRange = errors.New("value outside specified range") // a reading the Device can't really have measured
 )
+
+// Why switching a Channel failed (RelayPoller.Switch).
+var (
+	ErrNoSuchChannel    = errors.New("no such Channel")                          // outside 1..RelayChannels
+	ErrRelayUnreachable = errors.New("the relay card didn't answer")             // no answer, too slow, or garbled
+	ErrRelayRejected    = errors.New("the relay card refused the write")         // a Modbus exception
+	ErrReadbackMismatch = errors.New("the relay card didn't take the new state") // read back as the old state
+)
+
+// switchFailure classifies why talking to the relay card failed.
+func switchFailure(err error) error {
+	if errorCode(err) == ErrorModbusException {
+		return fmt.Errorf("%w: %w", ErrRelayRejected, err)
+	}
+	return fmt.Errorf("%w: %w", ErrRelayUnreachable, err)
+}
 
 // errorCode names why a Poll failed, for clients (last_error).
 func errorCode(err error) ErrorCode {

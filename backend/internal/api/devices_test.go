@@ -75,7 +75,7 @@ func TestDeviceStatusIsPushed(t *testing.T) {
 			conn := dialLive(t, srv)
 			waitForSubscribers(t, hub, 1)
 
-			if err := api.NewLivePublisher(hub).PublishStatus(tc.health); err != nil {
+			if err := api.NewLivePublisher(hub, testLabels).PublishStatus(tc.health); err != nil {
 				t.Fatalf("PublishStatus: %v", err)
 			}
 

@@ -8,8 +8,9 @@ import (
 
 // kindStatus is the HTTP status for each failure kind.
 var kindStatus = map[apperror.Kind]int{
-	apperror.KindInternal:    http.StatusInternalServerError,
-	apperror.KindInvalid:     http.StatusBadRequest,
-	apperror.KindNotFound:    http.StatusNotFound,
-	apperror.KindUnavailable: http.StatusServiceUnavailable,
+	apperror.KindInternal:     http.StatusInternalServerError,
+	apperror.KindInvalid:      http.StatusBadRequest,
+	apperror.KindNotFound:     http.StatusNotFound,
+	apperror.KindUnavailable:  http.StatusServiceUnavailable,
+	apperror.KindDeviceFailed: http.StatusBadGateway,
 }

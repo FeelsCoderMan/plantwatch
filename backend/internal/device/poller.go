@@ -73,13 +73,20 @@ func (p *SensorPoller) poll(ctx context.Context, conn *connection) Health {
 	if isShuttingDown(ctx) {
 		return Health{}
 	}
-	if err != nil {
-		p.log.Debug(ctx, eventDevicePollFailed, "poll failed",
-			logger.String("device", string(measurement.DeviceSensor)), logger.Err(err))
-		return p.board.Record(ctx, measurement.DeviceSensor, PollOutcome{At: at, Err: errorCode(err), Cause: err})
+	if err == nil {
+		p.handOn(ctx, sensorBatch(values, at))
 	}
-	p.handOn(ctx, sensorBatch(values, at))
-	return p.board.Record(ctx, measurement.DeviceSensor, PollOutcome{At: at})
+	return recordPoll(ctx, p.board, p.log, measurement.DeviceSensor, at, err)
+}
+
+// recordPoll records one Poll's outcome for d on board (a failure also at
+// debug level: the board logs the status change itself) and returns d's health.
+func recordPoll(ctx context.Context, board *StatusBoard, log *logger.Logger, d measurement.Device, at time.Time, err error) Health {
+	if err != nil {
+		log.Debug(ctx, eventDevicePollFailed, "poll failed", logger.String("device", string(d)), logger.Err(err))
+		return board.Record(ctx, d, PollOutcome{At: at, Err: errorCode(err), Cause: err})
+	}
+	return board.Record(ctx, d, PollOutcome{At: at})
 }
 
 // read fetches and decodes the Sensor's register block.
@@ -134,18 +141,41 @@ func newConnection(endpoint Endpoint, timeout time.Duration, log *logger.Logger)
 	return &connection{endpoint: endpoint, timeout: timeout, log: log}
 }
 
-// readInputRegisters reads quantity input registers from addr, (re)opening
-// the connection first if needed. Any failure closes it.
+// readInputRegisters reads quantity input registers from addr.
 func (c *connection) readInputRegisters(ctx context.Context, addr, quantity uint16) ([]uint16, error) {
+	return request(ctx, c, "read input registers", func(client *modbus.ModbusClient) ([]uint16, error) {
+		return client.ReadRegisters(addr, quantity, modbus.INPUT_REGISTER)
+	})
+}
+
+// readCoils reads quantity coils from addr.
+func (c *connection) readCoils(ctx context.Context, addr, quantity uint16) ([]bool, error) {
+	return request(ctx, c, "read coils", func(client *modbus.ModbusClient) ([]bool, error) {
+		return client.ReadCoils(addr, quantity)
+	})
+}
+
+// writeCoil sets the coil at addr.
+func (c *connection) writeCoil(ctx context.Context, addr uint16, on bool) error {
+	_, err := request(ctx, c, "write coil", func(client *modbus.ModbusClient) (struct{}, error) {
+		return struct{}{}, client.WriteCoil(addr, on)
+	})
+	return err
+}
+
+// request runs one Modbus request on c, (re)opening the connection first if
+// needed. Any failure closes it, so the next request reconnects.
+func request[T any](ctx context.Context, c *connection, what string, do func(*modbus.ModbusClient) (T, error)) (T, error) {
+	var zero T
 	if err := c.ensureOpen(ctx); err != nil {
-		return nil, fmt.Errorf("%w: %w", errConnect, err)
+		return zero, fmt.Errorf("%w: %w", errConnect, err)
 	}
-	regs, err := c.client.ReadRegisters(addr, quantity, modbus.INPUT_REGISTER)
+	out, err := do(c.client)
 	if err != nil {
 		c.close()
-		return nil, fmt.Errorf("read input registers: %w", err)
+		return zero, fmt.Errorf("%s: %w", what, err)
 	}
-	return regs, nil
+	return out, nil
 }
 
 // ensureOpen connects if no connection is held. The library's own connect

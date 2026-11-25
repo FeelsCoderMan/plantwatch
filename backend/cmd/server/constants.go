@@ -17,7 +17,11 @@ const liveQueueSize = 64
 
 // polledDevices are the Devices the backend Polls, in the order
 // GET /api/devices lists them.
-var polledDevices = []measurement.Device{measurement.DeviceSensor}
+var polledDevices = []measurement.Device{measurement.DeviceSensor, measurement.DeviceRelayCard}
+
+// eventQueueSize is how many status Events may wait for the database before
+// new ones are dropped with a warning (like ADR 0007's Measurements).
+const eventQueueSize = 64
 
 // The demo Users' usernames (their passwords come from the environment).
 const (

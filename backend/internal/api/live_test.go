@@ -57,7 +57,7 @@ func TestLivePublishesBatches(t *testing.T) {
 			conns := []*websocket.Conn{dialLive(t, srv), dialLive(t, srv)} // two tabs, each gets the stream
 			waitForSubscribers(t, hub, len(conns))
 
-			publisher := api.NewLivePublisher(hub)
+			publisher := api.NewLivePublisher(hub, testLabels)
 			for _, b := range tc.batches {
 				if err := publisher.Publish(b); err != nil {
 					t.Fatalf("Publish: %v", err)

@@ -12,6 +12,7 @@ const (
 	eventMeasurementsDropped logger.Event = "measurements_dropped"         // the channel was full, so a batch was discarded
 	eventDeviceStatusChanged logger.Event = "device_status_changed"        // a Device's status changed (one record per change)
 	eventStatusPublishFailed logger.Event = "device_status_publish_failed" // a status change could not be sent to live subscribers
+	eventRelayPublishFailed  logger.Event = "relay_states_publish_failed"  // relay states could not be sent to live subscribers
 	eventModbusClient        logger.Event = "modbus_client"                // the Modbus library's own messages, at debug
 )
 

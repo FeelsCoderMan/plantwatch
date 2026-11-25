@@ -10,6 +10,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/gin-gonic/gin"
 
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/audit"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/auth"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/device"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/measurement"
@@ -38,22 +39,25 @@ func NewLive(source LiveSource, access Access) HandlerGroup {
 	return live{source: source, access: access}
 }
 
-// RegisterHandler mounts the WebSocket at /api/ws (read:sensor and
-// read:device_status, the two kinds of message it carries; a later change filters
-// per message instead). The session is checked before the upgrade.
+// RegisterHandler mounts the WebSocket at /api/ws, needing every read
+// Capability whose messages it carries (read:sensor, read:device_status,
+// read:relay, read:events; a later change filters per message instead). The
+// session is checked before the upgrade.
 func (l live) RegisterHandler(r gin.IRouter) {
-	r.GET("/api/ws", l.access.Require(auth.ReadSensor, auth.ReadDeviceStatus), l.stream)
+	r.GET("/api/ws", l.access.Require(auth.ReadSensor, auth.ReadDeviceStatus, auth.ReadRelay, auth.ReadEvents), l.stream)
 }
 
 // LivePublisher encodes each live message once and hands the bytes to every
 // live connection. Each message's data is shaped like the matching REST answer.
 type LivePublisher struct {
-	out BytePublisher
+	out         BytePublisher
+	relayLabels []string // Channel n's label at n-1, for relay_states
 }
 
-// NewLivePublisher returns a LivePublisher sending to out.
-func NewLivePublisher(out BytePublisher) *LivePublisher {
-	return &LivePublisher{out: out}
+// NewLivePublisher returns a LivePublisher sending to out; relayLabels name
+// the relay card's Channels in relay_states messages.
+func NewLivePublisher(out BytePublisher, relayLabels []string) *LivePublisher {
+	return &LivePublisher{out: out, relayLabels: relayLabels}
 }
 
 // Publish sends batch as {"type":"measurements","data":[…]}.
@@ -64,6 +68,18 @@ func (p *LivePublisher) Publish(batch []measurement.Measurement) error {
 // PublishStatus sends a Device's new health as {"type":"device_status","data":{…}}.
 func (p *LivePublisher) PublishStatus(h device.Health) error {
 	return p.send(liveTypeDeviceStatus, toDeviceResponse(h))
+}
+
+// PublishEvent sends a newly stored Event as {"type":"event","data":{…}}.
+func (p *LivePublisher) PublishEvent(e audit.Event) error {
+	return p.send(liveTypeEvent, toEventResponse(e))
+}
+
+// PublishRelayStates sends the relay card's Channel states as
+// {"type":"relay_states","data":[…]}, shaped like GET /api/relays; nil
+// states (the card isn't answering) send every state as null.
+func (p *LivePublisher) PublishRelayStates(states []bool) error {
+	return p.send(liveTypeRelayStates, toChannels(p.relayLabels, states))
 }
 
 // send encodes one message and publishes it.
