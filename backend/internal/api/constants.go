@@ -1,7 +1,10 @@
 package api
 
 import (
+	"net/http"
 	"time"
+
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/apperror"
 
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
 )
@@ -11,3 +14,23 @@ const readinessPingTimeout = 2 * time.Second
 
 // eventHTTPRequest names the single log record written per HTTP request.
 const eventHTTPRequest logger.Event = "http_request"
+
+// maxHistorySpan is the longest window one history request may ask for.
+const maxHistorySpan = time.Hour
+
+// Error codes for 400 responses (rule 8). Part of the API contract: never
+// rename or reuse one; list every one in the README.
+const (
+	codeRequired            apperror.Code = "required"              // a required parameter is missing
+	codeInvalidTimestamp    apperror.Code = "invalid_timestamp"     // a time is not RFC 3339
+	codeWindowNotIncreasing apperror.Code = "window_not_increasing" // from is not before to
+	codeWindowTooLong       apperror.Code = "window_too_long"       // the window is longer than maxHistorySpan
+)
+
+// kindStatus is the HTTP status for each failure kind.
+var kindStatus = map[apperror.Kind]int{
+	apperror.KindInternal:    http.StatusInternalServerError,
+	apperror.KindInvalid:     http.StatusBadRequest,
+	apperror.KindNotFound:    http.StatusNotFound,
+	apperror.KindUnavailable: http.StatusServiceUnavailable,
+}

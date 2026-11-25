@@ -1,7 +1,6 @@
 package api_test
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -48,7 +47,7 @@ func TestLatestMeasurements(t *testing.T) {
 
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			router := api.NewRouter(logger.Discard(), api.NewMeasurements(fakeLatest{stored: tc.stored, err: tc.storeErr}))
+			router := api.NewRouter(logger.Discard(), api.NewMeasurements(&fakeMeasurements{latest: tc.stored, err: tc.storeErr}))
 			rec := httptest.NewRecorder()
 
 			router.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/measurements/latest", nil))
@@ -64,15 +63,6 @@ func TestLatestMeasurements(t *testing.T) {
 			}
 		})
 	}
-}
-
-type fakeLatest struct {
-	stored []measurement.Measurement
-	err    error
-}
-
-func (f fakeLatest) Latest(context.Context) ([]measurement.Measurement, error) {
-	return f.stored, f.err
 }
 
 // decodeJSON parses s so two documents compare by content, not formatting.

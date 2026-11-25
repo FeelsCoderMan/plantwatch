@@ -1,0 +1,17 @@
+package apperror
+
+// Kinds of failure.
+const (
+	KindInternal    Kind = iota // something broke on our side
+	KindInvalid                 // the input is wrong; Problems say how
+	KindNotFound                // the thing asked for does not exist
+	KindUnavailable             // a dependency could not be reached
+)
+
+// kindNames label each Kind in error text (logs only).
+var kindNames = map[Kind]string{
+	KindInternal:    "internal",
+	KindInvalid:     "invalid",
+	KindNotFound:    "not found",
+	KindUnavailable: "unavailable",
+}
