@@ -4,6 +4,7 @@ import "time"
 
 const (
 	sensorUnitID  uint8 = 1               // unit ID the test Sensor is configured with
+	relayUnitID   uint8 = 2               // unit ID the test relay card is configured with
 	clientTimeout       = 2 * time.Second // per-request timeout for the test Modbus client
 )
 

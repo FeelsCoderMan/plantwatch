@@ -33,7 +33,31 @@ func StartSensorSimulatorAt(t *testing.T, unitID uint8, reading sim.SensorState)
 // go, and the proxy, to inject Faults.
 func StartFaultySensorSimulator(t *testing.T, unitID uint8) (string, *sim.FaultProxy) {
 	t.Helper()
-	upstream := StartSensorSimulator(t, unitID)
+	return behindFaultProxy(t, StartSensorSimulator(t, unitID))
+}
+
+// StartRelayCardSimulator serves a Relay card (every Channel off) on a free
+// local port with unitID, until the test ends. It returns the address.
+func StartRelayCardSimulator(t *testing.T, unitID uint8) string {
+	t.Helper()
+	addr := FreeAddr(t)
+	srv := sim.NewRelayCardServer(sim.ServerConfig{Host: "127.0.0.1", Port: SplitPort(t, addr), UnitID: unitID}, sim.NewRelayCard(), logger.Discard())
+	runUntilCleanup(t, "relay card simulator", srv.Run)
+	WaitUntilListening(t, addr)
+	return addr
+}
+
+// StartFaultyRelayCardSimulator is StartRelayCardSimulator behind a fault
+// proxy, as the real Simulator serves it.
+func StartFaultyRelayCardSimulator(t *testing.T, unitID uint8) (string, *sim.FaultProxy) {
+	t.Helper()
+	return behindFaultProxy(t, StartRelayCardSimulator(t, unitID))
+}
+
+// behindFaultProxy puts a fault proxy in front of upstream and returns its
+// address and the proxy.
+func behindFaultProxy(t *testing.T, upstream string) (string, *sim.FaultProxy) {
+	t.Helper()
 	addr := FreeAddr(t)
 	proxy := sim.NewFaultProxy(addr, upstream)
 	runUntilCleanup(t, "fault proxy", proxy.Run)

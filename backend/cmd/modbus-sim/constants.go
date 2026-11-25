@@ -6,8 +6,11 @@ import (
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
 )
 
-// sensorDeviceName labels the Sensor in log records and the admin API.
-const sensorDeviceName = "sensor"
+// Device names in log records and the admin API.
+const (
+	sensorDeviceName = "sensor"     // the temperature/humidity Sensor
+	relayDeviceName  = "relay_card" // the 8-Channel relay card
+)
 
 // The Modbus server listens only on loopback, at its Device's public port
 // plus internalPortOffset; the fault proxy owns the public port (ADR 0008).

@@ -33,7 +33,7 @@ func run() int {
 		return bootstrap.ExitFailure
 	}
 
-	if err := serveSensor(ctx, cfg, log); err != nil {
+	if err := serveDevices(ctx, cfg, log); err != nil {
 		log.Error(ctx, eventSimulatorFailed, "simulator stopped with error", err)
 		return bootstrap.ExitFailure
 	}
@@ -41,30 +41,47 @@ func run() int {
 	return bootstrap.ExitOK
 }
 
-// serveSensor walks the Sensor's values and serves them until ctx is
-// cancelled: the Modbus server on an internal port, the fault proxy on the
-// Sensor's public port in front of it (ADR 0008), and the admin API that
-// switches the proxy's Fault. It waits for all of them to stop.
-func serveSensor(ctx context.Context, cfg config.Simulator, log *logger.Logger) error {
+// serveDevices serves every Device until ctx is cancelled: each one's
+// Modbus server on an internal port behind a fault proxy on its public port
+// (ADR 0008), the Sensor's random walk, and the admin API that switches the
+// proxies' Faults. It waits for all of them to stop.
+func serveDevices(ctx context.Context, cfg config.Simulator, log *logger.Logger) error {
 	sensor := sim.NewSensor(sim.SensorState{Temperature: sim.SensorStartTemperature, Humidity: sim.SensorStartHumidity})
-	internalPort := cfg.Sensor.Port + internalPortOffset
-	proxy := sim.NewFaultProxy(listenAddr("", cfg.Sensor.Port), listenAddr(loopback, internalPort))
-	modbusServer := sim.NewSensorServer(sim.ServerConfig{Host: loopback, Port: internalPort, UnitID: cfg.Sensor.UnitID}, sensor, log)
+	sensorProxy, sensorServer := faultable(cfg.Sensor, func(sc sim.ServerConfig) *sim.DeviceServer {
+		return sim.NewSensorServer(sc, sensor, log)
+	})
+	relayProxy, relayServer := faultable(cfg.RelayCard, func(sc sim.ServerConfig) *sim.DeviceServer {
+		return sim.NewRelayCardServer(sc, sim.NewRelayCard(), log)
+	})
 	admin := &http.Server{
-		Addr:              listenAddr("", cfg.AdminPort),
-		Handler:           sim.NewAdmin(map[string]sim.FaultSwitch{sensorDeviceName: proxy}, log), //nolint:contextcheck // handlers use each request's own context
+		Addr: listenAddr("", cfg.AdminPort),
+		Handler: sim.NewAdmin(map[string]sim.FaultSwitch{ //nolint:contextcheck // handlers use each request's own context
+			sensorDeviceName: sensorProxy,
+			relayDeviceName:  relayProxy,
+		}, log),
 		ReadHeaderTimeout: readHeaderTimeout,
 	}
 
 	log.Info(ctx, eventSimulatorStarted, "simulator started",
-		logger.Any("devices", []deviceInfo{{Name: sensorDeviceName, Port: cfg.Sensor.Port, UnitID: cfg.Sensor.UnitID}}),
+		logger.Any("devices", []deviceInfo{
+			{Name: sensorDeviceName, Port: cfg.Sensor.Port, UnitID: cfg.Sensor.UnitID},
+			{Name: relayDeviceName, Port: cfg.RelayCard.Port, UnitID: cfg.RelayCard.UnitID},
+		}),
 		logger.Int("admin_port", cfg.AdminPort))
 	return runAll(ctx,
 		func(ctx context.Context) error { sensor.Run(ctx, unseededRand(), cfg.SensorTick); return nil },
-		modbusServer.Run,
-		proxy.Run,
+		sensorServer.Run, sensorProxy.Run,
+		relayServer.Run, relayProxy.Run,
 		func(ctx context.Context) error { return server.Run(ctx, admin, adminShutdownTimeout) },
 	)
+}
+
+// faultable builds a Device's Modbus server on loopback at its public port +
+// internalPortOffset, and the fault proxy that owns its public port.
+func faultable(d config.ModbusDevice, newServer func(sim.ServerConfig) *sim.DeviceServer) (*sim.FaultProxy, *sim.DeviceServer) {
+	internalPort := d.Port + internalPortOffset
+	proxy := sim.NewFaultProxy(listenAddr("", d.Port), listenAddr(loopback, internalPort))
+	return proxy, newServer(sim.ServerConfig{Host: loopback, Port: internalPort, UnitID: d.UnitID})
 }
 
 // runAll runs every part until ctx is cancelled or one fails; a failure stops
