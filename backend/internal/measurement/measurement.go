@@ -19,6 +19,15 @@ type Measurement struct {
 	MeasuredAt time.Time
 }
 
+// HistoryQuery selects Measurements in the window [From, To). An empty Device
+// or Quantity matches every Device or Quantity.
+type HistoryQuery struct {
+	Device   Device
+	Quantity Quantity
+	From     time.Time
+	To       time.Time
+}
+
 // Unit is the unit q is measured in, or "" for an unknown Quantity.
 func (q Quantity) Unit() string {
 	return units[q]

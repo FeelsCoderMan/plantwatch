@@ -51,6 +51,29 @@ func (m *Measurements) Latest(ctx context.Context) ([]measurement.Measurement, e
 	return out, nil
 }
 
+// History returns the Measurements matching q, oldest first; Measurements
+// taken at the same instant come in Quantity order. Empty, not nil, when none.
+func (m *Measurements) History(ctx context.Context, q measurement.HistoryQuery) ([]measurement.Measurement, error) {
+	var rows []measurementRow
+	err := m.db.gorm.WithContext(ctx).
+		Where(&measurementRow{Device: string(q.Device), Quantity: string(q.Quantity)}). // empty fields are skipped
+		Where(clause.Gte{Column: clause.Column{Name: columnMeasuredAt}, Value: q.From}).
+		Where(clause.Lt{Column: clause.Column{Name: columnMeasuredAt}, Value: q.To}).
+		Order(clause.OrderBy{Columns: []clause.OrderByColumn{
+			{Column: clause.Column{Name: columnMeasuredAt}},
+			{Column: clause.Column{Name: columnQuantity}},
+		}}).
+		Find(&rows).Error
+	if err != nil {
+		return nil, fmt.Errorf("measurement history: %w", err)
+	}
+	out := make([]measurement.Measurement, len(rows))
+	for i, r := range rows {
+		out[i] = r.toMeasurement()
+	}
+	return out, nil
+}
+
 // pairs lists every Device/Quantity combination that has Measurements.
 func (m *Measurements) pairs(ctx context.Context) ([]measurementRow, error) {
 	var pairs []measurementRow
