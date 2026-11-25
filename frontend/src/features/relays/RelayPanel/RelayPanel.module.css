@@ -87,6 +87,12 @@
   outline-offset: 2px;
 }
 
+.auto {
+  font-size: var(--size-small);
+  font-weight: 700;
+  color: var(--graphite);
+}
+
 .failure {
   font-size: var(--size-small);
   font-weight: 700;

@@ -1,0 +1,152 @@
+.panel {
+  margin-top: var(--gap-large);
+  padding: var(--gap) var(--face-pad);
+  background: var(--face);
+  border-radius: 2px;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--gap);
+}
+
+.heading {
+  font-size: var(--size-label);
+  font-weight: 700;
+}
+
+.mode {
+  font-weight: 700;
+  color: var(--graphite);
+}
+
+.change {
+  margin-left: auto;
+  padding: 0.25rem 0.75rem;
+  font: inherit;
+  font-size: var(--size-small);
+  font-weight: 700;
+  color: var(--ink);
+  background: none;
+  border: 1px solid var(--ink);
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.sentence {
+  margin-top: calc(var(--gap) / 2);
+}
+
+/* The Band gauge: the scale, the Band shaded, a needle at the temperature. */
+.gauge {
+  margin: calc(var(--gap) * 2.25) 0 var(--gap);
+  max-width: 40rem;
+}
+
+.track {
+  position: relative;
+  height: 0.75rem;
+  border-bottom: 2px solid var(--graphite);
+}
+
+.band {
+  position: absolute;
+  bottom: 0;
+  left: calc(var(--from) * 100%);
+  width: calc((var(--to) - var(--from)) * 100%);
+  height: 100%;
+  background: var(--grid);
+  border-inline: 2px solid var(--graphite);
+}
+
+.needle {
+  position: absolute;
+  bottom: -0.375rem;
+  left: calc(var(--at) * 100%);
+  width: 0;
+  height: 1.875rem;
+  border-left: 3px solid var(--ink);
+  transform: translateX(-1.5px);
+}
+
+.needle[data-holding="true"] {
+  border-left-style: dashed;
+  border-left-color: var(--graphite);
+}
+
+/* The temperature sits above its needle, kept inside the gauge at the ends. */
+.reading {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  transform: translateX(calc(var(--at) * -100%));
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.needle[data-holding="true"] .reading {
+  color: var(--graphite);
+}
+
+.scale {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.25rem;
+  font-size: var(--size-small);
+  font-variant-numeric: tabular-nums;
+  color: var(--graphite);
+}
+
+/* Threshold labels grow away from the Band, so they never collide. */
+.lower,
+.upper {
+  position: absolute;
+  top: 0;
+  left: calc(var(--at) * 100%);
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.lower {
+  transform: translateX(-100%);
+  padding-right: 0.25rem;
+}
+
+.upper {
+  padding-left: 0.25rem;
+}
+
+.fan {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.marker {
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 2px solid var(--ink);
+}
+
+.fan[data-state="on"] .marker {
+  background: var(--ink);
+}
+
+.fan[data-state="unknown"] {
+  color: var(--graphite);
+}
+
+.fan[data-state="unknown"] .marker {
+  border-color: var(--graphite);
+  border-style: dashed;
+}
+
+.holding {
+  margin-top: calc(var(--gap) / 2);
+  font-weight: 700;
+  color: var(--graphite);
+}

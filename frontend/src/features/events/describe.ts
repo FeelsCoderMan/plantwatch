@@ -1,11 +1,17 @@
 import { deviceErrorMessage, relayFailureReason } from "@/api/errorMessages";
 import {
+  fanAutoSwitchedDetailsJson,
+  fanControlChangedDetailsJson,
   relaySwitchedDetailsJson,
+  type FanSettingsDetails,
   relaySwitchFailedDetailsJson,
   statusChangedDetailsJson,
   type AuditEvent,
 } from "@/api/schema";
 import { DEVICE_LABELS, STATUS_NAMES } from "@/features/devices/constants";
+import { FAN_CONTROL_TEXT } from "@/features/fancontrol/constants";
+import { celsius } from "@/features/fancontrol/describe";
+import { formatValue } from "@/features/measurements/format";
 import { EVENT_TEXT, EVENT_TYPES, SYSTEM_ACTOR } from "@/features/events/constants";
 
 // A described Event: the sentence, and whether it reports a problem.
@@ -24,6 +30,21 @@ export function describeEvent(e: AuditEvent): Described {
     return {
       sentence: `${actor} tried to turn ${failed.label} ${onOff(failed.wanted)}: ${relayFailureReason(failed.error_code)}.`,
       problem: true,
+    };
+  }
+  const auto = detailsOf(e, EVENT_TYPES.fanAutoSwitched, fanAutoSwitchedDetailsJson);
+  if (auto) {
+    const crossed = auto.on ? "rose above" : "fell below";
+    return {
+      sentence: `${actor} turned ${auto.label} ${onOff(auto.on)}: ${celsius(auto.temperature)} ${crossed} ${celsius(auto.threshold)}`,
+      problem: false,
+    };
+  }
+  const changed = detailsOf(e, EVENT_TYPES.fanControlChanged, fanControlChangedDetailsJson);
+  if (changed) {
+    return {
+      sentence: `${actor} changed Fan control: ${changes(changed.from, changed.to)}`,
+      problem: false,
     };
   }
   const status = detailsOf(e, EVENT_TYPES.deviceStatusChanged, statusChangedDetailsJson);
@@ -48,6 +69,28 @@ function detailsOf<T>(
   }
   const parsed = schema.safeParse(e.details);
   return parsed.success ? parsed.data : undefined;
+}
+
+// changes lists what a Fan control change changed: Mode, Band, or both.
+function changes(from: FanSettingsDetails, to: FanSettingsDetails): string {
+  const parts: string[] = [];
+  if (from.mode !== to.mode) {
+    parts.push(`Mode ${FAN_CONTROL_TEXT.modes[from.mode]} → ${FAN_CONTROL_TEXT.modes[to.mode]}`);
+  }
+  if (isBandChanged(from, to)) {
+    parts.push(`Band ${bandRange(from)} → ${bandRange(to)}`);
+  }
+  return parts.join(", ");
+}
+
+// isBandChanged reports whether either threshold changed.
+function isBandChanged(from: FanSettingsDetails, to: FanSettingsDetails): boolean {
+  return from.lower !== to.lower || from.upper !== to.upper;
+}
+
+// bandRange writes a Band as "27.0–30.0 °C".
+function bandRange(s: FanSettingsDetails): string {
+  return `${formatValue(s.lower)}–${celsius(s.upper)}`;
 }
 
 // statusReason says why a Device went down; nothing when it came back, or

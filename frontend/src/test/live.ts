@@ -10,6 +10,7 @@ export type LiveServer = {
   pushDeviceStatus: (device: object) => void; // send one Device's new health
   pushRelayStates: (channels: object[]) => void; // send every Channel's state
   pushEvent: (event: object) => void; // send one new Event
+  pushFanControl: (settings: object) => void; // send Fan control's saved settings
   pushOnConnect: (measurements: object[]) => void; // send a batch the moment a console next connects
   pushStatusOnConnect: (device: object) => void; // send a Device's health the moment a console next connects
   dropAll: () => void; // close every connection, as a restarting backend would
@@ -46,6 +47,9 @@ export function serveLive(): LiveServer {
     },
     pushRelayStates: (channels) => {
       link.broadcast(JSON.stringify({ type: "relay_states", data: channels }));
+    },
+    pushFanControl: (settings) => {
+      link.broadcast(JSON.stringify({ type: "fan_control", data: settings }));
     },
     pushEvent: (event) => {
       link.broadcast(JSON.stringify({ type: "event", data: event }));

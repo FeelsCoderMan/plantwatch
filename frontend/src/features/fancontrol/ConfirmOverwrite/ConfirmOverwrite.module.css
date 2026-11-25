@@ -1,0 +1,65 @@
+/* Dims the console behind the question; the console stays visible. */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: var(--page-edge);
+  background: color-mix(in srgb, var(--panel) 75%, transparent);
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--gap) / 2);
+  width: min(100%, 30rem);
+  padding: var(--face-pad);
+  background: var(--face);
+  border: 1px solid var(--graphite);
+  border-radius: 2px;
+}
+
+.title {
+  margin-bottom: calc(var(--gap) / 2);
+  font-size: var(--size-label);
+  font-weight: 700;
+}
+
+.setting {
+  padding-left: var(--gap);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.question {
+  margin-top: calc(var(--gap) / 2);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--gap);
+  margin-top: var(--gap);
+}
+
+.primary,
+.secondary {
+  padding: 0.35rem 0.9rem;
+  font: inherit;
+  font-weight: 700;
+  border: 1px solid var(--ink);
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.primary {
+  color: var(--face);
+  background: var(--ink);
+}
+
+.secondary {
+  color: var(--ink);
+  background: none;
+}

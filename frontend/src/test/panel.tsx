@@ -107,7 +107,24 @@ export function serveInOrder(
       HttpResponse.json(channels([false, false, false, false, false, false, false, false])),
     ),
     http.get("/api/events", () => HttpResponse.json([])),
+    http.get("/api/fan-control", () => HttpResponse.json(fanControl())),
   );
+}
+
+// fanControl is GET /api/fan-control: Fan 1, the defaults (Auto, on above
+// 30 °C, off below 27 °C, never saved) unless changed.
+export function fanControl(changes: object = {}) {
+  return {
+    channel: 1,
+    label: "Fan 1",
+    mode: "auto",
+    lower: 27,
+    upper: 30,
+    version: 0,
+    updated_by: null,
+    updated_at: null,
+    ...changes,
+  };
 }
 
 // channels is GET /api/relays for the given states (null = unknown).

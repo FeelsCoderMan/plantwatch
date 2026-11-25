@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import { GATEWAY_STATUSES } from "@/constants";
 import { BackendErrorAnswer, BackendUnreachableError, UnreadableAnswerError } from "@/api/errors";
-import { errorCodesJson } from "@/api/schema";
+import { problemsJson, type Problem } from "@/api/schema";
 
 // getValidated fetches path (same origin: nginx proxies /api; the session
 // cookie travels with it) and validates
@@ -24,8 +24,28 @@ export async function postValidated<T>(
   schema: z.ZodType<T>,
   timeoutMs: number,
 ): Promise<T> {
+  return sendValidated("POST", path, body, schema, timeoutMs);
+}
+
+// putValidated is postValidated with PUT (replacing a setting).
+export async function putValidated<T>(
+  path: string,
+  body: unknown,
+  schema: z.ZodType<T>,
+  timeoutMs: number,
+): Promise<T> {
+  return sendValidated("PUT", path, body, schema, timeoutMs);
+}
+
+async function sendValidated<T>(
+  method: string,
+  path: string,
+  body: unknown,
+  schema: z.ZodType<T>,
+  timeoutMs: number,
+): Promise<T> {
   const init = {
-    method: "POST",
+    method,
     body: JSON.stringify(body),
     headers: { "Content-Type": "application/json" },
   };
@@ -49,11 +69,11 @@ async function answered(
   if (response.ok) {
     return response;
   }
-  const codes = await errorCodes(response);
-  if (isGatewayFailure(response, codes)) {
+  const problems = await problemsOf(response);
+  if (isGatewayFailure(response, problems)) {
     throw new BackendUnreachableError();
   }
-  throw new BackendErrorAnswer(response.status, codes);
+  throw new BackendErrorAnswer(response.status, problems);
 }
 
 // validated reads a successful answer and checks it with schema.
@@ -86,18 +106,19 @@ async function request(
 // couldn't reach the backend (502) or gave up waiting for it (504). The
 // backend's own 502 (a Device that failed a command) always carries an error
 // code; the proxy's never does.
-function isGatewayFailure(response: Response, codes: string[]): boolean {
-  return GATEWAY_STATUSES.includes(response.status) && !hasCodes(codes);
+function isGatewayFailure(response: Response, problems: Problem[]): boolean {
+  return GATEWAY_STATUSES.includes(response.status) && !hasProblems(problems);
 }
 
-// hasCodes reports whether an error answer named what went wrong.
-function hasCodes(codes: string[]): boolean {
-  return codes.length > 0;
+// hasProblems reports whether an error answer named what went wrong.
+function hasProblems(problems: Problem[]): boolean {
+  return problems.length > 0;
 }
 
-// errorCodes reads the error codes from an error answer's body, if it has any.
-async function errorCodes(response: Response): Promise<string[]> {
-  const parsed = errorCodesJson.safeParse(await readJson(response).catch(() => undefined));
+// problemsOf reads the problems (error codes, with their fields) from an
+// error answer's body, if it has any.
+async function problemsOf(response: Response): Promise<Problem[]> {
+  const parsed = problemsJson.safeParse(await readJson(response).catch(() => undefined));
   return parsed.success ? parsed.data : [];
 }
 

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { asError } from "@/api/errors";
 import { switchMessage } from "@/api/errorMessages";
-import type { Channel } from "@/api/schema";
+import type { Channel, FanControl } from "@/api/schema";
 import { switchRelay } from "@/api/relays";
 import { RELAY_TEXT } from "@/features/relays/constants";
 import { useLive, useLiveFeed } from "@/features/live/LiveProvider/LiveProvider";
@@ -13,10 +13,11 @@ type Props = {
 };
 
 // RelayPanel shows every relay card Channel's confirmed state and lets an
-// operator switch one; without write:relay the tiles show states only. Nothing is optimistic: a tile changes only when the
-// card has confirmed the new state.
+// operator switch one; without write:relay the tiles show states only, and
+// the Channel Fan control drives in Auto says "Auto" instead. Nothing is
+// optimistic: a tile changes only when the card has confirmed the new state.
 export function RelayPanel({ canSwitch, requestTimeoutMs }: Props) {
-  const { relays } = useLive();
+  const { relays, fanControl } = useLive();
   if (!relays) {
     return null;
   }
@@ -29,6 +30,7 @@ export function RelayPanel({ canSwitch, requestTimeoutMs }: Props) {
             key={c.number}
             channel={c}
             canSwitch={canSwitch}
+            auto={isAutoControlled(fanControl, c)}
             requestTimeoutMs={requestTimeoutMs}
           />
         ))}
@@ -40,10 +42,11 @@ export function RelayPanel({ canSwitch, requestTimeoutMs }: Props) {
 type TileProps = {
   channel: Channel;
   canSwitch: boolean;
+  auto: boolean; // Fan control drives this Channel now
   requestTimeoutMs: number;
 };
 
-function ChannelTile({ channel, canSwitch, requestTimeoutMs }: TileProps) {
+function ChannelTile({ channel, canSwitch, auto, requestTimeoutMs }: TileProps) {
   const feed = useLiveFeed();
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<string | undefined>(undefined);
@@ -73,7 +76,8 @@ function ChannelTile({ channel, canSwitch, requestTimeoutMs }: TileProps) {
         <span className={styles.marker} aria-hidden="true" />
         {RELAY_TEXT[stateName(channel)]}
       </p>
-      {canSwitch && (
+      {auto && <p className={styles.auto}>{RELAY_TEXT.auto}</p>}
+      {canSwitch && !auto && (
         <button
           type="button"
           className={styles.button}
@@ -90,6 +94,11 @@ function ChannelTile({ channel, canSwitch, requestTimeoutMs }: TileProps) {
       )}
     </div>
   );
+}
+
+// isAutoControlled reports whether Fan control drives c now (Auto).
+function isAutoControlled(f: FanControl | undefined, c: Channel): boolean {
+  return f?.mode === "auto" && f.fan.number === c.number;
 }
 
 // stateName names a Channel's state for text and styling.

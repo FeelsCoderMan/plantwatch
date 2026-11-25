@@ -72,6 +72,7 @@ const RELAY_FAILURE_REASONS: Readonly<Record<string, string>> = {
   relay_unreachable: "the relay card didn't answer",
   relay_rejected: "the relay card refused",
   readback_mismatch: "the relay card didn't take the new state",
+  auto_control_active: "Fan control drives it in Auto",
 };
 
 // The reason for a relay failure code this console doesn't know yet.
@@ -94,4 +95,17 @@ const UNKNOWN_DEVICE_ERROR = "The device failed for an unrecognised reason.";
 // deviceErrorMessage turns a Device's last-error code into the sentence shown.
 export function deviceErrorMessage(code: string): string {
   return DEVICE_ERROR_MESSAGES[code] ?? UNKNOWN_DEVICE_ERROR;
+}
+
+// Why the backend refused an input, by error code (shown under its field).
+const FIELD_MESSAGES: Readonly<Record<string, string>> = {
+  band_too_narrow: "Must be at least 0.5 °C above the off temperature.",
+  out_of_range: "Must be between 18.0 and 35.0 °C.",
+  too_precise: "Use one decimal place at most.",
+  required: "Enter a temperature.",
+};
+
+// fieldMessage explains why an input was refused, if this console knows the code.
+export function fieldMessage(code: string): string | undefined {
+  return FIELD_MESSAGES[code];
 }

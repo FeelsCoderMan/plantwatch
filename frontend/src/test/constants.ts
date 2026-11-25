@@ -53,4 +53,4 @@ export const SESSION_EXPIRES = "2026-11-25T18:42:07Z";
 
 // Capabilities of the two demo Roles.
 export const VIEWER_PERMS = ["read:sensor", "read:relay", "read:events", "read:device_status"];
-export const OPERATOR_PERMS = [...VIEWER_PERMS, "write:relay"];
+export const OPERATOR_PERMS = [...VIEWER_PERMS, "write:relay", "write:thresholds"];

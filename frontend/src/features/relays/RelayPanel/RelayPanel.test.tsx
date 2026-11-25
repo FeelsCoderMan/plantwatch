@@ -6,6 +6,7 @@ import {
   byText,
   channels,
   expectScreen,
+  fanControl,
   renderApp,
   serveInOrder,
   serveSession,
@@ -20,6 +21,7 @@ import { server } from "@/test/server";
 type RelayCase = {
   name: string;
   perms: string[];
+  fanMode?: "auto" | "manual"; // Fan control's Mode; Manual unless a case is about Auto
   relays: (boolean | null)[];
   switchAnswer?: HttpResponseResolver; // POST /api/relays/:channel
   steps: {
@@ -78,6 +80,23 @@ const relayCases: RelayCase[] = [
     ],
   },
   {
+    name: "in Auto the fan's tile says so, with nothing to press; the others switch as usual",
+    perms: OPERATOR_PERMS,
+    fanMode: "auto",
+    relays: allOff,
+    steps: [
+      { tile: "Fan 1", shows: ["Off", "Auto"], hides: ["Turn on"] },
+      { tile: "Heater", shows: ["Off", "Turn on"], hides: ["Auto"] },
+    ],
+  },
+  {
+    name: "in Manual the fan's tile has its button",
+    perms: OPERATOR_PERMS,
+    fanMode: "manual",
+    relays: allOff,
+    steps: [{ tile: "Fan 1", shows: ["Off", "Turn on"], hides: ["Auto"] }],
+  },
+  {
     name: "a viewer sees the states, with nothing to press",
     perms: VIEWER_PERMS,
     relays: allOff,
@@ -118,23 +137,29 @@ const relayCases: RelayCase[] = [
 ];
 
 describe("Relays", () => {
-  it.each(relayCases)("$name", async ({ perms, relays, switchAnswer, steps }) => {
-    startAt();
-    serveInOrder([() => HttpResponse.json([temperature(26, FRESH)])]);
-    serveSession([sessionAs("operator", perms)]);
-    server.use(http.get("/api/relays", () => HttpResponse.json(channels(relays))));
-    if (switchAnswer) {
-      server.use(http.post("/api/relays/:channel", switchAnswer));
-    }
-    const live = serveLive();
+  it.each(relayCases)(
+    "$name",
+    async ({ perms, fanMode = "manual", relays, switchAnswer, steps }) => {
+      startAt();
+      serveInOrder([() => HttpResponse.json([temperature(26, FRESH)])]);
+      serveSession([sessionAs("operator", perms)]);
+      server.use(
+        http.get("/api/relays", () => HttpResponse.json(channels(relays))),
+        http.get("/api/fan-control", () => HttpResponse.json(fanControl({ mode: fanMode }))),
+      );
+      if (switchAnswer) {
+        server.use(http.post("/api/relays/:channel", switchAnswer));
+      }
+      const live = serveLive();
 
-    renderApp();
+      renderApp();
 
-    for (const { act, tile, shows, hides = [], transient = false } of steps) {
-      await act?.(live);
-      await expectScreen(inTile(tile), shows, hides, transient);
-    }
-  });
+      for (const { act, tile, shows, hides = [], transient = false } of steps) {
+        await act?.(live);
+        await expectScreen(inTile(tile), shows, hides, transient);
+      }
+    },
+  );
 
   it("without write:relay the tiles show states only: no buttons, no explanation", async () => {
     startAt();

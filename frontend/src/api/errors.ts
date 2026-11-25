@@ -1,4 +1,5 @@
 import { UNAUTHORIZED_STATUS } from "@/constants";
+import type { Problem } from "@/api/schema";
 
 // The ways fetching from the backend can fail, kept distinct so the UI can say
 // what actually happened instead of one vague error.
@@ -12,15 +13,21 @@ export class BackendUnreachableError extends Error {
 }
 
 // BackendErrorAnswer: the backend answered, but with an error status, plus
-// the error codes it sent when the status alone is ambiguous (e.g. 400).
+// the problems it sent when the status alone is ambiguous (e.g. 400): each an
+// error code and, for an input, its field.
 export class BackendErrorAnswer extends Error {
   readonly status: number;
-  readonly codes: string[];
-  constructor(status: number, codes: string[] = []) {
+  readonly problems: Problem[];
+  constructor(status: number, problems: Problem[] = []) {
     super(`Backend answered ${String(status)}`);
     this.name = "BackendErrorAnswer";
     this.status = status;
-    this.codes = codes;
+    this.problems = problems;
+  }
+
+  // codes are the error codes sent, in order.
+  get codes(): string[] {
+    return this.problems.map((p) => p.code);
   }
 }
 

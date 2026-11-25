@@ -3,6 +3,7 @@ import {
   LIVE_PATH,
   LIVE_TYPE_DEVICE_STATUS,
   LIVE_TYPE_EVENT,
+  LIVE_TYPE_FAN_CONTROL,
   LIVE_TYPE_MEASUREMENTS,
   LIVE_TYPE_RELAY_STATES,
 } from "@/constants";
@@ -12,10 +13,12 @@ import {
   liveMessageJson,
   auditEventJson,
   deviceHealthJson,
+  fanControlJson,
   relaysJson,
   type AuditEvent,
   type Channel,
   type DeviceHealth,
+  type FanControl,
   type Measurement,
 } from "@/api/schema";
 
@@ -31,7 +34,8 @@ export type LiveMessage =
   | { type: "measurements"; measurements: Measurement[] }
   | { type: "device_status"; device: DeviceHealth }
   | { type: "relay_states"; channels: Channel[] }
-  | { type: "event"; event: AuditEvent };
+  | { type: "event"; event: AuditEvent }
+  | { type: "fan_control"; fanControl: FanControl };
 
 // readLiveMessage validates one live message. It returns undefined for a
 // message type this console doesn't use yet. A malformed message is an
@@ -53,6 +57,9 @@ export function readLiveMessage(raw: unknown): LiveMessage | undefined {
   }
   if (type === LIVE_TYPE_EVENT) {
     return { type, event: validated(auditEventJson, data) };
+  }
+  if (type === LIVE_TYPE_FAN_CONTROL) {
+    return { type, fanControl: validated(fanControlJson, data) };
   }
   return undefined;
 }

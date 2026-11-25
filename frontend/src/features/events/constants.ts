@@ -3,6 +3,8 @@ export const EVENT_TYPES = {
   relaySwitched: "relay_switched",
   relaySwitchFailed: "relay_switch_failed",
   deviceStatusChanged: "device_status_changed",
+  fanAutoSwitched: "fan_auto_switched",
+  fanControlChanged: "fan_control_changed",
 } as const;
 
 // The Actor the backend names for things the platform did itself.

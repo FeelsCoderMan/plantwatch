@@ -45,6 +45,10 @@ export const LIVE_TYPE_MEASUREMENTS = "measurements";
 export const LIVE_TYPE_DEVICE_STATUS = "device_status";
 export const LIVE_TYPE_RELAY_STATES = "relay_states";
 export const LIVE_TYPE_EVENT = "event";
+export const LIVE_TYPE_FAN_CONTROL = "fan_control";
+
+// Fan control's settings (GET, and PUT to change them).
+export const FAN_CONTROL_PATH = "/api/fan-control";
 
 // Reconnect backoff after the live connection is lost: the first retry waits
 // about RECONNECT_INITIAL_MS, each later one twice as long, up to

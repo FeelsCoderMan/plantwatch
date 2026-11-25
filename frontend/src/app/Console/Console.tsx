@@ -8,6 +8,7 @@ import { can } from "@/api/session";
 import type { Session } from "@/api/schema";
 import { DeviceStrip } from "@/features/devices/DeviceStrip/DeviceStrip";
 import { EventLog } from "@/features/events/EventLog/EventLog";
+import { FanControlPanel } from "@/features/fancontrol/FanControlPanel/FanControlPanel";
 import { RelayPanel } from "@/features/relays/RelayPanel/RelayPanel";
 import { LiveProvider } from "@/features/live/LiveProvider/LiveProvider";
 import type { LiveOptions } from "@/features/live/liveFeed";
@@ -43,6 +44,12 @@ export function Console({ controls, live, refreshIntervalMs, staleAfterMs }: Pro
         <TabPanel id="dashboard" selected={tab === "dashboard"}>
           <DeviceStrip />
           <MeasurementsPanel refreshIntervalMs={refreshIntervalMs} staleAfterMs={staleAfterMs} />
+          <FanControlPanel
+            canChange={can(controls.session, "write:thresholds")}
+            refreshIntervalMs={refreshIntervalMs}
+            requestTimeoutMs={live.requestTimeoutMs}
+            staleAfterMs={staleAfterMs}
+          />
           <RelayPanel
             canSwitch={can(controls.session, "write:relay")}
             requestTimeoutMs={live.requestTimeoutMs}

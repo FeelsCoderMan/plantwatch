@@ -74,6 +74,80 @@ const eventCases: EventCase[] = [
     ],
   },
   {
+    name: "Fan control's switches say what triggered them",
+    backFill: [
+      event(7, "2026-11-25T10:42:08Z", "fan_auto_switched", "system", "relay_card", {
+        channel: 1,
+        label: "Fan 1",
+        on: true,
+        temperature: 30.4,
+        threshold: 30,
+      }),
+      event(6, "2026-11-25T10:42:02Z", "fan_auto_switched", "system", "relay_card", {
+        channel: 1,
+        label: "Fan 1",
+        on: false,
+        temperature: 26.9,
+        threshold: 27,
+      }),
+    ],
+    steps: [
+      {
+        shows: [
+          "System turned Fan 1 on: 30.4 °C rose above 30.0 °C",
+          "System turned Fan 1 off: 26.9 °C fell below 27.0 °C",
+        ],
+        hides: ["fan_auto_switched"],
+      },
+    ],
+  },
+  {
+    name: "a Fan control change says who changed what, from and to",
+    backFill: [
+      event(10, "2026-11-25T10:42:09Z", "fan_control_changed", "operator", "relay_card", {
+        rule: "fan-1",
+        from: { mode: "auto", lower: 27, upper: 30 },
+        to: { mode: "auto", lower: 26, upper: 29 },
+      }),
+      event(9, "2026-11-25T10:42:08Z", "fan_control_changed", "operator2", "relay_card", {
+        rule: "fan-1",
+        from: { mode: "auto", lower: 27, upper: 30 },
+        to: { mode: "manual", lower: 27, upper: 30 },
+      }),
+      event(8, "2026-11-25T10:42:07Z", "fan_control_changed", "operator", "relay_card", {
+        rule: "fan-1",
+        from: { mode: "manual", lower: 26, upper: 29 },
+        to: { mode: "auto", lower: 25, upper: 28.5 },
+      }),
+    ],
+    steps: [
+      {
+        shows: [
+          "operator changed Fan control: Band 27.0–30.0 °C → 26.0–29.0 °C",
+          "operator2 changed Fan control: Mode Auto → Manual",
+          "operator changed Fan control: Mode Manual → Auto, Band 26.0–29.0 °C → 25.0–28.5 °C",
+        ],
+      },
+    ],
+  },
+  {
+    name: "a manual switch refused in Auto says why",
+    backFill: [
+      event(11, "2026-11-25T10:42:07Z", "relay_switch_failed", "operator", "relay_card", {
+        channel: 1,
+        label: "Fan 1",
+        wanted: true,
+        error_code: "auto_control_active",
+      }),
+    ],
+    steps: [
+      {
+        shows: ["operator tried to turn Fan 1 on: Fan control drives it in Auto."],
+        hides: ["auto_control_active"],
+      },
+    ],
+  },
+  {
     name: "a Device coming back is said plainly",
     backFill: [cameBack],
     steps: [{ shows: ["Relay card went Online"], hides: ["Can't connect to the device."] }],

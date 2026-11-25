@@ -22,12 +22,17 @@ const measurementJson = z
 
 export const latestMeasurementsJson = z.array(measurementJson);
 
-// The error codes an error answer may carry (rule 8): one object, or an array
-// of them. Only the codes are kept; any other text in the body is ignored.
-const problemJson = z.object({ error_code: z.string() });
-export const errorCodesJson = z
+// The problems an error answer may carry (rule 8): one object, or an array
+// of them, each an error code and, for an input, the field it is about. Any
+// other text in the body is ignored.
+const problemJson = z.object({ field: z.string().optional(), error_code: z.string() });
+export const problemsJson = z
   .union([problemJson, z.array(problemJson)])
-  .transform((body) => (Array.isArray(body) ? body : [body]).map((p) => p.error_code));
+  .transform((body) =>
+    (Array.isArray(body) ? body : [body]).map((p) => ({ field: p.field, code: p.error_code })),
+  );
+
+export type Problem = z.output<typeof problemsJson>[number];
 
 // One message on the live WebSocket: `type` says what `data` holds. Types
 // other than "measurements" are reserved for later (device status, events).
@@ -116,6 +121,26 @@ export const relaySwitchFailedDetailsJson = z.object({
   wanted: z.boolean(),
   error_code: z.string(),
 });
+export const fanAutoSwitchedDetailsJson = z.object({
+  label: z.string(),
+  on: z.boolean(),
+  temperature: z.number(),
+  threshold: z.number(),
+});
+// Fan control's Modes: Auto (it drives the fan) or Manual (only people do).
+export const fanModeJson = z.enum(["auto", "manual"]);
+
+const fanSettingsJson = z.object({
+  mode: fanModeJson,
+  lower: z.number(),
+  upper: z.number(),
+});
+export const fanControlChangedDetailsJson = z.object({
+  from: fanSettingsJson,
+  to: fanSettingsJson,
+});
+export type FanSettingsDetails = z.output<typeof fanSettingsJson>;
+
 export const statusChangedDetailsJson = z.object({
   to: deviceStatusJson,
   last_error: z.string().nullable(),
@@ -129,3 +154,29 @@ export type Session = z.output<typeof sessionJson>;
 
 // Measurement is one timestamped value of one Quantity reported by one Device.
 export type Measurement = z.output<typeof measurementJson>;
+
+// Fan control's settings, with the fan Channel it drives; who saved them
+// last and when are null until the first save.
+export const fanControlJson = z
+  .object({
+    channel: z.number().int().min(1),
+    label: z.string().min(1),
+    mode: fanModeJson,
+    lower: z.number(),
+    upper: z.number(),
+    version: z.number().int().min(0),
+    updated_by: z.string().nullable(),
+    updated_at: z.iso.datetime({ offset: true }).nullable(),
+  })
+  .transform((f) => ({
+    fan: { number: f.channel, label: f.label },
+    mode: f.mode,
+    band: { lower: f.lower, upper: f.upper },
+    version: f.version,
+    updatedBy: f.updated_by,
+    updatedAt: f.updated_at === null ? null : new Date(f.updated_at),
+  }));
+
+export type FanControl = z.output<typeof fanControlJson>;
+export type FanMode = FanControl["mode"];
+export type Band = FanControl["band"];

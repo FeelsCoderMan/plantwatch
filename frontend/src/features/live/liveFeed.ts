@@ -2,6 +2,7 @@ import {
   CLOSE_SESSION_EXPIRED,
   LIVE_TYPE_DEVICE_STATUS,
   LIVE_TYPE_EVENT,
+  LIVE_TYPE_FAN_CONTROL,
   LIVE_TYPE_MEASUREMENTS,
   LIVE_TYPE_RELAY_STATES,
   EVENTS_SHOWN,
@@ -10,10 +11,11 @@ import { asError, BackendUnreachableError, isSessionRefused } from "@/api/errors
 import { fetchSession } from "@/api/session";
 import { fetchDevices } from "@/api/devices";
 import { fetchEvents } from "@/api/events";
+import { fetchFanControl } from "@/api/fanControl";
 import { fetchRelays } from "@/api/relays";
 import { readLiveMessage, liveUrl, type LiveMessage } from "@/api/live";
 import { fetchLatestMeasurements, fetchMeasurementHistory } from "@/api/measurements";
-import type { AuditEvent, Channel, DeviceHealth, Measurement } from "@/api/schema";
+import type { AuditEvent, Channel, DeviceHealth, FanControl, Measurement } from "@/api/schema";
 import { withEvents } from "@/features/events/log";
 import { withBackFill } from "@/features/devices/health";
 import { newestPerSeries } from "@/features/live/latest";
@@ -31,6 +33,7 @@ export type LiveState = {
   latest: Measurement[] | undefined; // newest per Device and Quantity; undefined until first known
   devices: DeviceHealth[] | undefined; // every Device's health; undefined until first known
   relays: Channel[] | undefined; // every relay card Channel; undefined until first known
+  fanControl: FanControl | undefined; // Fan control's settings; undefined until first known
   events: AuditEvent[]; // the newest Events, newest first: pushed live, plus fetched once the Events tab asks
   eventsProblem: Error | undefined; // why the latest Events fetch failed
   recent: Measurement[]; // every Measurement in the Trend window, oldest first
@@ -60,6 +63,7 @@ const initialState: LiveState = {
   latest: undefined,
   devices: undefined,
   relays: undefined,
+  fanControl: undefined,
   events: [],
   eventsProblem: undefined,
   recent: [],
@@ -176,21 +180,25 @@ export class LiveFeed {
     const { requestTimeoutMs, windowMs } = this.options;
     const to = new Date();
     const from = new Date(to.getTime() - windowMs);
-    const [devices, latest, history, relays] = await Promise.allSettled([
+    const [devices, latest, history, relays, fanControl] = await Promise.allSettled([
       fetchDevices(requestTimeoutMs, controller.signal),
       fetchLatestMeasurements(requestTimeoutMs, controller.signal),
       fetchMeasurementHistory(from, to, requestTimeoutMs, controller.signal),
       fetchRelays(requestTimeoutMs, controller.signal),
+      fetchFanControl(requestTimeoutMs, controller.signal),
     ]);
     if (controller.signal.aborted) {
       return;
     }
-    if ([devices, latest, history, relays].some(isRefusedForSession)) {
+    if ([devices, latest, history, relays, fanControl].some(isRefusedForSession)) {
       this.endSession();
       return;
     }
     if (relays.status === "fulfilled") {
       this.update({ relays: relays.value });
+    }
+    if (fanControl.status === "fulfilled") {
+      this.confirmFanControl(fanControl.value);
     }
     if (devices.status === "fulfilled") {
       this.update({ devices: withBackFill(this.state.devices, devices.value) });
@@ -224,6 +232,8 @@ export class LiveFeed {
       this.update({ devices: withDevice(this.state.devices ?? [], message.device) });
     } else if (message?.type === LIVE_TYPE_RELAY_STATES) {
       this.update({ relays: message.channels });
+    } else if (message?.type === LIVE_TYPE_FAN_CONTROL) {
+      this.confirmFanControl(message.fanControl);
     } else if (message?.type === LIVE_TYPE_EVENT) {
       this.update({ events: withEvents(this.state.events, [message.event]) });
     }
@@ -265,6 +275,15 @@ export class LiveFeed {
       }
       this.update({ eventsProblem: asError(error) });
     }
+  }
+
+  // confirmFanControl shows Fan control's settings as saved, unless newer
+  // ones are already shown (a push and a save's answer may arrive either way round).
+  confirmFanControl(saved: FanControl): void {
+    if (isOlderThan(saved, this.state.fanControl)) {
+      return;
+    }
+    this.update({ fanControl: saved });
   }
 
   // confirmChannel shows a state the relay card just confirmed, without
@@ -366,4 +385,9 @@ function afterClose(connection: Connection): Connection {
 // unreachable is the problem a connection that never opened reports.
 function unreachable(): Pick<LiveState, "problem"> {
   return { problem: new BackendUnreachableError() };
+}
+
+// isOlderThan reports whether settings is an older save than the one shown.
+function isOlderThan(settings: FanControl, shown: FanControl | undefined): boolean {
+  return shown !== undefined && shown.version > settings.version;
 }
