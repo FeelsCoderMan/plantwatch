@@ -1,14 +1,20 @@
 import {
   CLOSE_SESSION_EXPIRED,
+  EVENTS_SHOWN,
   LIVE_TYPE_DEVICE_STATUS,
+  LIVE_TYPE_EVENT,
   LIVE_TYPE_MEASUREMENTS,
+  LIVE_TYPE_RELAY_STATES,
 } from "@/constants";
 import { asError, BackendUnreachableError, isSessionRefused } from "@/api/errors";
 import { fetchSession } from "@/api/session";
 import { fetchDevices } from "@/api/devices";
+import { fetchEvents } from "@/api/events";
+import { fetchRelays } from "@/api/relays";
 import { readLiveMessage, liveUrl, type LiveMessage } from "@/api/live";
 import { fetchLatestMeasurements, fetchMeasurementHistory } from "@/api/measurements";
-import type { DeviceHealth, Measurement } from "@/api/schema";
+import type { AuditEvent, Channel, DeviceHealth, Measurement } from "@/api/schema";
+import { withEvents } from "@/features/events/log";
 import { withBackFill } from "@/features/devices/health";
 import { newestPerSeries } from "@/features/live/latest";
 import { backoffDelay, type Backoff } from "@/features/live/backoff";
@@ -24,6 +30,8 @@ export type LiveState = {
   connection: Connection;
   latest: Measurement[] | undefined; // newest per Device and Quantity; undefined until first known
   devices: DeviceHealth[] | undefined; // every Device's health; undefined until first known
+  relays: Channel[] | undefined; // every relay card Channel; undefined until first known
+  events: AuditEvent[]; // the newest Events, newest first
   recent: Measurement[]; // every Measurement in the Trend window, oldest first
   problem: Error | undefined; // why the latest back-fill or connection attempt failed
   historyProblem: Error | undefined; // why the Trend back-fill failed
@@ -50,6 +58,8 @@ const initialState: LiveState = {
   connection: "connecting",
   latest: undefined,
   devices: undefined,
+  relays: undefined,
+  events: [],
   recent: [],
   problem: undefined,
   historyProblem: undefined,
@@ -158,17 +168,25 @@ export class LiveFeed {
     const { requestTimeoutMs, windowMs } = this.options;
     const to = new Date();
     const from = new Date(to.getTime() - windowMs);
-    const [devices, latest, history] = await Promise.allSettled([
+    const [devices, latest, history, relays, events] = await Promise.allSettled([
       fetchDevices(requestTimeoutMs, controller.signal),
       fetchLatestMeasurements(requestTimeoutMs, controller.signal),
       fetchMeasurementHistory(from, to, requestTimeoutMs, controller.signal),
+      fetchRelays(requestTimeoutMs, controller.signal),
+      fetchEvents(EVENTS_SHOWN, requestTimeoutMs, controller.signal),
     ]);
     if (controller.signal.aborted) {
       return;
     }
-    if ([devices, latest, history].some(isRefusedForSession)) {
+    if ([devices, latest, history, relays, events].some(isRefusedForSession)) {
       this.endSession();
       return;
+    }
+    if (relays.status === "fulfilled") {
+      this.update({ relays: relays.value });
+    }
+    if (events.status === "fulfilled") {
+      this.update({ events: withEvents(this.state.events, events.value) });
     }
     if (devices.status === "fulfilled") {
       this.update({ devices: withBackFill(this.state.devices, devices.value) });
@@ -200,7 +218,18 @@ export class LiveFeed {
       this.addCurrent(message.measurements);
     } else if (message?.type === LIVE_TYPE_DEVICE_STATUS) {
       this.update({ devices: withDevice(this.state.devices ?? [], message.device) });
+    } else if (message?.type === LIVE_TYPE_RELAY_STATES) {
+      this.update({ relays: message.channels });
+    } else if (message?.type === LIVE_TYPE_EVENT) {
+      this.update({ events: withEvents(this.state.events, [message.event]) });
     }
+  }
+
+  // confirmChannel shows a state the relay card just confirmed, without
+  // waiting for its relay_states push.
+  confirmChannel(confirmed: Channel): void {
+    const relays = this.state.relays?.map((c) => (c.number === confirmed.number ? confirmed : c));
+    this.update({ relays });
   }
 
   // addCurrent merges current values: into the latest values (newest wins

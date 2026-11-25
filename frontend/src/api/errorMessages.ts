@@ -67,6 +67,27 @@ const DEVICE_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   out_of_range: "The device reported an impossible value.",
 };
 
+// Why switching a Channel failed, by the error code the backend sends (502).
+const RELAY_FAILURE_REASONS: Readonly<Record<string, string>> = {
+  relay_unreachable: "the relay card didn't answer",
+  relay_rejected: "the relay card refused",
+  readback_mismatch: "the relay card didn't take the new state",
+};
+
+// The reason for a relay failure code this console doesn't know yet.
+const UNKNOWN_RELAY_FAILURE = "the relay card failed";
+
+// relayFailureReason is why a switch failed, as words that finish a sentence.
+export function relayFailureReason(code: string): string {
+  return RELAY_FAILURE_REASONS[code] ?? UNKNOWN_RELAY_FAILURE;
+}
+
+// switchMessage is what a Channel's tile says when switching it failed.
+export function switchMessage(error: Error): string {
+  const code = error instanceof BackendErrorAnswer ? error.codes.find(isText) : undefined;
+  return code === undefined ? messageFor(error) : `Couldn't switch: ${relayFailureReason(code)}.`;
+}
+
 // Text for a Device error code this console doesn't know yet.
 const UNKNOWN_DEVICE_ERROR = "The device failed for an unrecognised reason.";
 

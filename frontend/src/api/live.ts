@@ -1,10 +1,20 @@
 import type { z } from "zod";
-import { LIVE_PATH, LIVE_TYPE_DEVICE_STATUS, LIVE_TYPE_MEASUREMENTS } from "@/constants";
+import {
+  LIVE_PATH,
+  LIVE_TYPE_DEVICE_STATUS,
+  LIVE_TYPE_EVENT,
+  LIVE_TYPE_MEASUREMENTS,
+  LIVE_TYPE_RELAY_STATES,
+} from "@/constants";
 import { UnreadableAnswerError } from "@/api/errors";
 import {
   latestMeasurementsJson,
   liveMessageJson,
+  auditEventJson,
   deviceHealthJson,
+  relaysJson,
+  type AuditEvent,
+  type Channel,
   type DeviceHealth,
   type Measurement,
 } from "@/api/schema";
@@ -19,7 +29,9 @@ export function liveUrl(): URL {
 // LiveMessage is one validated live message this console uses.
 export type LiveMessage =
   | { type: "measurements"; measurements: Measurement[] }
-  | { type: "device_status"; device: DeviceHealth };
+  | { type: "device_status"; device: DeviceHealth }
+  | { type: "relay_states"; channels: Channel[] }
+  | { type: "event"; event: AuditEvent };
 
 // readLiveMessage validates one live message. It returns undefined for a
 // message type this console doesn't use yet. A malformed message is an
@@ -35,6 +47,12 @@ export function readLiveMessage(raw: unknown): LiveMessage | undefined {
   }
   if (type === LIVE_TYPE_DEVICE_STATUS) {
     return { type, device: validated(deviceHealthJson, data) };
+  }
+  if (type === LIVE_TYPE_RELAY_STATES) {
+    return { type, channels: validated(relaysJson, data) };
+  }
+  if (type === LIVE_TYPE_EVENT) {
+    return { type, event: validated(auditEventJson, data) };
   }
   return undefined;
 }

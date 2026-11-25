@@ -1,17 +1,16 @@
 import { fireEvent, screen } from "@testing-library/react";
-import { http, HttpResponse, type HttpResponseResolver } from "msw";
+import { HttpResponse, type HttpResponseResolver } from "msw";
 import { FRESH } from "@/test/constants";
 import { serveLive, type LiveServer } from "@/test/live";
 import {
   byText,
   expectScreen,
-  nthOrLast,
   renderApp,
   serveInOrder,
+  serveSession,
   startAt,
   temperature,
 } from "@/test/panel";
-import { server } from "@/test/server";
 
 // Signing in and out, and what the console does when a session ends. The
 // backend's session endpoints are faked at the network with MSW.
@@ -155,7 +154,7 @@ describe("sessions", () => {
   it.each(sessionCases)("$name", async ({ me, login, latest = [latestValue], steps }) => {
     startAt();
     serveInOrder(latest);
-    serveSession(me, login);
+    serveSession(me, login ?? signedIn);
     const live = serveLive();
 
     renderApp();
@@ -166,18 +165,3 @@ describe("sessions", () => {
     }
   });
 });
-
-// serveSession fakes the session endpoints: /me answers in order (the last
-// repeats), login answers with `login`, logout always succeeds.
-function serveSession(me: HttpResponseResolver[], login: HttpResponseResolver = signedIn) {
-  let call = 0;
-  server.use(
-    http.get("/api/auth/me", (info) => {
-      const answer = nthOrLast(me, call) ?? signedOut;
-      call++;
-      return answer(info);
-    }),
-    http.post("/api/auth/login", login),
-    http.post("/api/auth/logout", () => new HttpResponse(null, { status: 204 })),
-  );
-}

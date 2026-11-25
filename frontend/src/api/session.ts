@@ -1,6 +1,6 @@
 import { LOGIN_PATH, LOGOUT_PATH, ME_PATH } from "@/constants";
 import { getValidated, post, postValidated } from "@/api/http";
-import { sessionJson, type Session } from "@/api/schema";
+import { sessionJson, type Capability, type Session } from "@/api/schema";
 
 // fetchSession asks who is signed in; with no valid session it fails with a
 // 401 (isSessionRefused).
@@ -21,4 +21,9 @@ export async function signIn(
 // signOut ends the session: only the backend can clear the cookie.
 export async function signOut(timeoutMs: number): Promise<void> {
   await post(LOGOUT_PATH, timeoutMs);
+}
+
+// can reports whether the session holds capability.
+export function can(session: Session, capability: Capability): boolean {
+  return session.capabilities.includes(capability);
 }

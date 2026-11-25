@@ -27,11 +27,13 @@ export function LiveProvider({ options, children }: Props) {
 
 // useLive returns the live state, re-rendering whenever it changes.
 export function useLive(): LiveState {
-  const feed = useFeed();
+  const feed = useLiveFeed();
   return useSyncExternalStore(feed.subscribe, feed.getState);
 }
 
-function useFeed(): LiveFeed {
+// useLiveFeed returns the live connection itself, for components that act on
+// it (e.g. showing a relay state the card just confirmed).
+export function useLiveFeed(): LiveFeed {
   const feed = use(LiveContext);
   if (!feed) {
     throw new Error("useLive must be used inside a LiveProvider");

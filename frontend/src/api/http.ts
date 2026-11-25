@@ -46,13 +46,14 @@ async function answered(
   signal?: AbortSignal,
 ): Promise<Response> {
   const response = await request(path, init, timeoutMs, signal);
-  if (isGatewayFailure(response)) {
+  if (response.ok) {
+    return response;
+  }
+  const codes = await errorCodes(response);
+  if (isGatewayFailure(response, codes)) {
     throw new BackendUnreachableError();
   }
-  if (!response.ok) {
-    throw new BackendErrorAnswer(response.status, await errorCodes(response));
-  }
-  return response;
+  throw new BackendErrorAnswer(response.status, codes);
 }
 
 // validated reads a successful answer and checks it with schema.
@@ -82,9 +83,16 @@ async function request(
 }
 
 // isGatewayFailure reports whether the proxy, not the backend, answered: it
-// couldn't reach the backend (502) or gave up waiting for it (504).
-function isGatewayFailure(response: Response): boolean {
-  return GATEWAY_STATUSES.includes(response.status);
+// couldn't reach the backend (502) or gave up waiting for it (504). The
+// backend's own 502 (a Device that failed a command) always carries an error
+// code; the proxy's never does.
+function isGatewayFailure(response: Response, codes: string[]): boolean {
+  return GATEWAY_STATUSES.includes(response.status) && !hasCodes(codes);
+}
+
+// hasCodes reports whether an error answer named what went wrong.
+function hasCodes(codes: string[]): boolean {
+  return codes.length > 0;
 }
 
 // errorCodes reads the error codes from an error answer's body, if it has any.

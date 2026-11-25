@@ -1,7 +1,10 @@
 import type { SessionControls } from "@/app/SessionGate/SessionGate";
 import { Shell } from "@/app/Shell/Shell";
 import { StatusLine } from "@/app/StatusLine/StatusLine";
+import { can } from "@/api/session";
 import { DeviceStrip } from "@/features/devices/DeviceStrip/DeviceStrip";
+import { EventLog } from "@/features/events/EventLog/EventLog";
+import { RelayPanel } from "@/features/relays/RelayPanel/RelayPanel";
 import { LiveProvider } from "@/features/live/LiveProvider/LiveProvider";
 import type { LiveOptions } from "@/features/live/liveFeed";
 import { MeasurementsPanel } from "@/features/measurements/MeasurementsPanel/MeasurementsPanel";
@@ -30,6 +33,11 @@ export function Console({ controls, live, refreshIntervalMs, staleAfterMs }: Pro
       >
         <DeviceStrip />
         <MeasurementsPanel refreshIntervalMs={refreshIntervalMs} staleAfterMs={staleAfterMs} />
+        <RelayPanel
+          canSwitch={can(controls.session, "write:relay")}
+          requestTimeoutMs={live.requestTimeoutMs}
+        />
+        <EventLog />
       </Shell>
     </LiveProvider>
   );

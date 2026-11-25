@@ -8,6 +8,8 @@ export type LiveServer = {
   push: (measurements: object[]) => void; // send one batch to every connected console
   pushRaw: (message: string) => void; // send any text, e.g. a malformed message
   pushDeviceStatus: (device: object) => void; // send one Device's new health
+  pushRelayStates: (channels: object[]) => void; // send every Channel's state
+  pushEvent: (event: object) => void; // send one new Event
   pushOnConnect: (measurements: object[]) => void; // send a batch the moment a console next connects
   pushStatusOnConnect: (device: object) => void; // send a Device's health the moment a console next connects
   dropAll: () => void; // close every connection, as a restarting backend would
@@ -41,6 +43,12 @@ export function serveLive(): LiveServer {
     },
     pushDeviceStatus: (device) => {
       link.broadcast(deviceStatusMessage(device));
+    },
+    pushRelayStates: (channels) => {
+      link.broadcast(JSON.stringify({ type: "relay_states", data: channels }));
+    },
+    pushEvent: (event) => {
+      link.broadcast(JSON.stringify({ type: "event", data: event }));
     },
     pushOnConnect: (measurements) => {
       onConnect = measurementsMessage(measurements);

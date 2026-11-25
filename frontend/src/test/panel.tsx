@@ -10,6 +10,8 @@ import { MeasurementsPanel } from "@/features/measurements/MeasurementsPanel/Mea
 import {
   FRESH,
   NOW,
+  RELAY_LABELS,
+  SESSION_EXPIRES,
   RECONNECT_INITIAL_MS,
   RECONNECT_MAX_MS,
   REFRESH_MS,
@@ -99,8 +101,42 @@ export function serveInOrder(
       devicesCall++;
       return typeof answer === "function" ? answer(info) : HttpResponse.json(answer);
     }),
+    http.get("/api/relays", () =>
+      HttpResponse.json(channels([false, false, false, false, false, false, false, false])),
+    ),
+    http.get("/api/events", () => HttpResponse.json([])),
   );
 }
+
+// channels is GET /api/relays for the given states (null = unknown).
+export function channels(states: (boolean | null)[]) {
+  return states.map((on, i) => ({ channel: i + 1, label: RELAY_LABELS[i] ?? "", on }));
+}
+
+// serveSession fakes the session endpoints: /me answers in order (the last
+// repeats), login answers with `login`, logout always succeeds.
+export function serveSession(
+  me: HttpResponseResolver[],
+  login: HttpResponseResolver = me[0] ?? signedOut,
+) {
+  let call = 0;
+  server.use(
+    http.get("/api/auth/me", (info) => {
+      const answer = nthOrLast(me, call) ?? signedOut;
+      call++;
+      return answer(info);
+    }),
+    http.post("/api/auth/login", login),
+    http.post("/api/auth/logout", () => new HttpResponse(null, { status: 204 })),
+  );
+}
+
+// sessionAs answers /me (or login) as username holding perms.
+export function sessionAs(username: string, perms: string[]): HttpResponseResolver {
+  return () => HttpResponse.json({ username, perms, expires_at: SESSION_EXPIRES });
+}
+
+const signedOut: HttpResponseResolver = () => new HttpResponse(null, { status: 401 });
 
 const options = liveOptions(REQUEST_TIMEOUT_MS, {
   initialMs: RECONNECT_INITIAL_MS,
@@ -167,10 +203,13 @@ export async function expectScreen(
   for (const text of shows) {
     expect((await finder.find(text)).length).toBeGreaterThan(0);
   }
-  assertNow(finder, shows, hides);
   if (transient) {
+    // Finding each text proved the state; a passing state may already be
+    // over by the time the shows could be checked again.
+    assertHidden(finder, hides);
     return;
   }
+  assertNow(finder, shows, hides);
   for (let elapsed = 0; elapsed < SETTLE_MS; elapsed += SAMPLE_EVERY_MS) {
     await new Promise((resolve) => setTimeout(resolve, SAMPLE_EVERY_MS));
     assertNow(finder, shows, hides);
@@ -181,6 +220,10 @@ function assertNow(finder: Finder, shows: string[], hides: string[]) {
   for (const text of shows) {
     expect(finder.query(text).length).toBeGreaterThan(0);
   }
+  assertHidden(finder, hides);
+}
+
+function assertHidden(finder: Finder, hides: string[]) {
   for (const text of hides) {
     expect(finder.query(text)).toHaveLength(0);
   }

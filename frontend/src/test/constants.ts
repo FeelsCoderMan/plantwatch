@@ -35,3 +35,22 @@ export const BACK_FILL_DELAY_MS = REQUEST_TIMEOUT_MS / 2;
 
 // The close code the backend sends when a session expires.
 export const CLOSE_SESSION_EXPIRED = 4401;
+
+// The test relay card's Channel labels, Channel 1 first.
+export const RELAY_LABELS = [
+  "Fan 1",
+  "Heater",
+  "Lighting",
+  "Aux Power",
+  "Pump",
+  "Alarm",
+  "Spare 7",
+  "Spare 8",
+];
+
+// When test sessions expire (later than any test runs).
+export const SESSION_EXPIRES = "2026-11-25T18:42:07Z";
+
+// Capabilities of the two demo Roles.
+export const VIEWER_PERMS = ["read:sensor", "read:relay", "read:events", "read:device_status"];
+export const OPERATOR_PERMS = [...VIEWER_PERMS, "write:relay"];

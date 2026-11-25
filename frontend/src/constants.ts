@@ -15,6 +15,27 @@ export const ME_PATH = "/api/auth/me";
 // The WebSocket close code the backend sends when the session expires.
 export const CLOSE_SESSION_EXPIRED = 4401;
 
+// The relay card's Channels, and switching one (POST {RELAYS_PATH}/{channel}).
+export const RELAYS_PATH = "/api/relays";
+
+// The Event log, newest first; the console shows the newest EVENTS_SHOWN.
+export const EVENTS_PATH = "/api/events";
+export const EVENTS_SHOWN = 50;
+
+// The Capability catalog, as the backend issues it.
+export const CAPABILITIES = [
+  "read:sensor",
+  "read:relay",
+  "read:thermocouple",
+  "read:fan_speed",
+  "read:events",
+  "read:device_status",
+  "write:relay",
+  "write:fan_speed",
+  "write:thresholds",
+  "write:reset",
+] as const;
+
 // Where every Device's health is served.
 export const DEVICES_PATH = "/api/devices";
 
@@ -22,6 +43,8 @@ export const DEVICES_PATH = "/api/devices";
 // one Device's health after its status changed.
 export const LIVE_TYPE_MEASUREMENTS = "measurements";
 export const LIVE_TYPE_DEVICE_STATUS = "device_status";
+export const LIVE_TYPE_RELAY_STATES = "relay_states";
+export const LIVE_TYPE_EVENT = "event";
 
 // Reconnect backoff after the live connection is lost: the first retry waits
 // about RECONNECT_INITIAL_MS, each later one twice as long, up to
