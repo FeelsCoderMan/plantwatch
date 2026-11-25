@@ -13,6 +13,7 @@ import (
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/audit"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/auth"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/device"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/fancontrol"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/measurement"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/realtime"
 )
@@ -80,6 +81,12 @@ func (p *LivePublisher) PublishEvent(e audit.Event) error {
 // states (the card isn't answering) send every state as null.
 func (p *LivePublisher) PublishRelayStates(states []bool) error {
 	return p.send(liveTypeRelayStates, toChannels(p.relayLabels, states))
+}
+
+// PublishFanControl sends Fan control's saved settings as
+// {"type":"fan_control","data":{…}}, shaped like GET /api/fan-control.
+func (p *LivePublisher) PublishFanControl(fan fancontrol.Fan, s fancontrol.Saved) error {
+	return p.send(liveTypeFanControl, toFanControlResponse(fan, s))
 }
 
 // send encodes one message and publishes it.

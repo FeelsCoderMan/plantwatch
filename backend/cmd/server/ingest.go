@@ -7,34 +7,45 @@ import (
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/audit"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/config"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/device"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/fancontrol"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/ingest"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/measurement"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/store"
 )
 
-// startIngest starts the pollers (the Sensor's, and relayCard), the
-// Measurement recorder they feed through a bounded channel (ADR 0007), and
-// the journal that writes status Events. Pollers report each Poll's outcome
-// to board. The returned stop waits for the pollers to stop (they stop when
-// ctx is cancelled), then closes the channel and waits for the recorder and
-// the journal to drain what is left.
-func startIngest(ctx context.Context, modbus config.Modbus, db *store.DB, board *device.StatusBoard,
-	relayCard *device.RelayPoller, journal *audit.Journal, live ingest.Publisher, log *logger.Logger,
-) (stop func()) {
+// ingestParts are the long-lived pieces polling feeds.
+type ingestParts struct {
+	board      *device.StatusBoard
+	relayCard  *device.RelayPoller
+	journal    *audit.Journal
+	live       ingest.Publisher
+	fanFeed    *fancontrol.Feed
+	fanControl *fancontrol.Controller
+}
+
+// startIngest starts the pollers (the Sensor's, and the relay card's), the
+// Measurement recorder they feed through a bounded channel (ADR 0007), Fan
+// control (fed each Sensor temperature), and the journal that writes status
+// Events. Pollers report each Poll's outcome to the board. The returned stop
+// waits for the pollers and Fan control to stop (they stop when ctx is
+// cancelled), then closes the channel and waits for the recorder and the
+// journal to drain what is left.
+func startIngest(ctx context.Context, modbus config.Modbus, db *store.DB, p ingestParts, log *logger.Logger) (stop func()) {
 	batches := make(chan []measurement.Measurement, measurementBuffer)
 
 	var pollers sync.WaitGroup
 	pollers.Go(func() {
-		device.NewSensorPoller(sensorEndpoint(modbus), pollTiming(modbus), batches, board, log).Run(ctx)
+		device.NewSensorPoller(sensorEndpoint(modbus), pollTiming(modbus), batches, p.fanFeed, p.board, log).Run(ctx)
 	})
-	pollers.Go(func() { relayCard.Run(ctx) })
+	pollers.Go(func() { p.relayCard.Run(ctx) })
+	pollers.Go(func() { p.fanFeed.Run(ctx, p.fanControl) })
 
 	var writers sync.WaitGroup
 	writers.Go(func() {
-		ingest.NewRecorder(store.NewMeasurements(db), live, log).Run(ctx, batches)
+		ingest.NewRecorder(store.NewMeasurements(db), p.live, log).Run(ctx, batches)
 	})
-	writers.Go(func() { journal.Run(ctx) }) // drains its queue once ctx is cancelled
+	writers.Go(func() { p.journal.Run(ctx) }) // drains its queue once ctx is cancelled
 
 	return func() {
 		pollers.Wait()

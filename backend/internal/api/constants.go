@@ -29,14 +29,6 @@ const (
 	codeInvalidJSON         apperror.Code = "invalid_json"          // a request body isn't the JSON object expected
 )
 
-// Error codes for 502 answers: how a Device failed to carry out a command.
-// Part of the API contract.
-const (
-	codeRelayUnreachable apperror.Code = "relay_unreachable" // the relay card didn't answer (or too slowly)
-	codeRelayRejected    apperror.Code = "relay_rejected"    // the relay card refused the write
-	codeReadbackMismatch apperror.Code = "readback_mismatch" // the relay card answered, but didn't take the new state
-)
-
 // Events listing sizes.
 const (
 	defaultEventsLimit = 50  // Events listed when ?limit= is absent
@@ -85,6 +77,7 @@ const (
 	liveTypeDeviceStatus = "device_status" // data: one Device's health after its status changed
 	liveTypeEvent        = "event"         // data: one newly stored Event
 	liveTypeRelayStates  = "relay_states"  // data: every Channel's state, after they changed
+	liveTypeFanControl   = "fan_control"   // Fan control's settings changed
 )
 
 // SessionCookie is the HttpOnly cookie holding the session token (ADR 0009).
@@ -99,3 +92,23 @@ const sessionCookiePath = "/api"
 // maxCredentialsBytes caps a sign-in body: credentials are tiny, so a larger
 // body is refused without being read.
 const maxCredentialsBytes = 4 << 10
+
+// Fan control (PUT /api/fan-control).
+const (
+	fieldMode    = "mode"    // Auto or Manual
+	fieldLower   = "lower"   // the threshold the fan turns off below, °C
+	fieldUpper   = "upper"   // the threshold the fan turns on above, °C
+	fieldVersion = "version" // the settings version the editor started from
+
+	codeInvalidMode       apperror.Code = "invalid_mode"        // mode is neither auto nor manual
+	codeOutOfRange        apperror.Code = "out_of_range"        // a threshold is outside the Sensor's specified range
+	codeTooPrecise        apperror.Code = "too_precise"         // a threshold has more than one decimal place
+	codeBandTooNarrow     apperror.Code = "band_too_narrow"     // upper is less than minBandWidth above lower
+	codeSettingsChanged   apperror.Code = "settings_changed"    // the save was based on settings someone has since changed
+	codeAutoControlActive apperror.Code = "auto_control_active" // the Channel is Fan control's while it is in Auto
+
+	minThreshold     = 18.0 // °C: the lowest the Sensor is specified for
+	maxThreshold     = 35.0 // °C: the highest the Sensor is specified for
+	minBandWidth     = 0.5  // °C: narrower would act as a single threshold, and the fan would chatter
+	decimalTolerance = 1e-9 // float slack when checking tenths
+)

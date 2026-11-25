@@ -31,20 +31,35 @@ type PollTiming struct {
 	Timeout  time.Duration
 }
 
-// SensorPoller Polls the Sensor, sends each Poll's batch to out and reports
-// each Poll's outcome to the board. It never blocks on out: a full channel
-// drops the batch (ADR 0007).
+// TemperatureSink takes each Sensor Poll's temperature: fresh after a
+// successful Poll, not fresh after a failed one. It must not block.
+type TemperatureSink interface {
+	ObserveTemperature(celsius float64, fresh bool)
+}
+
+// DiscardTemperatures is a TemperatureSink for pollers whose temperatures
+// nobody acts on.
+var DiscardTemperatures TemperatureSink = discardTemperatures{}
+
+type discardTemperatures struct{}
+
+func (discardTemperatures) ObserveTemperature(float64, bool) {}
+
+// SensorPoller Polls the Sensor, sends each Poll's batch to out, hands its
+// temperature to temperatures, and reports each Poll's outcome to the board.
+// It never blocks on out: a full channel drops the batch (ADR 0007).
 type SensorPoller struct {
-	endpoint Endpoint
-	timing   PollTiming
-	out      chan<- []measurement.Measurement
-	board    *StatusBoard
-	log      *logger.Logger
+	endpoint     Endpoint
+	timing       PollTiming
+	out          chan<- []measurement.Measurement
+	temperatures TemperatureSink
+	board        *StatusBoard
+	log          *logger.Logger
 }
 
 // NewSensorPoller returns a poller for the Sensor at endpoint; call Run.
-func NewSensorPoller(endpoint Endpoint, timing PollTiming, out chan<- []measurement.Measurement, board *StatusBoard, log *logger.Logger) *SensorPoller {
-	return &SensorPoller{endpoint: endpoint, timing: timing, out: out, board: board, log: log}
+func NewSensorPoller(endpoint Endpoint, timing PollTiming, out chan<- []measurement.Measurement, temperatures TemperatureSink, board *StatusBoard, log *logger.Logger) *SensorPoller {
+	return &SensorPoller{endpoint: endpoint, timing: timing, out: out, temperatures: temperatures, board: board, log: log}
 }
 
 // Run Polls immediately, then again after the wait the Sensor's health asks
@@ -76,6 +91,7 @@ func (p *SensorPoller) poll(ctx context.Context, conn *connection) Health {
 	if err == nil {
 		p.handOn(ctx, sensorBatch(values, at))
 	}
+	p.temperatures.ObserveTemperature(values.Temperature, err == nil)
 	return recordPoll(ctx, p.board, p.log, measurement.DeviceSensor, at, err)
 }
 

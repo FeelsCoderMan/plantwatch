@@ -19,8 +19,8 @@ type Problem struct {
 	Code  Code   `json:"error_code"`
 }
 
-// Error is an application failure. Only KindInvalid and KindDeviceFailed
-// carry problems, the kinds whose status alone is ambiguous; the
+// Error is an application failure. Only KindInvalid, KindDeviceFailed and
+// KindConflict carry problems, the kinds whose status alone is ambiguous; the
 // constructors make any other combination impossible.
 type Error struct {
 	Kind     Kind
@@ -57,6 +57,13 @@ func (e *Error) Problems() []Problem {
 // Problem saying how (e.g. it didn't answer, or refused).
 func DeviceFailed(problem Problem, cause error) *Error {
 	return &Error{Kind: KindDeviceFailed, problems: []Problem{problem}, cause: cause}
+}
+
+// Conflict reports that the request conflicts with the current state (e.g.
+// it was based on settings someone has since changed), with the cause for
+// the log.
+func Conflict(problem Problem, cause error) *Error {
+	return &Error{Kind: KindConflict, problems: []Problem{problem}, cause: cause}
 }
 
 // NotFound reports that the thing asked for does not exist.

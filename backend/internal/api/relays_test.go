@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
@@ -16,8 +17,10 @@ import (
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/api"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/audit"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/device"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/fancontrol"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/measurement"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/registers"
 )
 
 var testLabels = []string{"Fan 1", "Heater", "Lighting", "Aux Power", "Pump", "Alarm", "Spare 7", "Spare 8"}
@@ -164,7 +167,7 @@ func TestSwitchingRelays(t *testing.T) {
 // card's status and a journal.
 func relaysRouter(switcher *fakeSwitcher, cardStatus device.Status, journal *recordingJournal) http.Handler {
 	devices := fakeDevices{{Device: measurement.DeviceRelayCard, Status: cardStatus}}
-	return api.NewRouter(logger.Discard(), api.NewRelays(switcher, devices, testLabels, journal, testAccess()))
+	return api.NewRouter(logger.Discard(), api.NewRelays(switcher, devices, testLabels, journal, noFanControl{}, testAccess()))
 }
 
 // allUnknown is GET /api/relays with every state unknown.
@@ -201,14 +204,22 @@ type fakeSwitcher struct {
 	states []bool
 }
 
-func (f *fakeSwitcher) Switch(_ context.Context, _ int, _ bool) (bool, error) {
+func (f *fakeSwitcher) Switch(_ context.Context, channel int, _ bool) (bool, error) {
 	if f.err != nil {
 		return false, fmtWrap(f.err)
+	}
+	if _, ok := registers.ByChannel(f.states, channel); ok {
+		f.states[channel-1] = f.on // the card now reports what it confirmed
 	}
 	return f.on, nil
 }
 
 func (f *fakeSwitcher) States() ([]bool, bool) { return f.states, f.states != nil }
+
+// noFanControl holds no Channel: every Channel switches by hand.
+type noFanControl struct{}
+
+func (noFanControl) Controls(int) bool { return false }
 
 // fmtWrap wraps err as the device package does, so the API must use errors.Is.
 func fmtWrap(err error) error { return errors.Join(err, errors.New("detail for the log")) }
@@ -240,3 +251,60 @@ var sameJSON = cmp.Comparer(func(a, b json.RawMessage) bool {
 	var x, y any
 	return json.Unmarshal(a, &x) == nil && json.Unmarshal(b, &y) == nil && cmp.Equal(x, y)
 })
+
+// In Auto the fan Channel is Fan control's: a manual switch of it is refused
+// and recorded; every other Channel, and the fan in Manual, switch as usual.
+func TestTheFanChannelBelongsToFanControlInAuto(t *testing.T) {
+	tests := map[string]struct {
+		mode       fancontrol.Mode
+		path       string
+		wantStatus int
+		wantBody   string
+		wantEvent  *eventWant
+	}{
+		"the fan Channel in Auto is refused, and the attempt recorded": {
+			mode:       fancontrol.ModeAuto,
+			path:       "/api/relays/1",
+			wantStatus: http.StatusConflict,
+			wantBody:   `{"error_code":"auto_control_active"}`,
+			wantEvent:  &eventWant{typ: audit.RelaySwitchFailed, details: `{"channel":1,"label":"Fan 1","wanted":true,"error_code":"auto_control_active"}`},
+		},
+		"another Channel in Auto switches as usual": {
+			mode:       fancontrol.ModeAuto,
+			path:       "/api/relays/2",
+			wantStatus: http.StatusOK,
+			wantBody:   `{"channel":2,"label":"Heater","on":true}`,
+			wantEvent:  &eventWant{typ: audit.RelaySwitched, details: `{"channel":2,"label":"Heater","on":true}`},
+		},
+		"the fan Channel in Manual switches as usual": {
+			mode:       fancontrol.ModeManual,
+			path:       "/api/relays/1",
+			wantStatus: http.StatusOK,
+			wantBody:   `{"channel":1,"label":"Fan 1","on":true}`,
+			wantEvent:  &eventWant{typ: audit.RelaySwitched, details: `{"channel":1,"label":"Fan 1","on":true}`},
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			switcher := &fakeSwitcher{on: true, states: make([]bool, len(testLabels))}
+			journal := &recordingJournal{}
+			control := fancontrol.NewController(fancontrol.Fan{Channel: 1, Label: "Fan 1"}, switcher, onlineCard{}, journal,
+				fancontrol.Settings{Mode: tc.mode, Band: fancontrol.Band{Lower: 27, Upper: 30}}, time.Now, logger.Discard())
+			devices := fakeDevices{{Device: measurement.DeviceRelayCard, Status: device.StatusOnline}}
+			router := api.NewRouter(logger.Discard(), api.NewRelays(switcher, devices, testLabels, journal, control, testAccess()))
+			req := asOperator(t, sameOrigin(httptest.NewRequestWithContext(t.Context(), http.MethodPost, tc.path, strings.NewReader(`{"on":true}`))))
+			rec := httptest.NewRecorder()
+
+			router.ServeHTTP(rec, req)
+
+			if diff := cmp.Diff(tc.wantStatus, rec.Code); diff != "" {
+				t.Fatalf("status mismatch (-want +got):\n%s", diff)
+			}
+			assertJSONBody(t, tc.wantBody, rec.Body.String())
+			if diff := cmp.Diff(tc.wantEvent.events(), journal.recorded(), sameJSON, cmpopts.IgnoreFields(audit.Event{}, "At")); diff != "" {
+				t.Fatalf("events mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}

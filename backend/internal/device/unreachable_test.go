@@ -16,7 +16,7 @@ func TestSensorPoller_UnreachableDeviceIsBoundedByTheRequestTimeout(t *testing.T
 	out := make(chan []measurement.Measurement, 1)
 	ctx, cancel := context.WithCancel(context.Background())
 	poller := device.NewSensorPoller(device.Endpoint{Host: unreachableHost, Port: 502, UnitID: simUnitID},
-		device.PollTiming{Interval: pollInterval, Timeout: requestTimeout}, out, sensorBoard(), logger.Discard())
+		device.PollTiming{Interval: pollInterval, Timeout: requestTimeout}, out, device.DiscardTemperatures, sensorBoard(), logger.Discard())
 	done := make(chan struct{})
 	go func() { poller.Run(ctx); close(done) }()
 
@@ -42,7 +42,7 @@ func TestSensorPoller_ShutdownMidPollIsNotAFailure(t *testing.T) {
 	out := make(chan []measurement.Measurement, 1)
 	ctx, cancel := context.WithCancel(context.Background())
 	poller := device.NewSensorPoller(device.Endpoint{Host: unreachableHost, Port: 502, UnitID: simUnitID},
-		device.PollTiming{Interval: pollInterval, Timeout: requestTimeout}, out, board, logger.Discard())
+		device.PollTiming{Interval: pollInterval, Timeout: requestTimeout}, out, device.DiscardTemperatures, board, logger.Discard())
 	done := make(chan struct{})
 	go func() { poller.Run(ctx); close(done) }()
 

@@ -15,6 +15,7 @@ import (
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/bootstrap"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/config"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/device"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/fancontrol"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/realtime"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/server"
@@ -51,10 +52,21 @@ func run() int {
 	journal := audit.NewJournal(store.NewEvents(db), live, eventQueueSize, log)
 	board := device.NewStatusBoard(polledDevices, live, journal, log)
 	relayCard := device.NewRelayPoller(relayCardEndpoint(cfg.Modbus), pollTiming(cfg.Modbus), board, live, log)
-	stopIngest := startIngest(ctx, cfg.Modbus, db, board, relayCard, journal, live, log)
+	fanControl, fanSettings, err := startFanControl(ctx, db, fanOf(cfg), relayCard, board, journal, live, log)
+	if err != nil {
+		log.Error(ctx, bootstrap.EventStartupFailed, "startup failed", err)
+		return bootstrap.ExitFailure
+	}
+	fanFeed := fancontrol.NewFeed()
+	stopIngest := startIngest(ctx, cfg.Modbus, db, ingestParts{
+		board: board, relayCard: relayCard, journal: journal, live: live, fanFeed: fanFeed, fanControl: fanControl,
+	}, log)
 	defer stopIngest() // runs before closeDB, so the last writes still reach the database
 
-	parts := serverParts{db: db, hub: hub, board: board, relayCard: relayCard, relayLabels: cfg.RelayLabels, journal: journal}
+	parts := serverParts{
+		db: db, hub: hub, board: board, relayCard: relayCard, relayLabels: cfg.RelayLabels, journal: journal,
+		fanControl: fanControl, fanSettings: fanSettings,
+	}
 	if err := serve(ctx, cfg.HTTP, handlerGroups(parts, newSessions(cfg.Auth)), hub.Shutdown, log); err != nil {
 		log.Error(ctx, eventServerFailed, "server stopped with error", err)
 		return bootstrap.ExitFailure

@@ -7,6 +7,7 @@ const (
 	KindNotFound                 // the thing asked for does not exist
 	KindUnavailable              // a dependency could not be reached
 	KindDeviceFailed             // a Device didn't carry out a command; the Problem says how
+	KindConflict                 // the request conflicts with the current state; the Problem says how
 )
 
 // kindNames label each Kind in error text (logs only).
@@ -16,4 +17,5 @@ var kindNames = map[Kind]string{
 	KindNotFound:     "not found",
 	KindUnavailable:  "unavailable",
 	KindDeviceFailed: "device failed",
+	KindConflict:     "conflict",
 }

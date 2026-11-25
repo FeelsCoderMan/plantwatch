@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"strconv"
 	"time"
@@ -30,8 +29,14 @@ type EventRecorder interface {
 	Record(ctx context.Context, e audit.Event) (audit.Event, error)
 }
 
+// AutoControl knows which Channel, if any, Fan control currently drives.
+type AutoControl interface {
+	Controls(channel int) bool
+}
+
 type relays struct {
 	switcher RelaySwitcher
+	auto     AutoControl
 	devices  DeviceReader
 	labels   []string // Channel n's label at n-1
 	events   EventRecorder
@@ -39,9 +44,10 @@ type relays struct {
 }
 
 // NewRelays returns the relay endpoints: reading every Channel, and
-// switching one with read-back, each switch recorded as an Event.
-func NewRelays(switcher RelaySwitcher, devices DeviceReader, labels []string, journal EventRecorder, access Access) HandlerGroup {
-	return relays{switcher: switcher, devices: devices, labels: labels, events: journal, access: access}
+// switching one with read-back, each switch recorded as an Event. A Channel
+// auto drives can't be switched by hand.
+func NewRelays(switcher RelaySwitcher, devices DeviceReader, labels []string, journal EventRecorder, auto AutoControl, access Access) HandlerGroup {
+	return relays{switcher: switcher, auto: auto, devices: devices, labels: labels, events: journal, access: access}
 }
 
 // RegisterHandler mounts GET /api/relays (read:relay) and
@@ -85,14 +91,19 @@ func (r relays) switchChannel(c *gin.Context) {
 	auditCtx, cancel := auditContext(ctx) // the Event is stored even if the caller gives up
 	defer cancel()
 	actor := identityOf(c).Username
+	if r.auto.Controls(channel) {
+		recordErr := r.record(auditCtx, actor, audit.RelaySwitchFailed, audit.SwitchFailedDetails{Channel: channel, Label: label, Wanted: wanted, ErrorCode: string(codeAutoControlActive)})
+		respondErr(c, apperror.Conflict(apperror.Problem{Code: codeAutoControlActive}, recordErr))
+		return
+	}
 	on, err := r.switcher.Switch(ctx, channel, wanted)
 	if errors.Is(err, device.ErrNoSuchChannel) {
 		respond(c, http.StatusNotFound, nil, err)
 		return
 	}
 	if err != nil {
-		code := relayErrorCode(err)
-		recordErr := r.record(auditCtx, actor, audit.RelaySwitchFailed, switchFailedDetails{Channel: channel, Label: label, Wanted: wanted, ErrorCode: code})
+		code := apperror.Code(device.SwitchErrorCode(err))
+		recordErr := r.record(auditCtx, actor, audit.RelaySwitchFailed, audit.SwitchFailedDetails{Channel: channel, Label: label, Wanted: wanted, ErrorCode: string(code)})
 		respondErr(c, apperror.DeviceFailed(apperror.Problem{Code: code}, errors.Join(err, recordErr)))
 		return
 	}
@@ -126,14 +137,9 @@ func (r relays) hasChannel(n int) bool {
 
 // record stores one relay Event by actor.
 func (r relays) record(ctx context.Context, actor string, typ audit.Type, details any) error {
-	body, err := json.Marshal(details)
-	if err != nil {
-		return fmt.Errorf("encode %s details: %w", typ, err)
-	}
-	_, err = r.events.Record(ctx, audit.Event{
-		At: time.Now().UTC(), Type: typ, Actor: actor, Device: measurement.DeviceRelayCard, Details: body,
+	return audit.Record(ctx, r.events, audit.Draft{
+		At: time.Now().UTC(), Type: typ, Actor: actor, Device: measurement.DeviceRelayCard, Details: details,
 	})
-	return err
 }
 
 // channelResponse is one Channel as the API shows it; On is null when unknown.
@@ -141,14 +147,6 @@ type channelResponse struct {
 	Channel int    `json:"channel"`
 	Label   string `json:"label"`
 	On      *bool  `json:"on"`
-}
-
-// switchFailedDetails is a relay_switch_failed Event's details.
-type switchFailedDetails struct {
-	Channel   int           `json:"channel"`
-	Label     string        `json:"label"`
-	Wanted    bool          `json:"wanted"`
-	ErrorCode apperror.Code `json:"error_code"`
 }
 
 // switchRequest is a POST body; On is a pointer to tell "absent" from false.
@@ -167,18 +165,6 @@ func parseSwitch(c *gin.Context) (bool, error) {
 		return false, apperror.InvalidIf(&apperror.Problem{Field: fieldOn, Code: codeRequired})
 	}
 	return *req.On, nil
-}
-
-// relayErrorCode names why a switch failed, for the client.
-func relayErrorCode(err error) apperror.Code {
-	switch {
-	case errors.Is(err, device.ErrRelayRejected):
-		return codeRelayRejected
-	case errors.Is(err, device.ErrReadbackMismatch):
-		return codeReadbackMismatch
-	default:
-		return codeRelayUnreachable
-	}
 }
 
 // isOnline reports whether d is currently Online.

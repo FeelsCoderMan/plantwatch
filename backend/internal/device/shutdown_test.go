@@ -21,7 +21,7 @@ func TestSensorPoller_StopsAndClosesItsConnectionOnCancel(t *testing.T) {
 	out := make(chan []measurement.Measurement, 1)
 	ctx, cancel := context.WithCancel(context.Background())
 	poller := device.NewSensorPoller(device.Endpoint{Host: "127.0.0.1", Port: testutil.SplitPort(t, proxyAddr), UnitID: simUnitID},
-		device.PollTiming{Interval: pollInterval, Timeout: requestTimeout}, out, sensorBoard(), logger.Discard())
+		device.PollTiming{Interval: pollInterval, Timeout: requestTimeout}, out, device.DiscardTemperatures, sensorBoard(), logger.Discard())
 	done := make(chan struct{})
 	go func() { poller.Run(ctx); close(done) }()
 	t.Cleanup(func() { cancel(); <-done }) // even if the test fails early; before the proxy's cleanup

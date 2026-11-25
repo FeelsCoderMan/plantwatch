@@ -63,7 +63,7 @@ func runPoller(t *testing.T, ep device.Endpoint, out chan<- []measurement.Measur
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	poller := device.NewSensorPoller(ep, device.PollTiming{Interval: pollInterval, Timeout: requestTimeout}, out, board, logger.Discard())
+	poller := device.NewSensorPoller(ep, device.PollTiming{Interval: pollInterval, Timeout: requestTimeout}, out, device.DiscardTemperatures, board, logger.Discard())
 	go func() { poller.Run(ctx); close(done) }()
 	t.Cleanup(func() { cancel(); <-done })
 }

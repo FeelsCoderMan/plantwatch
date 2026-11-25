@@ -40,6 +40,8 @@ var routeGuards = map[string]guard{
 	"GET /api/relays":              {needs: []auth.Capability{auth.ReadRelay}},
 	"POST /api/relays/:channel":    {needs: []auth.Capability{auth.WriteRelay}},
 	"GET /api/events":              {needs: []auth.Capability{auth.ReadEvents}},
+	"GET /api/fan-control":         {needs: []auth.Capability{auth.ReadRelay}},
+	"PUT /api/fan-control":         {needs: []auth.Capability{auth.WriteThresholds}},
 	"GET /api/ws":                  {needs: []auth.Capability{auth.ReadSensor, auth.ReadDeviceStatus, auth.ReadRelay, auth.ReadEvents}},
 }
 

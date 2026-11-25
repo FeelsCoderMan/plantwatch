@@ -13,4 +13,5 @@ var kindStatus = map[apperror.Kind]int{
 	apperror.KindNotFound:     http.StatusNotFound,
 	apperror.KindUnavailable:  http.StatusServiceUnavailable,
 	apperror.KindDeviceFailed: http.StatusBadGateway,
+	apperror.KindConflict:     http.StatusConflict,
 }
