@@ -8,12 +8,6 @@
   font-weight: 700;
 }
 
-.note {
-  margin-bottom: var(--gap);
-  font-size: var(--size-small);
-  color: var(--graphite);
-}
-
 .grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

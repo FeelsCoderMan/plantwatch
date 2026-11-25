@@ -13,7 +13,7 @@ type Props = {
 };
 
 // RelayPanel shows every relay card Channel's confirmed state and lets an
-// operator switch one. Nothing is optimistic: a tile changes only when the
+// operator switch one; without write:relay the tiles show states only. Nothing is optimistic: a tile changes only when the
 // card has confirmed the new state.
 export function RelayPanel({ canSwitch, requestTimeoutMs }: Props) {
   const { relays } = useLive();
@@ -23,7 +23,6 @@ export function RelayPanel({ canSwitch, requestTimeoutMs }: Props) {
   return (
     <section aria-label="Relays" className={styles.panel}>
       <h2 className={styles.heading}>Relays</h2>
-      {!canSwitch && <p className={styles.note}>{RELAY_TEXT.viewOnly}</p>}
       <div className={styles.grid}>
         {relays.map((c) => (
           <ChannelTile
@@ -74,14 +73,16 @@ function ChannelTile({ channel, canSwitch, requestTimeoutMs }: TileProps) {
         <span className={styles.marker} aria-hidden="true" />
         {RELAY_TEXT[stateName(channel)]}
       </p>
-      <button
-        type="button"
-        className={styles.button}
-        disabled={!canSwitch || !known || pending}
-        onClick={() => void toggle()}
-      >
-        {buttonText(channel, pending)}
-      </button>
+      {canSwitch && (
+        <button
+          type="button"
+          className={styles.button}
+          disabled={!known || pending}
+          onClick={() => void toggle()}
+        >
+          {buttonText(channel, pending)}
+        </button>
+      )}
       {failure && (
         <p role="alert" className={styles.failure}>
           {failure}

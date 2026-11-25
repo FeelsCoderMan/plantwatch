@@ -78,10 +78,10 @@ const relayCases: RelayCase[] = [
     ],
   },
   {
-    name: "a viewer sees the states, but can't switch",
+    name: "a viewer sees the states, with nothing to press",
     perms: VIEWER_PERMS,
     relays: allOff,
-    steps: [{ tile: "Fan 1", shows: ["Off", "Turn on"] }],
+    steps: [{ tile: "Fan 1", shows: ["Off"], hides: ["Turn on", "Turn off"] }],
   },
   {
     name: "a relay_states push updates the tiles",
@@ -136,7 +136,7 @@ describe("Relays", () => {
     }
   });
 
-  it("without write:relay every button is disabled, and the console says why", async () => {
+  it("without write:relay the tiles show states only: no buttons, no explanation", async () => {
     startAt();
     serveInOrder([() => HttpResponse.json([temperature(26, FRESH)])]);
     serveSession([sessionAs("viewer", VIEWER_PERMS)]);
@@ -144,14 +144,9 @@ describe("Relays", () => {
 
     renderApp();
 
-    await expectScreen(byText, ["Your account can view relays but not switch them."], []);
-    const buttons = within(await screen.findByRole("region", { name: "Relays" })).getAllByRole(
-      "button",
-    );
-    expect(buttons).toHaveLength(8);
-    for (const b of buttons) {
-      expect(b).toBeDisabled();
-    }
+    await expectScreen(byText, ["Fan 1"], ["Your account can view relays but not switch them."]);
+    const relays = await screen.findByRole("region", { name: "Relays" });
+    expect(within(relays).queryAllByRole("button")).toHaveLength(0);
   });
 });
 
