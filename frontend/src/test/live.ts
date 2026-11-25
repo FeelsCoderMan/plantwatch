@@ -7,7 +7,9 @@ import { server } from "@/test/server";
 export type LiveServer = {
   push: (measurements: object[]) => void; // send one batch to every connected console
   pushRaw: (message: string) => void; // send any text, e.g. a malformed message
+  pushDeviceStatus: (device: object) => void; // send one Device's new health
   pushOnConnect: (measurements: object[]) => void; // send a batch the moment a console next connects
+  pushStatusOnConnect: (device: object) => void; // send a Device's health the moment a console next connects
   dropAll: () => void; // close every connection, as a restarting backend would
   refuse: (refusing: boolean) => void; // close new connections at once
 };
@@ -36,8 +38,14 @@ export function serveLive(): LiveServer {
     pushRaw: (message) => {
       link.broadcast(message);
     },
+    pushDeviceStatus: (device) => {
+      link.broadcast(deviceStatusMessage(device));
+    },
     pushOnConnect: (measurements) => {
       onConnect = measurementsMessage(measurements);
+    },
+    pushStatusOnConnect: (device) => {
+      onConnect = deviceStatusMessage(device);
     },
     dropAll: () => {
       for (const client of link.clients) {
@@ -53,4 +61,9 @@ export function serveLive(): LiveServer {
 // measurementsMessage is a batch as the backend sends it over the WebSocket.
 function measurementsMessage(measurements: object[]): string {
   return JSON.stringify({ type: "measurements", data: measurements });
+}
+
+// deviceStatusMessage is one Device's health as the backend pushes it.
+function deviceStatusMessage(device: object): string {
+  return JSON.stringify({ type: "device_status", data: device });
 }

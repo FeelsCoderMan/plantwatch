@@ -152,7 +152,7 @@ const liveCases: LiveCase[] = [
       { shows: ["Receiving live updates", "26.0"] },
       {
         act: (live) => {
-          live.pushRaw(JSON.stringify({ type: "device_status", data: { device: "sensor" } }));
+          live.pushRaw(JSON.stringify({ type: "event", data: { kind: "relay_switched" } }));
         },
         shows: ["26.0"],
         hides: ["can't read"],

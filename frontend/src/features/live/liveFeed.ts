@@ -1,7 +1,10 @@
+import { LIVE_TYPE_DEVICE_STATUS, LIVE_TYPE_MEASUREMENTS } from "@/constants";
 import { BackendUnreachableError } from "@/api/errors";
-import { readPushedMeasurements, liveUrl } from "@/api/live";
+import { fetchDevices } from "@/api/devices";
+import { readLiveMessage, liveUrl, type LiveMessage } from "@/api/live";
 import { fetchLatestMeasurements, fetchMeasurementHistory } from "@/api/measurements";
-import type { Measurement } from "@/api/schema";
+import type { DeviceHealth, Measurement } from "@/api/schema";
+import { withBackFill } from "@/features/devices/health";
 import { newestPerSeries } from "@/features/live/latest";
 import { backoffDelay, type Backoff } from "@/features/live/backoff";
 import { TREND_WINDOW_MS } from "@/features/trends/constants";
@@ -15,6 +18,7 @@ export type Connection = "connecting" | "live" | "lost";
 export type LiveState = {
   connection: Connection;
   latest: Measurement[] | undefined; // newest per Device and Quantity; undefined until first known
+  devices: DeviceHealth[] | undefined; // every Device's health; undefined until first known
   recent: Measurement[]; // every Measurement in the Trend window, oldest first
   problem: Error | undefined; // why the latest back-fill or connection attempt failed
   historyProblem: Error | undefined; // why the Trend back-fill failed
@@ -36,6 +40,7 @@ export function liveOptions(requestTimeoutMs: number, backoff: Backoff): LiveOpt
 const initialState: LiveState = {
   connection: "connecting",
   latest: undefined,
+  devices: undefined,
   recent: [],
   problem: undefined,
   historyProblem: undefined,
@@ -43,7 +48,7 @@ const initialState: LiveState = {
 };
 
 // LiveFeed keeps one WebSocket to the backend open for as long as it runs.
-// On every connect it back-fills (latest values and the Trend window) over
+// On every connect it back-fills (Device health, latest values and the Trend window) over
 // REST, so nothing pushed while it was away is missing; pushes that arrive
 // meanwhile are merged, never overwritten by older back-filled values. When
 // the connection is lost it reconnects with jittered exponential backoff.
@@ -137,12 +142,18 @@ export class LiveFeed {
     const { requestTimeoutMs, windowMs } = this.options;
     const to = new Date();
     const from = new Date(to.getTime() - windowMs);
-    const [latest, history] = await Promise.allSettled([
+    const [devices, latest, history] = await Promise.allSettled([
+      fetchDevices(requestTimeoutMs, controller.signal),
       fetchLatestMeasurements(requestTimeoutMs, controller.signal),
       fetchMeasurementHistory(from, to, requestTimeoutMs, controller.signal),
     ]);
     if (controller.signal.aborted) {
       return;
+    }
+    if (devices.status === "fulfilled") {
+      this.update({ devices: withBackFill(this.state.devices, devices.value) });
+    } else {
+      this.update({ problem: asError(devices.reason) });
     }
     if (latest.status === "fulfilled") {
       this.addCurrent(latest.value);
@@ -158,13 +169,17 @@ export class LiveFeed {
 
   // receive applies one pushed message.
   private receive(raw: unknown): void {
+    let message: LiveMessage | undefined;
     try {
-      const batch = readPushedMeasurements(raw);
-      if (batch) {
-        this.addCurrent(batch);
-      }
+      message = readLiveMessage(raw);
     } catch (error) {
       this.update({ problem: asError(error) });
+      return;
+    }
+    if (message?.type === LIVE_TYPE_MEASUREMENTS) {
+      this.addCurrent(message.measurements);
+    } else if (message?.type === LIVE_TYPE_DEVICE_STATUS) {
+      this.update({ devices: withDevice(this.state.devices ?? [], message.device) });
     }
   }
 
@@ -209,6 +224,19 @@ export class LiveFeed {
   private isCurrent(socket: WebSocket): boolean {
     return this.running && socket === this.socket;
   }
+}
+
+// withDevice replaces one Device's health in the list, or adds it.
+function withDevice(devices: DeviceHealth[], changed: DeviceHealth): DeviceHealth[] {
+  if (!isListed(devices, changed.device)) {
+    return [...devices, changed];
+  }
+  return devices.map((d) => (d.device === changed.device ? changed : d));
+}
+
+// isListed reports whether the list already holds device.
+function isListed(devices: DeviceHealth[], device: string): boolean {
+  return devices.some((d) => d.device === device);
 }
 
 // afterClose is the connection state once a connection closes: still

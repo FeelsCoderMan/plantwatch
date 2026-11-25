@@ -7,8 +7,13 @@ export const MEASUREMENT_HISTORY_PATH = "/api/measurements";
 // Where live updates are pushed: a WebSocket, same origin (nginx proxies it).
 export const LIVE_PATH = "/api/ws";
 
-// The live message type that carries a batch of Measurements.
+// Where every Device's health is served.
+export const DEVICES_PATH = "/api/devices";
+
+// The live message types this console reads: a batch of Measurements, and
+// one Device's health after its status changed.
 export const LIVE_TYPE_MEASUREMENTS = "measurements";
+export const LIVE_TYPE_DEVICE_STATUS = "device_status";
 
 // Reconnect backoff after the live connection is lost: the first retry waits
 // about RECONNECT_INITIAL_MS, each later one twice as long, up to

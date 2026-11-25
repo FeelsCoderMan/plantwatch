@@ -5,6 +5,7 @@ import {
   REQUEST_TIMEOUT_MS,
   STALE_AFTER_MS,
 } from "@/constants";
+import { DeviceStrip } from "@/features/devices/DeviceStrip/DeviceStrip";
 import { LiveProvider } from "@/features/live/LiveProvider/LiveProvider";
 import { liveOptions } from "@/features/live/liveFeed";
 import { MeasurementsPanel } from "@/features/measurements/MeasurementsPanel/MeasurementsPanel";
@@ -27,6 +28,7 @@ export function App() {
           <StatusLine />
         </header>
         <main>
+          <DeviceStrip />
           <MeasurementsPanel
             refreshIntervalMs={REFRESH_INTERVAL_MS}
             staleAfterMs={STALE_AFTER_MS}

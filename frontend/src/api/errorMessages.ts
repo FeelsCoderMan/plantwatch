@@ -49,3 +49,20 @@ function genericFor(status: number): string {
 function isText(value: string | undefined): value is string {
   return value !== undefined;
 }
+
+// Text for each Device last-error code (GET /api/devices, device_status).
+const DEVICE_ERROR_MESSAGES: Readonly<Record<string, string>> = {
+  timeout: "No answer within the time limit.",
+  connection_failed: "Can't connect to the device.",
+  malformed_response: "The device sent a response this console can't read.",
+  modbus_exception: "The device refused the request.",
+  out_of_range: "The device reported an impossible value.",
+};
+
+// Text for a Device error code this console doesn't know yet.
+const UNKNOWN_DEVICE_ERROR = "The device failed for an unrecognised reason.";
+
+// deviceErrorMessage turns a Device's last-error code into the sentence shown.
+export function deviceErrorMessage(code: string): string {
+  return DEVICE_ERROR_MESSAGES[code] ?? UNKNOWN_DEVICE_ERROR;
+}

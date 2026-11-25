@@ -1,10 +1,12 @@
 import { render, screen } from "@testing-library/react";
 import { http, HttpResponse, type HttpResponseResolver } from "msw";
 import { StatusLine } from "@/app/StatusLine/StatusLine";
+import { DeviceStrip } from "@/features/devices/DeviceStrip/DeviceStrip";
 import { LiveProvider } from "@/features/live/LiveProvider/LiveProvider";
 import { liveOptions } from "@/features/live/liveFeed";
 import { MeasurementsPanel } from "@/features/measurements/MeasurementsPanel/MeasurementsPanel";
 import {
+  FRESH,
   NOW,
   RECONNECT_INITIAL_MS,
   RECONNECT_MAX_MS,
@@ -38,6 +40,30 @@ export function humidity(value: number, measuredAt: string, device = "sensor") {
   return measurementJson("humidity", "%", value, measuredAt, device);
 }
 
+// A Device's health as the backend sends it; unknowns are null.
+export function deviceJson(
+  status: string,
+  { lastSeen = null, lastError = null, lastErrorAt = null, device = "sensor" }: DeviceFields = {},
+) {
+  return {
+    device,
+    status,
+    last_seen: lastSeen,
+    last_error: lastError,
+    last_error_at: lastErrorAt,
+  };
+}
+
+type DeviceFields = {
+  lastSeen?: string | null;
+  lastError?: string | null;
+  lastErrorAt?: string | null;
+  device?: string;
+};
+
+// ONLINE_SENSOR is what /api/devices answers unless a test says otherwise.
+const ONLINE_SENSOR = [deviceJson("online", { lastSeen: FRESH })];
+
 // startAt fixes the wall clock at NOW (timers keep running normally).
 export function startAt() {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -47,10 +73,15 @@ export function startAt() {
 // serveInOrder answers successive /latest requests (one per back-fill) with
 // responses in order, then keeps repeating the last one. History answers with `history`: a list
 // of Measurements (empty by default) or a resolver, e.g. a failure.
+// /api/devices answers with `devices`, one per back-fill in order (the last
+// repeats): a list, or a resolver (e.g. a slow answer). By default the
+// Sensor is Online.
 export function serveInOrder(
   responses: HttpResponseResolver[],
   history: object[] | HttpResponseResolver = [],
+  devices: (object[] | HttpResponseResolver)[] = [ONLINE_SENSOR],
 ) {
+  let devicesCall = 0;
   let call = 0;
   server.use(
     http.get("/api/measurements/latest", (info) => {
@@ -61,6 +92,11 @@ export function serveInOrder(
     http.get("/api/measurements", (info) =>
       typeof history === "function" ? history(info) : HttpResponse.json(history),
     ),
+    http.get("/api/devices", (info) => {
+      const answer = nthOrLast(devices, devicesCall) ?? [];
+      devicesCall++;
+      return typeof answer === "function" ? answer(info) : HttpResponse.json(answer);
+    }),
   );
 }
 
@@ -75,6 +111,7 @@ export function renderConsole() {
   render(
     <LiveProvider options={options}>
       <StatusLine />
+      <DeviceStrip />
       <MeasurementsPanel refreshIntervalMs={REFRESH_MS} staleAfterMs={STALE_AFTER_MS} />
     </LiveProvider>,
   );

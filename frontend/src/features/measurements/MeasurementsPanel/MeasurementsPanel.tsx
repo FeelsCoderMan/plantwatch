@@ -42,7 +42,7 @@ export function MeasurementsPanel({ refreshIntervalMs, staleAfterMs }: Props) {
         <InstrumentFace
           key={seriesKey(m)}
           measurement={m}
-          stale={isStale(m, now, staleAfterMs)}
+          stale={isStale(m, now, staleAfterMs, live.devices)}
           trend={trends.get(seriesKey(m)) ?? []}
           window={window}
           historyProblem={live.historyProblem}

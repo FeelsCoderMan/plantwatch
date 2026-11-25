@@ -32,5 +32,28 @@ export const errorCodesJson = z
 // other than "measurements" are reserved for later (device status, events).
 export const liveMessageJson = z.object({ type: z.string(), data: z.unknown() });
 
+// The backend's JSON for one Device's health; null means "not yet". A status
+// this console doesn't know is rejected, never guessed at.
+export const deviceHealthJson = z
+  .object({
+    device: z.string().min(1),
+    status: z.enum(["unknown", "online", "degraded", "offline"]),
+    last_seen: z.iso.datetime({ offset: true }).nullable(),
+    last_error: z.string().min(1).nullable(),
+    last_error_at: z.iso.datetime({ offset: true }).nullable(),
+  })
+  .transform((d) => ({
+    device: d.device,
+    status: d.status,
+    lastSeen: d.last_seen === null ? undefined : new Date(d.last_seen),
+    lastError: d.last_error ?? undefined,
+    lastErrorAt: d.last_error_at === null ? undefined : new Date(d.last_error_at),
+  }));
+
+export const devicesJson = z.array(deviceHealthJson);
+
+// DeviceHealth is one Device's status, when it last answered, and its last error code.
+export type DeviceHealth = z.output<typeof deviceHealthJson>;
+
 // Measurement is one timestamped value of one Quantity reported by one Device.
 export type Measurement = z.output<typeof measurementJson>;
