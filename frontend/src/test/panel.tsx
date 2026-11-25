@@ -1,6 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import { http, HttpResponse, type HttpResponseResolver } from "msw";
 import { Console } from "@/app/Console/Console";
+import { ThemeProvider } from "@/features/theme/ThemeProvider/ThemeProvider";
+import { ThemeSwitch } from "@/features/theme/ThemeSwitch/ThemeSwitch";
 import { SessionGate } from "@/app/SessionGate/SessionGate";
 import { StatusLine } from "@/app/StatusLine/StatusLine";
 import { DeviceStrip } from "@/features/devices/DeviceStrip/DeviceStrip";
@@ -159,16 +161,19 @@ export function renderConsole() {
 // timings. Fake the session endpoints and the backend first.
 export function renderApp() {
   render(
-    <SessionGate requestTimeoutMs={REQUEST_TIMEOUT_MS}>
-      {(controls) => (
-        <Console
-          controls={controls}
-          live={options}
-          refreshIntervalMs={REFRESH_MS}
-          staleAfterMs={STALE_AFTER_MS}
-        />
-      )}
-    </SessionGate>,
+    <ThemeProvider>
+      <ThemeSwitch />
+      <SessionGate requestTimeoutMs={REQUEST_TIMEOUT_MS}>
+        {(controls) => (
+          <Console
+            controls={controls}
+            live={options}
+            refreshIntervalMs={REFRESH_MS}
+            staleAfterMs={STALE_AFTER_MS}
+          />
+        )}
+      </SessionGate>
+    </ThemeProvider>,
   );
 }
 

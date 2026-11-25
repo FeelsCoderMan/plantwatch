@@ -45,7 +45,7 @@
 
 .device[data-status="degraded"] .status {
   background: var(--caution);
-  color: var(--ink);
+  color: var(--on-caution);
   font-weight: 700;
 }
 

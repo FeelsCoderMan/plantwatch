@@ -7,7 +7,7 @@
 }
 
 .status[data-state="lost"] {
-  color: var(--fault);
+  color: var(--fault-ink);
   font-weight: 700;
 }
 

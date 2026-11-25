@@ -11,6 +11,9 @@
 }
 
 .title {
+  padding-right: calc(
+    var(--switch-width) + var(--gap)
+  ); /* clear of the theme switch in the corner */
   font-size: var(--size-label);
   font-weight: 700;
 }

@@ -10,6 +10,7 @@ import {
   TREND_Y_TICK_SPACE_PX,
 } from "@/features/trends/constants";
 import type { TrendWindow } from "@/features/trends/window";
+import { useTheme } from "@/features/theme/ThemeProvider/ThemeProvider";
 import { fromSeconds, toSeconds } from "@/time";
 
 // Readout is what the crosshair points at: a value and when it was measured.
@@ -23,6 +24,9 @@ export function useUplot(data: uPlot.AlignedData, window: TrendWindow, unit: str
   const container = useRef<HTMLDivElement>(null);
   const plot = useRef<uPlot | null>(null);
   const [readout, setReadout] = useState<Readout | undefined>(undefined);
+  const { theme } = useTheme(); // a canvas keeps its colours: redraw on a theme change
+  const xMin = toSeconds(window.start);
+  const xMax = toSeconds(window.end);
 
   useEffect(() => {
     const host = container.current;
@@ -30,6 +34,7 @@ export function useUplot(data: uPlot.AlignedData, window: TrendWindow, unit: str
       return;
     }
     const chart = new uPlot(trendOptions(widthOf(host), unit, setReadout), data, host);
+    chart.setScale("x", { min: xMin, max: xMax });
     plot.current = chart;
     const resize = new ResizeObserver(() => {
       chart.setSize({ width: widthOf(host), height: TREND_HEIGHT_PX });
@@ -40,12 +45,10 @@ export function useUplot(data: uPlot.AlignedData, window: TrendWindow, unit: str
       chart.destroy();
       plot.current = null;
     };
-    // Created once per unit; data and window updates go through setData/setScale below.
+    // Created once per unit and theme; data and window updates go through setData/setScale below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [unit]);
+  }, [unit, theme]);
 
-  const xMin = toSeconds(window.start);
-  const xMax = toSeconds(window.end);
   useEffect(() => {
     const chart = plot.current;
     if (!chart) {

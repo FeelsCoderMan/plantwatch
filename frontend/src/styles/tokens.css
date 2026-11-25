@@ -11,9 +11,12 @@
   --ink: #1f2428; /* values and primary text */
   --graphite: #5e666c; /* labels, units, times */
   --caution: #c98a00; /* abnormal, not failed (stale) — fills only, never text */
-  --fault: #b3261e; /* failed (backend unreachable) */
+  --on-caution: #1f2428; /* text on a caution fill */
+  --fault: #b3261e; /* failed (backend unreachable) — fills and edges */
+  --fault-ink: #b3261e; /* fault as text on the panel or a face */
   --on-fault: #ffffff; /* text on a fault fill */
   --grid: #c3c8cb; /* faint horizontal grid lines on Trends */
+  color-scheme: light;
 
   /* Type: one family, a classical scale (14 / 16 / 21 / 72) */
   --font: "B612", system-ui, sans-serif;
@@ -33,6 +36,11 @@
   --edge: 4px; /* width of a state edge on a face */
   --page-edge: var(--gap-large); /* space between the window's edge and the console */
   --face-pad: var(--gap-large); /* space inside a face, left and right */
+  --switch-width: 3.75rem; /* the theme switch in the page's corner; content keeps clear of it */
+  --switch-height: 2rem;
+
+  /* Motion: only a theme change animates (see global.css) */
+  --theme-ease: 200ms;
 }
 
 @media (--below-tablet) {
@@ -40,4 +48,22 @@
     --page-edge: var(--gap);
     --face-pad: var(--gap);
   }
+}
+
+/*
+ * Dark theme: the same ISA-101 rules on a dark cabinet. Caution stays a
+ * fill; fault text gets its own lighter red to stay readable.
+ */
+:root[data-theme="dark"] {
+  --panel: #16191b;
+  --face: #22272a;
+  --ink: #e6e9eb;
+  --graphite: #9aa3a9;
+  --grid: #353c41;
+  --caution: #d9a21b;
+  --on-caution: #1f2428;
+  --fault: #c8413a; /* agreed #d8473f, darkened a step so white text on it reaches 4.5:1 */
+  --fault-ink: #ff8a80;
+  --on-fault: #ffffff;
+  color-scheme: dark;
 }

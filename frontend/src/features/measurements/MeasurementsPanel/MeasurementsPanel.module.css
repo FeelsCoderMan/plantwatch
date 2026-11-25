@@ -71,6 +71,6 @@
 .staleTag {
   padding: 0 0.4em;
   background: var(--caution);
-  color: var(--ink);
+  color: var(--on-caution);
   font-weight: 700;
 }

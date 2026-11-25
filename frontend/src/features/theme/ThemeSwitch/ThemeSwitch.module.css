@@ -1,0 +1,59 @@
+/*
+ * A slide switch: a track with the sun on the left and the moon on the
+ * right; the knob covers the theme in use, whose icon shows on it.
+ */
+.switch {
+  --track-w: var(--switch-width);
+  --track-h: var(--switch-height);
+  --knob: 1.5rem;
+  --inset: calc((var(--track-h) - var(--knob)) / 2 - 1px);
+
+  position: absolute;
+  top: var(--page-edge);
+  right: var(--page-edge);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: var(--track-w);
+  height: var(--track-h);
+  padding: 0 var(--inset);
+  background: var(--face);
+  border: 1px solid var(--graphite);
+  border-radius: calc(var(--track-h) / 2);
+  cursor: pointer;
+}
+
+.knob {
+  position: absolute;
+  top: var(--inset);
+  left: var(--inset);
+  width: var(--knob);
+  height: var(--knob);
+  background: var(--ink);
+  border-radius: 50%;
+  transition: transform var(--theme-ease) ease;
+}
+
+.switch[data-theme-on="dark"] .knob {
+  transform: translateX(calc(var(--track-w) - var(--knob) - 2 * var(--inset) - 2px));
+}
+
+.sun,
+.moon {
+  position: relative; /* above the knob */
+  width: var(--knob);
+  height: var(--knob);
+  padding: 0.25rem;
+  color: var(--graphite);
+}
+
+/* The icon under the knob shows in the face colour, on the ink knob. */
+.switch[data-theme-on="light"] .sun,
+.switch[data-theme-on="dark"] .moon {
+  color: var(--face);
+}
+
+.switch:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}

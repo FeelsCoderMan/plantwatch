@@ -24,7 +24,7 @@
 }
 
 .event[data-problem="true"] {
-  color: var(--fault);
+  color: var(--fault-ink);
   font-weight: 700;
 }
 
@@ -36,5 +36,5 @@
 .problem {
   margin-bottom: var(--gap);
   font-weight: 700;
-  color: var(--fault);
+  color: var(--fault-ink);
 }

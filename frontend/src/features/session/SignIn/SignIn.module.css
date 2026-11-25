@@ -2,7 +2,8 @@
   display: grid;
   place-items: center;
   min-height: 100vh;
-  padding: var(--gap-large) var(--page-edge);
+  padding: calc(var(--page-edge) + var(--switch-height) + var(--gap)) var(--page-edge)
+    var(--page-edge); /* clear of the theme switch */
 }
 
 .card {

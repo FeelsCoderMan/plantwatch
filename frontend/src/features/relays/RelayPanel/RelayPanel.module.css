@@ -90,7 +90,7 @@
 .failure {
   font-size: var(--size-small);
   font-weight: 700;
-  color: var(--fault);
+  color: var(--fault-ink);
 }
 
 /* One column: each tile becomes a row (label, state, button) to stay short. */
