@@ -1,24 +1,23 @@
 import type uPlot from "uplot";
-import { BREAK_OFFSET_S } from "@/features/trends/constants";
 import { gapsIn, type TrendPoint } from "@/features/trends/points";
+import { toSeconds } from "@/time";
 
-// plotData turns points into uPlot's columns (seconds, values), inserting a
-// null inside every gap so the line breaks there instead of joining across.
+// plotData turns points into uPlot's columns (seconds, values). Inside every
+// gap it adds one null at the gap's middle, so the line breaks there instead
+// of joining across. The middle keeps the break far from real points, so the
+// crosshair never confuses the two.
 export function plotData(points: TrendPoint[], maxStepMs: number): uPlot.AlignedData {
-  const gapStarts = new Set(gapsIn(points, maxStepMs).map((g) => g.from.getTime()));
+  const breakAfter = new Map(gapsIn(points, maxStepMs).map((g) => [g.from.getTime(), g]));
   const xs: number[] = [];
   const ys: (number | null)[] = [];
   for (const p of points) {
-    xs.push(seconds(p.at));
+    xs.push(toSeconds(p.at));
     ys.push(p.value);
-    if (gapStarts.has(p.at.getTime())) {
-      xs.push(seconds(p.at) + BREAK_OFFSET_S);
+    const gap = breakAfter.get(p.at.getTime());
+    if (gap) {
+      xs.push((toSeconds(gap.from) + toSeconds(gap.to)) / 2);
       ys.push(null);
     }
   }
   return [xs, ys];
-}
-
-function seconds(at: Date): number {
-  return at.getTime() / 1_000;
 }

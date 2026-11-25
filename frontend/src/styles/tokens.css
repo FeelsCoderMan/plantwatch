@@ -19,6 +19,7 @@
   --size-body: 1rem;
   --size-label: 1.3125rem;
   --size-value: 4.5rem;
+  --size-axis: 12px; /* Trend axis labels; px because the canvas needs an absolute size */
 
   /* Spacing */
   --gap: 1rem;

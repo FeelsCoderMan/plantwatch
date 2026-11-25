@@ -1,17 +1,25 @@
 import { useEffect, useRef, useState } from "react";
 import uPlot from "uplot";
-import { TREND_HEIGHT_PX, TREND_MIN_WIDTH_PX, TREND_Y_TICK_SPACE_PX } from "@/constants";
 import { formatClock, formatValue } from "@/features/measurements/format";
-import { HH_MM_LENGTH } from "@/features/trends/constants";
+import {
+  CURSOR_POINT_SIZE_PX,
+  HH_MM_LENGTH,
+  OFFSCREEN_CURSOR_PX,
+  TREND_HEIGHT_PX,
+  TREND_MIN_WIDTH_PX,
+  TREND_Y_TICK_SPACE_PX,
+} from "@/features/trends/constants";
+import type { TrendWindow } from "@/features/trends/window";
+import { fromSeconds, toSeconds } from "@/time";
 
 // Readout is what the crosshair points at: a value and when it was measured.
 export type Readout = { value: string; at: string };
 
 // useUplot draws data with uPlot into the returned container, keeps the
-// x-axis on [xMin, xMax], redraws when data changes (no animation), and
-// reports what the crosshair points at. step(±1) moves the crosshair by one
-// point, for keyboard use.
-export function useUplot(data: uPlot.AlignedData, xMin: number, xMax: number, unit: string) {
+// x-axis on the window, redraws when data changes (no animation), and reports
+// what the crosshair points at. step(±1) moves the crosshair to the previous
+// or next real point (skipping line breaks), for keyboard use.
+export function useUplot(data: uPlot.AlignedData, window: TrendWindow, unit: string) {
   const container = useRef<HTMLDivElement>(null);
   const plot = useRef<uPlot | null>(null);
   const [readout, setReadout] = useState<Readout | undefined>(undefined);
@@ -36,6 +44,8 @@ export function useUplot(data: uPlot.AlignedData, xMin: number, xMax: number, un
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unit]);
 
+  const xMin = toSeconds(window.start);
+  const xMax = toSeconds(window.end);
   useEffect(() => {
     const chart = plot.current;
     if (!chart) {
@@ -52,32 +62,73 @@ export function useUplot(data: uPlot.AlignedData, xMin: number, xMax: number, un
       stepCursor(plot.current, by);
     },
     clear: () => {
-      clearCursor(plot.current);
+      hideCursor(plot.current);
     },
   };
 }
 
-// stepCursor moves the crosshair by `by` points, starting from the newest.
+// stepCursor moves the crosshair by `by` real points, starting from the newest.
 function stepCursor(chart: uPlot | null, by: number) {
-  const xs = chart?.data[0];
-  if (!chart || !hasPoints(xs)) {
+  if (!chart) {
     return;
   }
-  const from = chart.cursor.idx ?? xs.length;
-  const idx = Math.min(Math.max(from + by, 0), xs.length - 1);
-  const x = xs[idx];
+  const target = readableIndexFrom(chart.data, chart.cursor.idx ?? undefined, by);
+  const x = target === undefined ? undefined : pointAt(chart.data, target)?.x;
   if (x !== undefined) {
     chart.setCursor({ left: chart.valToPos(x, "x"), top: chart.over.clientHeight / 2 });
   }
 }
 
-// hasPoints reports whether the plot has any x values to step through.
-function hasPoints(xs: uPlot.AlignedData[0] | undefined): xs is uPlot.AlignedData[0] {
-  return xs !== undefined && xs.length > 0;
+// readableIndexFrom walks `by` steps from `from` (or from past the end when
+// the crosshair is idle), skipping line breaks, and returns the index it lands
+// on, or undefined when it walks off the data.
+function readableIndexFrom(
+  data: uPlot.AlignedData,
+  from: number | undefined,
+  by: number,
+): number | undefined {
+  const count = pointCount(data);
+  let idx = from ?? count;
+  for (let moved = 0; moved < Math.abs(by); moved++) {
+    idx = nextReadable(data, idx, Math.sign(by));
+    if (idx < 0 || idx >= count) {
+      return undefined;
+    }
+  }
+  return idx;
 }
 
-function clearCursor(chart: uPlot | null) {
-  chart?.setCursor({ left: -10, top: -10 });
+// nextReadable is the nearest index past idx in direction dir that has a value.
+function nextReadable(data: uPlot.AlignedData, idx: number, dir: number): number {
+  let next = idx + dir;
+  while (isLineBreak(data, next)) {
+    next += dir;
+  }
+  return next;
+}
+
+// isLineBreak reports whether idx is one of the nulls that break the line.
+function isLineBreak(data: uPlot.AlignedData, idx: number): boolean {
+  const point = pointAt(data, idx);
+  return point !== undefined && point.y === null;
+}
+
+// pointAt returns the x/y pair at idx, or undefined outside the data.
+function pointAt(
+  data: uPlot.AlignedData,
+  idx: number,
+): { x: number; y: number | null | undefined } | undefined {
+  const x = data[0][idx];
+  return x === undefined ? undefined : { x, y: data[1]?.[idx] };
+}
+
+// pointCount is how many x values the plot has.
+function pointCount(data: uPlot.AlignedData): number {
+  return data[0].length;
+}
+
+function hideCursor(chart: uPlot | null) {
+  chart?.setCursor({ left: OFFSCREEN_CURSOR_PX, top: OFFSCREEN_CURSOR_PX });
 }
 
 function widthOf(host: HTMLElement): number {
@@ -94,12 +145,12 @@ function trendOptions(
   const ink = token("--ink");
   const graphite = token("--graphite");
   const grid = token("--grid");
-  const font = `12px ${token("--font")}`;
+  const font = `${token("--size-axis")} ${token("--font")}`;
   return {
     width,
     height: TREND_HEIGHT_PX,
     legend: { show: false },
-    cursor: { y: false, points: { show: true, size: 6, fill: ink } },
+    cursor: { y: false, points: { show: true, size: CURSOR_POINT_SIZE_PX, fill: ink } },
     scales: { x: { time: true } },
     series: [{}, { stroke: ink, width: 2, spanGaps: false, points: { show: false } }],
     axes: [
@@ -121,24 +172,25 @@ function trendOptions(
     hooks: {
       setCursor: [
         (u) => {
-          onReadout(readoutAt(u, u.cursor.idx, unit));
+          onReadout(readoutAt(u.data, u.cursor.idx, unit));
         },
       ],
     },
   };
 }
 
-// readoutAt describes the point at idx, or nothing when the cursor is off the plot.
-function readoutAt(u: uPlot, idx: number | null | undefined, unit: string): Readout | undefined {
-  if (idx === null || idx === undefined) {
+// readoutAt describes the point at idx, or nothing when the cursor is off the
+// plot or on a line break.
+function readoutAt(
+  data: uPlot.AlignedData,
+  idx: number | null | undefined,
+  unit: string,
+): Readout | undefined {
+  const point = idx === null || idx === undefined ? undefined : pointAt(data, idx);
+  if (point?.y === null || point?.y === undefined) {
     return undefined;
   }
-  const x = u.data[0][idx];
-  const y = u.data[1]?.[idx];
-  if (x === undefined || y === undefined || y === null) {
-    return undefined;
-  }
-  return { value: `${formatValue(y)} ${unit}`, at: formatClock(new Date(x * 1_000)) };
+  return { value: `${formatValue(point.y)} ${unit}`, at: formatClock(fromSeconds(point.x)) };
 }
 
 function token(name: string): string {
@@ -147,5 +199,5 @@ function token(name: string): string {
 
 // hoursMinutes labels the time axis in 24-hour HH:MM, like the rest of the console.
 function hoursMinutes(seconds: number): string {
-  return formatClock(new Date(seconds * 1_000)).slice(0, HH_MM_LENGTH);
+  return formatClock(fromSeconds(seconds)).slice(0, HH_MM_LENGTH);
 }

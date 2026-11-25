@@ -7,6 +7,13 @@
   width: 100%;
 }
 
+/* A failed back-fill: said once, quietly; the line still fills from live values. */
+.historyProblem {
+  margin: 0;
+  font-size: var(--size-small);
+  color: var(--graphite);
+}
+
 /* The Caution mark: a vertical bar at "now" saying the line has stopped. */
 .stopMark {
   position: absolute;

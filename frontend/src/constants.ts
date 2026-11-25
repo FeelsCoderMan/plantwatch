@@ -4,17 +4,9 @@ export const LATEST_MEASUREMENTS_PATH = "/api/measurements/latest";
 // Where Measurement history is served: ?from=&to= (RFC 3339), oldest first.
 export const MEASUREMENT_HISTORY_PATH = "/api/measurements";
 
-// How far back each Trend reaches.
-export const TREND_WINDOW_MS = 10 * 60 * 1_000;
-
-// Height of a Trend's plot area in CSS pixels.
-export const TREND_HEIGHT_PX = 160;
-
-// Minimum vertical space between y-axis labels: gives a Trend 2-3 labels.
-export const TREND_Y_TICK_SPACE_PX = 24;
-
-// Narrowest a Trend is drawn when its container hasn't been laid out yet.
-export const TREND_MIN_WIDTH_PX = 280;
+// Milliseconds in a second, and in a minute.
+export const MS_PER_SECOND = 1_000;
+export const MS_PER_MINUTE = 60 * MS_PER_SECOND;
 
 // Devices report tenths, so values show one decimal.
 export const DECIMALS = 1;
@@ -29,7 +21,7 @@ export const QUANTITY_LABELS: Readonly<Record<string, string>> = {
 };
 
 // How often the console asks for the latest Measurements: the backend's poll interval.
-export const REFRESH_INTERVAL_MS = 1_000;
+export const REFRESH_INTERVAL_MS = MS_PER_SECOND;
 
 // A request slower than this counts as the backend being unreachable.
 export const REQUEST_TIMEOUT_MS = 2_000;

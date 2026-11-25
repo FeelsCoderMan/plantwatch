@@ -15,11 +15,13 @@ const ERROR_CODE_MESSAGES: Readonly<Record<string, string>> = {
 // Text for failures whose status says it all.
 const STATUS_MESSAGES: Readonly<Record<number, string>> = {
   404: "The backend doesn't know this request.",
-  500: "The backend answered with an error (500).",
   503: "The backend is running but can't reach its database (503).",
 };
 
+// Text when no answer arrived at all (network, stopped backend, time limit).
 const UNREACHABLE = "Can't reach the backend.";
+
+// Text when an answer arrived but isn't valid Measurements.
 const UNREADABLE = "The backend sent measurements in a format this console can't read.";
 
 // messageFor turns any failure into the sentence shown to the operator.
@@ -39,6 +41,7 @@ function answerMessage(error: BackendErrorAnswer): string {
   return byCode ?? STATUS_MESSAGES[error.status] ?? genericFor(error.status);
 }
 
+// genericFor is the text for any error status without its own entry (e.g. 500).
 function genericFor(status: number): string {
   return `The backend answered with an error (${String(status)}).`;
 }

@@ -1,0 +1,23 @@
+// The wall clock during each panel test (only Date is faked; timers run normally).
+export const NOW = new Date("2026-11-25T10:42:07Z");
+
+// A measurement time 1 s before NOW: fresh.
+export const FRESH = "2026-11-25T10:42:06Z";
+
+// A measurement time 17 s before NOW: past the 3 s stale threshold.
+export const OLD = "2026-11-25T10:41:50Z";
+
+// Fast polling keeps tests quick.
+export const REFRESH_MS = 50;
+
+// Same stale rule as production: 3 s.
+export const STALE_AFTER_MS = 3_000;
+
+// Short, so a never-answering backend resolves quickly.
+export const REQUEST_TIMEOUT_MS = 100;
+
+// Several more refresh cycles: how long a screen must hold steady.
+export const SETTLE_MS = 5 * REFRESH_MS + REQUEST_TIMEOUT_MS;
+
+// How often the steady-screen check looks.
+export const SAMPLE_EVERY_MS = 10;

@@ -1,35 +1,30 @@
 import "uplot/dist/uPlot.min.css";
 import { useMemo } from "react";
+import { messageFor } from "@/api/errorMessages";
 import { formatClock } from "@/features/measurements/format";
 import { ARROW_STEPS } from "@/features/trends/constants";
 import { plotData } from "@/features/trends/plotData";
 import type { TrendPoint } from "@/features/trends/points";
 import { trendSummary } from "@/features/trends/summary";
 import { useUplot } from "@/features/trends/useUplot";
+import type { TrendWindow } from "@/features/trends/window";
 import styles from "@/features/trends/Trend/Trend.module.css";
 
 type Props = {
   label: string;
   unit: string;
   points: TrendPoint[];
-  windowStart: Date;
-  now: Date;
-  maxStepMs: number; // a longer step between points is a gap
+  window: TrendWindow;
   stoppedAt: Date | undefined; // set when updates have stopped
+  historyProblem: Error | undefined; // why the back-fill failed, if it did
 };
 
 // Trend draws a Quantity over the recent window: one plain line that breaks
 // across gaps, with a Caution mark at the right edge when updates stop. Its
 // caption says the same in words for screen readers.
-export function Trend({ label, unit, points, windowStart, now, maxStepMs, stoppedAt }: Props) {
-  const data = useMemo(() => plotData(points, maxStepMs), [points, maxStepMs]);
-  const { container, readout, step, clear } = useUplot(
-    data,
-    windowStart.getTime() / 1_000,
-    now.getTime() / 1_000,
-    unit,
-  );
-  const windowMinutes = Math.round((now.getTime() - windowStart.getTime()) / 60_000);
+export function Trend({ label, unit, points, window, stoppedAt, historyProblem }: Props) {
+  const data = useMemo(() => plotData(points, window.maxStepMs), [points, window.maxStepMs]);
+  const { container, readout, step, clear } = useUplot(data, window, unit);
   return (
     <figure className={styles.trend}>
       <div
@@ -49,6 +44,11 @@ export function Trend({ label, unit, points, windowStart, now, maxStepMs, stoppe
       <p className={styles.readout} aria-live="polite">
         {readout ? `${readout.value} at ${readout.at}` : ""}
       </p>
+      {historyProblem && (
+        <p className={styles.historyProblem} role="status">
+          Couldn&apos;t load the last {String(window.minutes)} minutes. {messageFor(historyProblem)}
+        </p>
+      )}
       {stoppedAt && (
         <span
           className={styles.stopMark}
@@ -57,7 +57,7 @@ export function Trend({ label, unit, points, windowStart, now, maxStepMs, stoppe
         />
       )}
       <figcaption className={styles.caption}>
-        {trendSummary(label, unit, points, windowMinutes, maxStepMs)}
+        {trendSummary(label, unit, points, window)}
       </figcaption>
     </figure>
   );

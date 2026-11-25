@@ -1,0 +1,140 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { render, screen } from "@testing-library/react";
+import { http, HttpResponse, type HttpResponseResolver } from "msw";
+import { MeasurementsPanel } from "@/features/measurements/MeasurementsPanel/MeasurementsPanel";
+import {
+  NOW,
+  REFRESH_MS,
+  REQUEST_TIMEOUT_MS,
+  SAMPLE_EVERY_MS,
+  SETTLE_MS,
+  STALE_AFTER_MS,
+} from "@/test/constants";
+import { server } from "@/test/server";
+
+// Shared scaffolding for tests that render the measurements panel against a
+// backend faked with MSW.
+
+// A Measurement as the backend sends it.
+export function measurementJson(
+  quantity: string,
+  unit: string,
+  value: number,
+  measuredAt: string,
+  device = "sensor",
+) {
+  return { device, quantity, value, unit, measured_at: measuredAt };
+}
+
+export function temperature(value: number, measuredAt: string, device = "sensor") {
+  return measurementJson("temperature", "°C", value, measuredAt, device);
+}
+
+export function humidity(value: number, measuredAt: string, device = "sensor") {
+  return measurementJson("humidity", "%", value, measuredAt, device);
+}
+
+// startAt fixes the wall clock at NOW (timers keep running normally).
+export function startAt() {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
+}
+
+// serveInOrder answers successive /latest requests with responses in order,
+// then keeps repeating the last one. History answers with `history`: a list
+// of Measurements (empty by default) or a resolver, e.g. a failure.
+export function serveInOrder(
+  responses: HttpResponseResolver[],
+  history: object[] | HttpResponseResolver = [],
+) {
+  let call = 0;
+  server.use(
+    http.get("/api/measurements/latest", (info) => {
+      const resolver = nthOrLast(responses, call);
+      call++;
+      return resolver ? resolver(info) : HttpResponse.error();
+    }),
+    http.get("/api/measurements", (info) =>
+      typeof history === "function" ? history(info) : HttpResponse.json(history),
+    ),
+  );
+}
+
+export function renderPanel() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <MeasurementsPanel
+        refreshIntervalMs={REFRESH_MS}
+        requestTimeoutMs={REQUEST_TIMEOUT_MS}
+        staleAfterMs={STALE_AFTER_MS}
+      />
+    </QueryClientProvider>,
+  );
+}
+
+// Finder looks for one piece of text on screen.
+export type Finder = {
+  find: (text: string) => Promise<HTMLElement[]>;
+  query: (text: string) => HTMLElement[];
+};
+
+// byText finds text anywhere, even split across child elements.
+export const byText: Finder = {
+  find: (text) => screen.findAllByText(text, { exact: false }),
+  query: (text) => screen.queryAllByText(text, { exact: false }),
+};
+
+// byTextOrLabel finds an element's own text or its accessible label (for the
+// Trend's caption and its Caution mark).
+export const byTextOrLabel: Finder = {
+  find: (text) => screen.findAllByText((_, el) => matchesTextOrLabel(el, text)).catch(() => []),
+  query: (text) => screen.queryAllByText((_, el) => matchesTextOrLabel(el, text)),
+};
+
+// expectScreen waits for every `shows` text, then requires the screen to hold
+// steady (all shown, none hidden) through several refresh cycles, unless the
+// state is transient.
+export async function expectScreen(
+  finder: Finder,
+  shows: string[],
+  hides: string[],
+  transient = false,
+) {
+  for (const text of shows) {
+    expect((await finder.find(text)).length).toBeGreaterThan(0);
+  }
+  assertNow(finder, shows, hides);
+  if (transient) {
+    return;
+  }
+  for (let elapsed = 0; elapsed < SETTLE_MS; elapsed += SAMPLE_EVERY_MS) {
+    await new Promise((resolve) => setTimeout(resolve, SAMPLE_EVERY_MS));
+    assertNow(finder, shows, hides);
+  }
+}
+
+function assertNow(finder: Finder, shows: string[], hides: string[]) {
+  for (const text of shows) {
+    expect(finder.query(text).length).toBeGreaterThan(0);
+  }
+  for (const text of hides) {
+    expect(finder.query(text)).toHaveLength(0);
+  }
+}
+
+function matchesTextOrLabel(el: Element | null, text: string): boolean {
+  const own = el?.getAttribute("aria-label") ?? "";
+  const textOnlyHere = isLeaf(el) ? el.textContent : "";
+  return own.includes(text) || textOnlyHere.includes(text);
+}
+
+// isLeaf reports whether el is an element with no child elements.
+function isLeaf(el: Element | null): el is Element {
+  return el !== null && el.childElementCount === 0;
+}
+
+// nthOrLast returns items[n], or the last item once n runs past the end.
+function nthOrLast<T>(items: T[], n: number): T | undefined {
+  return items[Math.min(n, items.length - 1)];
+}

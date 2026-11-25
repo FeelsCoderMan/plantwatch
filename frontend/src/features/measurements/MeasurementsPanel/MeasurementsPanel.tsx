@@ -9,10 +9,11 @@ import {
 import { isStale, newestMeasuredAt } from "@/features/measurements/stale";
 import { useLatestMeasurements } from "@/features/measurements/useLatestMeasurements";
 import { useNow } from "@/features/measurements/useNow";
-import { TREND_WINDOW_MS } from "@/constants";
+import { TREND_WINDOW_MS } from "@/features/trends/constants";
 import { Trend } from "@/features/trends/Trend/Trend";
-import type { TrendPoint } from "@/features/trends/points";
+import { seriesKey, type TrendPoint } from "@/features/trends/points";
 import { useTrendPoints } from "@/features/trends/useTrendPoints";
+import { trendWindow, type TrendWindow } from "@/features/trends/window";
 import styles from "@/features/measurements/MeasurementsPanel/MeasurementsPanel.module.css";
 
 type Props = {
@@ -25,7 +26,8 @@ type Props = {
 export function MeasurementsPanel({ refreshIntervalMs, requestTimeoutMs, staleAfterMs }: Props) {
   const outcome = useLatestMeasurements(refreshIntervalMs, requestTimeoutMs);
   const now = useNow(refreshIntervalMs);
-  const trends = useTrendPoints(outcome, now, TREND_WINDOW_MS, requestTimeoutMs);
+  const window = trendWindow(now, TREND_WINDOW_MS, staleAfterMs);
+  const trends = useTrendPoints(outcome, window, requestTimeoutMs);
   if (!outcome) {
     return <p className={styles.note}>Loading measurements</p>;
   }
@@ -39,12 +41,12 @@ export function MeasurementsPanel({ refreshIntervalMs, requestTimeoutMs, staleAf
       )}
       {inDisplayOrder(lastKnown).map((m) => (
         <InstrumentFace
-          key={`${m.device}/${m.quantity}`}
+          key={seriesKey(m)}
           measurement={m}
           stale={failed || isStale(m, now, staleAfterMs)}
-          trend={trends.get(m.quantity) ?? []}
-          now={now}
-          staleAfterMs={staleAfterMs}
+          trend={trends.series.get(seriesKey(m)) ?? []}
+          window={window}
+          historyProblem={trends.historyProblem}
         />
       ))}
     </section>
@@ -71,11 +73,11 @@ type FaceProps = {
   measurement: Measurement;
   stale: boolean;
   trend: TrendPoint[];
-  now: Date;
-  staleAfterMs: number;
+  window: TrendWindow;
+  historyProblem: Error | undefined;
 };
 
-function InstrumentFace({ measurement, stale, trend, now, staleAfterMs }: FaceProps) {
+function InstrumentFace({ measurement, stale, trend, window, historyProblem }: FaceProps) {
   return (
     <article data-state={stale ? "stale" : "normal"} className={styles.face}>
       <h2 className={styles.label}>{quantityLabel(measurement.quantity)}</h2>
@@ -91,10 +93,9 @@ function InstrumentFace({ measurement, stale, trend, now, staleAfterMs }: FacePr
         label={quantityLabel(measurement.quantity)}
         unit={measurement.unit}
         points={trend}
-        windowStart={new Date(now.getTime() - TREND_WINDOW_MS)}
-        now={now}
-        maxStepMs={staleAfterMs}
+        window={window}
         stoppedAt={stale ? measurement.measuredAt : undefined}
+        historyProblem={historyProblem}
       />
     </article>
   );

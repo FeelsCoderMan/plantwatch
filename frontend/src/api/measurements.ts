@@ -64,7 +64,7 @@ function isGatewayFailure(response: Response): boolean {
 
 // errorCodes reads the error codes from an error answer's body, if it has any.
 async function errorCodes(response: Response): Promise<string[]> {
-  const parsed = errorCodesJson.safeParse(await response.json().catch(() => undefined));
+  const parsed = errorCodesJson.safeParse(await readJson(response).catch(() => undefined));
   return parsed.success ? parsed.data : [];
 }
 
