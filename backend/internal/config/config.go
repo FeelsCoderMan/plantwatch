@@ -16,12 +16,13 @@ import (
 // Server is the HTTP server's configuration. Only its main sees all of it;
 // each module receives its own section.
 type Server struct {
-	Log         Log
-	HTTP        HTTP
-	Postgres    Postgres
-	Modbus      Modbus
-	Auth        Auth
-	RelayLabels []string // Channel n's label at n-1 (exactly registers.RelayChannels)
+	Log            Log
+	HTTP           HTTP
+	Postgres       Postgres
+	Modbus         Modbus
+	Auth           Auth
+	RelayLabels    []string // Channel n's label at n-1 (exactly registers.RelayChannels)
+	AutoFanChannel int      // the relay card Channel Fan control drives (1-based)
 }
 
 // Auth is how sessions are signed and kept, and the demo Users' passwords
@@ -134,7 +135,8 @@ func Variables() []string {
 func readServer(r *env.Reader) Server {
 	return Server{
 		Log: readLog(r), HTTP: readHTTP(r), Postgres: readPostgres(r), Modbus: readModbus(r), Auth: readAuth(r),
-		RelayLabels: env.Parse(r, "RELAY_LABELS", parseRelayLabels),
+		RelayLabels:    env.Parse(r, "RELAY_LABELS", parseRelayLabels),
+		AutoFanChannel: env.Parse(r, "AUTO_FAN_CHANNEL", parseChannel),
 	}
 }
 
