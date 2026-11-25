@@ -11,3 +11,6 @@ const (
 	minUnitID = 1   // lowest device unit ID
 	maxUnitID = 247 // highest device unit ID
 )
+
+// minSigningKeyBytes is the shortest session signing key accepted (256 bits).
+const minSigningKeyBytes = 32

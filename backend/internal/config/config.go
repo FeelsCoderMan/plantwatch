@@ -20,6 +20,17 @@ type Server struct {
 	HTTP     HTTP
 	Postgres Postgres
 	Modbus   Modbus
+	Auth     Auth
+}
+
+// Auth is how sessions are signed and kept, and the demo Users' passwords
+// (ADR 0009). Signing moves to the identity service later.
+type Auth struct {
+	SigningKey       []byte        // HS256 key, at least minSigningKeyBytes
+	TokenTTL         time.Duration // how long a session lasts
+	CookieSecure     bool          // send the session cookie over HTTPS only
+	ViewerPassword   string        // the seeded viewer's password (demo only)
+	OperatorPassword string        // the seeded operator's password (demo only)
 }
 
 // Modbus is how the backend reaches and Polls the Devices.
@@ -118,7 +129,7 @@ func Variables() []string {
 }
 
 func readServer(r *env.Reader) Server {
-	return Server{Log: readLog(r), HTTP: readHTTP(r), Postgres: readPostgres(r), Modbus: readModbus(r)}
+	return Server{Log: readLog(r), HTTP: readHTTP(r), Postgres: readPostgres(r), Modbus: readModbus(r), Auth: readAuth(r)}
 }
 
 func readMigrate(r *env.Reader) Migrate {
@@ -131,6 +142,17 @@ func readSimulator(r *env.Reader) Simulator {
 		Sensor:     readSensorDevice(r),
 		SensorTick: env.Parse(r, "SIM_SENSOR_TICK", env.PositiveDuration),
 		AdminPort:  env.Parse(r, "SIM_ADMIN_PORT", env.Port),
+	}
+}
+
+// readAuth reads the session and demo-User settings.
+func readAuth(r *env.Reader) Auth {
+	return Auth{
+		SigningKey:       env.Parse(r, "JWT_SIGNING_KEY", parseSigningKey),
+		TokenTTL:         env.Parse(r, "JWT_TTL", env.PositiveDuration),
+		CookieSecure:     env.Parse(r, "SESSION_COOKIE_SECURE", env.Bool),
+		ViewerPassword:   r.String("SEED_VIEWER_PASSWORD"),
+		OperatorPassword: r.String("SEED_OPERATOR_PASSWORD"),
 	}
 }
 
