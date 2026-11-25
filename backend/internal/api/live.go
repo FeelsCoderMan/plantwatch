@@ -1,0 +1,140 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/coder/websocket"
+	"github.com/gin-gonic/gin"
+
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/measurement"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/realtime"
+)
+
+// LiveSource hands each live connection its own stream of messages.
+type LiveSource interface {
+	Subscribe() *realtime.Subscription
+	Unsubscribe(sub *realtime.Subscription)
+}
+
+// BytePublisher sends one encoded message to every live connection.
+type BytePublisher interface {
+	Publish(msg []byte)
+}
+
+type live struct {
+	source LiveSource
+}
+
+// NewLive returns the live endpoint, GET /api/ws: a WebSocket that forwards
+// every message from source. Unauthenticated until sign-in exists.
+func NewLive(source LiveSource) HandlerGroup {
+	return live{source: source}
+}
+
+// RegisterHandler mounts the WebSocket at /api/ws.
+func (l live) RegisterHandler(r gin.IRouter) {
+	r.GET("/api/ws", l.stream)
+}
+
+// MeasurementPublisher encodes each batch of Measurements once and hands the
+// bytes to every live connection.
+type MeasurementPublisher struct {
+	out BytePublisher
+}
+
+// NewMeasurementPublisher returns a MeasurementPublisher sending to out.
+func NewMeasurementPublisher(out BytePublisher) *MeasurementPublisher {
+	return &MeasurementPublisher{out: out}
+}
+
+// Publish sends batch as {"type":"measurements","data":[…]}, each element
+// shaped like the REST answer.
+func (p *MeasurementPublisher) Publish(batch []measurement.Measurement) error {
+	msg, err := json.Marshal(liveMessage{Type: liveTypeMeasurements, Data: toMeasurementResponses(batch)})
+	if err != nil {
+		return fmt.Errorf("encode live measurements: %w", err)
+	}
+	p.out.Publish(msg)
+	return nil
+}
+
+// stream upgrades the request and forwards messages until the client leaves
+// or its subscription ends. The request's one http_request record (status
+// 101) covers the connection; a client dropped for being too slow makes it a
+// warning carrying the reason.
+func (l live) stream(c *gin.Context) {
+	conn, err := websocket.Accept(c.Writer, c.Request, nil)
+	if err != nil {
+		recordError(c, err) // Accept has already answered the failed handshake
+		return
+	}
+	sub := l.source.Subscribe()
+	defer l.source.Unsubscribe(sub) // after the connection is closed: Shutdown waits for this
+	recordError(c, forward(c.Request.Context(), conn, sub))
+}
+
+// forward writes each message from sub to conn until one side ends it. A
+// client that fell behind or can't take a write in time is cut off at once
+// (it reconnects and back-fills) and the reason returned; at shutdown the
+// connection is closed politely as "going away".
+func forward(ctx context.Context, conn *websocket.Conn, sub *realtime.Subscription) error {
+	ctx = conn.CloseRead(ctx) // we never read data; this answers pings and notices the client closing
+	for {
+		select {
+		case <-ctx.Done():
+			_ = conn.CloseNow() // the client has gone; nothing to say
+			return nil
+		case msg, open := <-sub.Messages():
+			if !open {
+				return closeEnded(conn, sub.Err())
+			}
+			if err := writeWithin(ctx, conn, msg); err != nil {
+				_ = conn.CloseNow()
+				return writeFailure(ctx, err)
+			}
+		}
+	}
+}
+
+// closeEnded closes conn once its subscription has ended, for reason.
+func closeEnded(conn *websocket.Conn, reason error) error {
+	if errors.Is(reason, realtime.ErrQueueFull) {
+		_ = conn.CloseNow() // it can't keep up, so it won't read a close frame either
+		return fmt.Errorf("live client dropped: %w", reason)
+	}
+	_ = conn.Close(websocket.StatusGoingAway, "") // shutdown: an error here only means the client is gone
+	return nil
+}
+
+// writeFailure is the error to log for a failed write: why the client was
+// cut off when the write ran out of time, none when the client simply left.
+// (A timed-out write also closes the connection, cancelling ctx, so the
+// deadline is checked first.)
+func writeFailure(ctx context.Context, err error) error {
+	if isCutOff(ctx, err) {
+		return fmt.Errorf("live client dropped: write: %w", err)
+	}
+	return nil
+}
+
+// isCutOff reports whether a failed write was the server giving up on the
+// client, rather than the client having left.
+func isCutOff(ctx context.Context, err error) bool {
+	return errors.Is(err, context.DeadlineExceeded) || ctx.Err() == nil
+}
+
+// writeWithin writes one text message, giving up after liveWriteTimeout.
+func writeWithin(ctx context.Context, conn *websocket.Conn, msg []byte) error {
+	ctx, cancel := context.WithTimeout(ctx, liveWriteTimeout)
+	defer cancel()
+	return conn.Write(ctx, websocket.MessageText, msg)
+}
+
+// liveMessage is one message on the live stream; Type says what Data holds.
+type liveMessage struct {
+	Type string `json:"type"`
+	Data any    `json:"data"`
+}

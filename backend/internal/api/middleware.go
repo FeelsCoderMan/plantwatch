@@ -42,8 +42,8 @@ func newRequestID() string {
 }
 
 // requestLogger writes the single log record for each request: level by
-// status class (5xx error, 4xx warn, otherwise info), including any error a
-// handler attached. It must run outside recoverPanic to see panics.
+// status class (5xx error, 4xx warn, otherwise info, or warn when a handler
+// attached an error), including any error a handler attached. It must run outside recoverPanic to see panics.
 func requestLogger(log *logger.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		start := time.Now()
@@ -64,6 +64,8 @@ func requestLogger(log *logger.Logger) gin.HandlerFunc {
 			log.Error(ctx, eventHTTPRequest, "http request failed", err, fields...)
 		case isClientError(status):
 			log.Warn(ctx, eventHTTPRequest, "http request rejected", withError(fields, err)...)
+		case err != nil: // a success status, but it ended badly (e.g. a WebSocket client dropped)
+			log.Warn(ctx, eventHTTPRequest, "http request ended with error", withError(fields, err)...)
 		default:
 			log.Info(ctx, eventHTTPRequest, "http request", fields...)
 		}

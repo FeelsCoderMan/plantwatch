@@ -45,3 +45,13 @@ const (
 
 // safeRequestID matches a caller-supplied ID we are willing to log.
 var safeRequestID = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+
+// liveWriteTimeout bounds each write to a live connection; a client that
+// can't take a message in time is disconnected and reconnects.
+const liveWriteTimeout = 2 * time.Second
+
+// Live message types: the "type" field of each message on /api/ws. Part of
+// the API contract. Reserved for later: device status (03), events (05).
+const (
+	liveTypeMeasurements = "measurements" // data: a batch of Measurements from one Poll
+)
