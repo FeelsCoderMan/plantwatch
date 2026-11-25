@@ -19,6 +19,12 @@ const liveQueueSize = 64
 // GET /api/devices lists them.
 var polledDevices = []measurement.Device{measurement.DeviceSensor}
 
+// The demo Users' usernames (their passwords come from the environment).
+const (
+	demoViewer   = "viewer"   // reads everything
+	demoOperator = "operator" // reads and controls everything
+)
+
 // readHeaderTimeout bounds how long a client may take to send request headers (Slowloris guard).
 const readHeaderTimeout = 5 * time.Second
 

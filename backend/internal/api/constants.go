@@ -4,8 +4,9 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/apperror"
+	"github.com/coder/websocket"
 
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/apperror"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
 )
 
@@ -25,6 +26,7 @@ const (
 	codeInvalidTimestamp    apperror.Code = "invalid_timestamp"     // a time is not RFC 3339
 	codeWindowNotIncreasing apperror.Code = "window_not_increasing" // from is not before to
 	codeWindowTooLong       apperror.Code = "window_too_long"       // the window is longer than maxHistorySpan
+	codeInvalidJSON         apperror.Code = "invalid_json"          // a request body isn't the JSON object expected
 )
 
 // Request IDs.
@@ -37,6 +39,11 @@ const (
 // safeRequestID matches a caller-supplied ID we are willing to log.
 var safeRequestID = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 
+// closeSessionExpired is the WebSocket close code sent when the session
+// expires (4000–4999 are free for applications); the console then asks the
+// operator to sign in again. Part of the API contract.
+const closeSessionExpired websocket.StatusCode = 4401
+
 // liveWriteTimeout bounds each write to a live connection; a client that
 // can't take a message in time is disconnected and reconnects.
 const liveWriteTimeout = 2 * time.Second
@@ -47,3 +54,16 @@ const (
 	liveTypeMeasurements = "measurements"  // data: a batch of Measurements from one Poll
 	liveTypeDeviceStatus = "device_status" // data: one Device's health after its status changed
 )
+
+// SessionCookie is the HttpOnly cookie holding the session token (ADR 0009).
+const SessionCookie = "plantwatch_session"
+
+// identityKey is the gin context key for the signed-in Identity.
+const identityKey = "identity"
+
+// sessionCookiePath scopes the session cookie to the API (ADR 0009).
+const sessionCookiePath = "/api"
+
+// maxCredentialsBytes caps a sign-in body: credentials are tiny, so a larger
+// body is refused without being read.
+const maxCredentialsBytes = 4 << 10

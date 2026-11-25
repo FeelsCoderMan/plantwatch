@@ -1,6 +1,10 @@
 package api_test
 
-import "time"
+import (
+	"time"
+
+	"github.com/coder/websocket"
+)
 
 // Live endpoint tests.
 const (
@@ -12,3 +16,20 @@ const (
 	stuckFrames     = 3                // fewer than liveQueueSize, so the queue never overflows
 	stuckPause      = 3 * time.Second  // read nothing for longer than the server's 2 s write time limit
 )
+
+// testSigningKey signs session tokens in tests.
+var testSigningKey = []byte("test signing key, 32 bytes long.")
+
+// Session timings in tests.
+const (
+	sessionTTL = time.Hour       // how long a test session lasts
+	clockSlack = 5 * time.Second // how far a computed expiry may be from the expected one
+)
+
+// shortSession expires during a test, well before disconnectWait. Token
+// expiry has whole-second precision, so it can't be much shorter.
+const shortSession = 2 * time.Second
+
+// sessionExpiredClose is the close code the live endpoint sends when the
+// session expires; the console treats it like any ended session.
+const sessionExpiredClose websocket.StatusCode = 4401

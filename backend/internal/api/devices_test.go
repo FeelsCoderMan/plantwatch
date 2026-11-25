@@ -52,10 +52,10 @@ var healthCases = map[string]struct {
 func TestDevicesEndpoint(t *testing.T) {
 	for name, tc := range healthCases {
 		t.Run(name, func(t *testing.T) {
-			router := api.NewRouter(logger.Discard(), api.NewDevices(fakeDevices{tc.health}))
+			router := api.NewRouter(logger.Discard(), api.NewDevices(fakeDevices{tc.health}, testAccess()))
 			rec := httptest.NewRecorder()
 
-			router.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/devices", nil))
+			router.ServeHTTP(rec, asOperator(t, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/devices", nil)))
 
 			if diff := cmp.Diff(http.StatusOK, rec.Code); diff != "" {
 				t.Fatalf("status mismatch (-want +got):\n%s", diff)

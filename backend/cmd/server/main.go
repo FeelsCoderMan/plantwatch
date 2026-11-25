@@ -39,13 +39,18 @@ func run() int {
 	}
 	defer closeDB()
 
+	if err := seedDemoUsers(ctx, db, cfg.Auth); err != nil {
+		log.Error(ctx, bootstrap.EventStartupFailed, "startup failed", err)
+		return bootstrap.ExitFailure
+	}
+
 	hub := realtime.NewHub(liveQueueSize)
 	live := api.NewLivePublisher(hub)
 	board := device.NewStatusBoard(polledDevices, live, log)
 	stopIngest := startIngest(ctx, cfg.Modbus, db, board, live, log)
 	defer stopIngest() // runs before closeDB, so the recorder's last writes still reach the database
 
-	if err := serve(ctx, cfg.HTTP, handlerGroups(db, hub, board), hub.Shutdown, log); err != nil {
+	if err := serve(ctx, cfg.HTTP, handlerGroups(db, hub, board, newSessions(cfg.Auth)), hub.Shutdown, log); err != nil {
 		log.Error(ctx, eventServerFailed, "server stopped with error", err)
 		return bootstrap.ExitFailure
 	}

@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/coder/websocket"
 	"github.com/gin-gonic/gin"
 
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/auth"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/device"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/measurement"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/realtime"
@@ -27,17 +29,20 @@ type BytePublisher interface {
 
 type live struct {
 	source LiveSource
+	access Access
 }
 
 // NewLive returns the live endpoint, GET /api/ws: a WebSocket that forwards
-// every message from source. Unauthenticated until sign-in exists.
-func NewLive(source LiveSource) HandlerGroup {
-	return live{source: source}
+// every message from source to a session that may read all of it.
+func NewLive(source LiveSource, access Access) HandlerGroup {
+	return live{source: source, access: access}
 }
 
-// RegisterHandler mounts the WebSocket at /api/ws.
+// RegisterHandler mounts the WebSocket at /api/ws (read:sensor and
+// read:device_status, the two kinds of message it carries; a later change filters
+// per message instead). The session is checked before the upgrade.
 func (l live) RegisterHandler(r gin.IRouter) {
-	r.GET("/api/ws", l.stream)
+	r.GET("/api/ws", l.access.Require(auth.ReadSensor, auth.ReadDeviceStatus), l.stream)
 }
 
 // LivePublisher encodes each live message once and hands the bytes to every
@@ -83,19 +88,25 @@ func (l live) stream(c *gin.Context) {
 	}
 	sub := l.source.Subscribe()
 	defer l.source.Unsubscribe(sub) // after the connection is closed: Shutdown waits for this
-	recordError(c, forward(c.Request.Context(), conn, sub))
+	recordError(c, forward(c.Request.Context(), conn, sub, identityOf(c).ExpiresAt))
 }
 
 // forward writes each message from sub to conn until one side ends it. A
 // client that fell behind or can't take a write in time is cut off at once
 // (it reconnects and back-fills) and the reason returned; at shutdown the
-// connection is closed politely as "going away".
-func forward(ctx context.Context, conn *websocket.Conn, sub *realtime.Subscription) error {
+// connection is closed politely as "going away"; when the session expires,
+// with closeSessionExpired, so the console asks the operator to sign in.
+func forward(ctx context.Context, conn *websocket.Conn, sub *realtime.Subscription, sessionEnds time.Time) error {
 	ctx = conn.CloseRead(ctx) // we never read data; this answers pings and notices the client closing
+	expiry := time.NewTimer(time.Until(sessionEnds))
+	defer expiry.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			_ = conn.CloseNow() // the client has gone; nothing to say
+			return nil
+		case <-expiry.C:
+			_ = conn.Close(closeSessionExpired, "") // the code says why (rule 8: no prose)
 			return nil
 		case msg, open := <-sub.Messages():
 			if !open {

@@ -47,10 +47,10 @@ func TestLatestMeasurements(t *testing.T) {
 
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			router := api.NewRouter(logger.Discard(), api.NewMeasurements(&fakeMeasurements{latest: tc.stored, err: tc.storeErr}))
+			router := api.NewRouter(logger.Discard(), api.NewMeasurements(&fakeMeasurements{latest: tc.stored, err: tc.storeErr}, testAccess()))
 			rec := httptest.NewRecorder()
 
-			router.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/measurements/latest", nil))
+			router.ServeHTTP(rec, asOperator(t, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/measurements/latest", nil)))
 
 			if diff := cmp.Diff(tc.wantStatus, rec.Code); diff != "" {
 				t.Fatalf("status mismatch (-want +got):\n%s", diff)

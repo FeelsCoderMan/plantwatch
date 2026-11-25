@@ -7,6 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/auth"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/measurement"
 )
 
@@ -17,17 +18,19 @@ type MeasurementReader interface {
 }
 
 type measurements struct {
-	store MeasurementReader
+	store  MeasurementReader
+	access Access
 }
 
 // NewMeasurements returns the Measurement endpoints, reading from store.
-func NewMeasurements(store MeasurementReader) HandlerGroup {
-	return measurements{store: store}
+func NewMeasurements(store MeasurementReader, access Access) HandlerGroup {
+	return measurements{store: store, access: access}
 }
 
-// RegisterHandler mounts the Measurement endpoints under /api/measurements.
+// RegisterHandler mounts the Measurement endpoints under /api/measurements
+// (read:sensor).
 func (m measurements) RegisterHandler(r gin.IRouter) {
-	g := r.Group("/api/measurements")
+	g := r.Group("/api/measurements", m.access.Require(auth.ReadSensor))
 	g.GET("", m.history)
 	g.GET("/latest", m.latest)
 }

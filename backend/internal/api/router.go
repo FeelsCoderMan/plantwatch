@@ -2,8 +2,6 @@
 package api
 
 import (
-	"net/http"
-
 	"github.com/gin-gonic/gin"
 
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
@@ -22,10 +20,11 @@ type HandlerGroup interface {
 }
 
 // NewRouter builds the backend's HTTP handler: shared middleware, the
-// not-found handler, and every group passed in.
-func NewRouter(log *logger.Logger, groups ...HandlerGroup) http.Handler {
+// not-found handler, and every group passed in. It returns the engine itself
+// so callers (and the route-table test) can list its routes.
+func NewRouter(log *logger.Logger, groups ...HandlerGroup) *gin.Engine {
 	r := gin.New()
-	r.Use(requestID(), requestLogger(log), recoverPanic()) // ID first; logger outside recovery, so it sees panics
+	r.Use(requestID(), requestLogger(log), recoverPanic(), sameOriginWrites()) // ID first; logger outside recovery, so it sees panics
 	r.NoRoute(notFound)
 
 	for _, g := range groups {

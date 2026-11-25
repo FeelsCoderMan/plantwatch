@@ -8,7 +8,9 @@ server {
     location /api/ {
         proxy_pass http://backend:${BACKEND_HTTP_PORT};
         proxy_connect_timeout 2s; # a stopped backend becomes a fast 502, not a hung request
-        proxy_set_header Host $host;
+        # Host keeps its port ($http_host, not $host): the backend refuses a
+        # state-changing request whose Origin doesn't match the Host it sees (ADR 0009).
+        proxy_set_header Host $http_host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     }
 

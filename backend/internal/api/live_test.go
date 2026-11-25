@@ -15,6 +15,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/api"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/auth"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/measurement"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/realtime"
@@ -138,7 +139,7 @@ func TestLiveDisconnects(t *testing.T) {
 
 			tc.end(t, hub)
 
-			err := readUntilClosed(t, conn)
+			err := readUntilClosed(t, conn, disconnectWait)
 			if err == nil {
 				t.Fatal("connection still open")
 			}
@@ -156,7 +157,7 @@ func TestLiveDisconnects(t *testing.T) {
 // startLiveServer serves the live endpoint on a test HTTP server.
 func startLiveServer(t *testing.T, hub *realtime.Hub, log *logger.Logger) *httptest.Server {
 	t.Helper()
-	srv := httptest.NewServer(api.NewRouter(log, api.NewLive(hub)))
+	srv := httptest.NewServer(api.NewRouter(log, api.NewLive(hub, testAccess())))
 	t.Cleanup(srv.Close)
 	t.Cleanup(hub.Close) // first, so handlers return before the server waits for them
 	return srv
@@ -165,18 +166,37 @@ func startLiveServer(t *testing.T, hub *realtime.Hub, log *logger.Logger) *httpt
 // dialLive opens a WebSocket to the live endpoint.
 func dialLive(t *testing.T, srv *httptest.Server) *websocket.Conn {
 	t.Helper()
+	conn, status, err := dialAs(t, srv, issue(t, auth.NewTokens(testSigningKey, time.Hour), auth.RoleOperator))
+	if err != nil {
+		t.Fatalf("dial: %v (HTTP %d)", err, status)
+	}
+	return conn
+}
+
+// dialAs opens a WebSocket to the live endpoint with session token ("" = no
+// cookie), returning the handshake's HTTP status when it is refused.
+func dialAs(t *testing.T, srv *httptest.Server, token string) (*websocket.Conn, int, error) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), liveWait)
 	defer cancel()
-	conn, resp, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/api/ws", nil)
+	header := http.Header{}
+	if token != "" {
+		header.Set("Cookie", api.SessionCookie+"="+token)
+	}
+	conn, resp, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http")+"/api/ws", &websocket.DialOptions{HTTPHeader: header})
+	status := 0
+	if resp != nil {
+		status = resp.StatusCode
+	}
 	if hasBody(resp) {
 		_ = resp.Body.Close() // a failed handshake's answer; a successful one has no body
 	}
 	if err != nil {
-		t.Fatalf("dial: %v", err)
+		return nil, status, err
 	}
 	conn.SetReadLimit(-1)
 	t.Cleanup(func() { _ = conn.CloseNow() })
-	return conn
+	return conn, status, nil
 }
 
 // waitForSubscribers waits until n connections are subscribed, so nothing
@@ -208,10 +228,10 @@ func readFrame(t *testing.T, conn *websocket.Conn) string {
 }
 
 // readUntilClosed reads and discards frames until the connection ends, and
-// returns why it ended; nil means it was still open when time ran out.
-func readUntilClosed(t *testing.T, conn *websocket.Conn) error {
+// returns why it ended; nil means it was still open after wait.
+func readUntilClosed(t *testing.T, conn *websocket.Conn, wait time.Duration) error {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), disconnectWait)
+	ctx, cancel := context.WithTimeout(t.Context(), wait)
 	defer cancel()
 	for {
 		_, _, err := conn.Read(ctx)
@@ -262,4 +282,68 @@ func waitForLog(t *testing.T, logs *syncBuffer, want string) string {
 	}
 	t.Fatalf("no log line containing %s in:\n%s", want, logs.String())
 	return ""
+}
+
+// The live stream needs a session that may read both what it carries; the
+// connection ends, with close code 4401, when that session expires.
+func TestLiveSessions(t *testing.T) {
+	tests := map[string]struct {
+		token      func(t *testing.T) string
+		wantStatus int                  // the handshake's HTTP status when refused; 0 = accepted
+		wantClose  websocket.StatusCode // how an accepted connection ends; 0 = it stays open
+	}{
+		"no session: refused before the upgrade": {
+			token:      func(*testing.T) string { return "" },
+			wantStatus: http.StatusUnauthorized,
+		},
+		"a session that can't read device status: refused": {
+			token:      func(t *testing.T) string { return issueWith(t, auth.ReadSensor) },
+			wantStatus: http.StatusForbidden,
+		},
+		"a session that can't read the Sensor: refused": {
+			token:      func(t *testing.T) string { return issueWith(t, auth.ReadDeviceStatus) },
+			wantStatus: http.StatusForbidden,
+		},
+		"a viewer's session stays open": {
+			token: func(t *testing.T) string { return issue(t, auth.NewTokens(testSigningKey, time.Hour), auth.RoleViewer) },
+		},
+		"a session about to expire is closed with 4401 when it does": {
+			token: func(t *testing.T) string {
+				return issue(t, auth.NewTokens(testSigningKey, shortSession), auth.RoleViewer)
+			},
+			wantClose: sessionExpiredClose,
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			hub := realtime.NewHub(liveQueueSize)
+			srv := startLiveServer(t, hub, logger.Discard())
+
+			conn, status, err := dialAs(t, srv, tc.token(t))
+
+			if tc.wantStatus != 0 {
+				if diff := cmp.Diff(tc.wantStatus, status); diff != "" {
+					t.Fatalf("handshake status mismatch (-want +got): %v\n%s", err, diff)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("dial: %v (HTTP %d)", err, status)
+			}
+			got := websocket.CloseStatus(readUntilClosed(t, conn, 2*shortSession))
+			if diff := cmp.Diff(closeOrOpen(tc.wantClose), got); diff != "" {
+				t.Fatalf("how the connection ended mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+// closeOrOpen is the CloseStatus readUntilClosed reports: the close code, or
+// -1 when the connection was still open (no close error) at the deadline.
+func closeOrOpen(code websocket.StatusCode) websocket.StatusCode {
+	if code == 0 {
+		return -1
+	}
+	return code
 }

@@ -3,9 +3,12 @@ package api
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -71,6 +74,40 @@ func requestLogger(log *logger.Logger) gin.HandlerFunc {
 			log.Info(ctx, eventHTTPRequest, "http request", fields...)
 		}
 	}
+}
+
+// sameOriginWrites refuses, with a bare 403, any state-changing request
+// whose Origin isn't the host it was sent to: a page on another site can't
+// make the browser act with the operator's session (ADR 0009, with
+// SameSite=Strict). Reads never change state, so they aren't checked.
+func sameOriginWrites() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if changesState(c.Request.Method) && !fromOwnOrigin(c.Request) {
+			abort(c, http.StatusForbidden, errors.New("cross-origin or origin-less write refused"))
+			return
+		}
+		c.Next()
+	}
+}
+
+// changesState reports whether method may change state (anything but a read).
+func changesState(method string) bool {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		return false
+	default:
+		return true
+	}
+}
+
+// fromOwnOrigin reports whether the request's Origin names the host (and
+// port) the request was sent to. A missing or opaque ("null") Origin never does.
+func fromOwnOrigin(r *http.Request) bool {
+	origin, err := url.Parse(r.Header.Get("Origin"))
+	if err != nil {
+		return false
+	}
+	return origin.Host != "" && strings.EqualFold(origin.Host, r.Host)
 }
 
 // recoverPanic turns a handler panic into a 500 (gin's default recovery

@@ -6,6 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/auth"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/device"
 )
 
@@ -15,17 +16,18 @@ type DeviceReader interface {
 }
 
 type devices struct {
-	board DeviceReader
+	board  DeviceReader
+	access Access
 }
 
 // NewDevices returns the Device health endpoint, reading from board.
-func NewDevices(board DeviceReader) HandlerGroup {
-	return devices{board: board}
+func NewDevices(board DeviceReader, access Access) HandlerGroup {
+	return devices{board: board, access: access}
 }
 
-// RegisterHandler mounts GET /api/devices.
+// RegisterHandler mounts GET /api/devices (read:device_status).
 func (d devices) RegisterHandler(r gin.IRouter) {
-	r.Group("/api/devices").GET("", d.list)
+	r.Group("/api/devices").GET("", d.access.Require(auth.ReadDeviceStatus), d.list)
 }
 
 // list answers with every Device's health.
