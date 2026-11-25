@@ -40,13 +40,13 @@ const cases: Case[] = [
   {
     name: "backend never reachable: banner only",
     responses: [() => HttpResponse.error()],
-    shows: ["Can't reach the backend."],
+    shows: ["Can't connect to the server."],
     hides: ["Showing values from", "Loading measurements"],
   },
   {
     name: "backend not answering within the time limit is unreachable",
     responses: [() => delay("infinite")],
-    shows: ["Can't reach the backend."],
+    shows: ["Can't connect to the server."],
     hides: ["Loading measurements"],
   },
   {
@@ -64,26 +64,26 @@ const cases: Case[] = [
   {
     name: "a gateway error from the proxy means the backend is unreachable",
     responses: [() => new HttpResponse(null, { status: 502 })],
-    shows: ["Can't reach the backend."],
-    hides: ["answered with an error"],
+    shows: ["Can't connect to the server."],
+    hides: ["ran into a problem"],
   },
   {
     name: "nothing measured yet",
     responses: [() => HttpResponse.json([])],
     shows: ["Waiting for the first measurement from the sensor."],
-    hides: ["Loading measurements", "Can't reach the backend"],
+    hides: ["Loading measurements", "Can't connect to the server"],
   },
   {
     name: "malformed answer is reported, never rendered",
     responses: [() => HttpResponse.json([{ quantity: "temperature", value: "hot" }])],
-    shows: ["The backend sent measurements in a format this console can't read."],
-    hides: ["NaN", "hot", "Can't reach the backend"],
+    shows: ["Received data the console can't display."],
+    hides: ["NaN", "hot", "Can't connect to the server"],
   },
   {
     name: "backend answering with a server error is not called unreachable",
     responses: [() => new HttpResponse(null, { status: 500 })],
-    shows: ["The backend answered with an error (500)."],
-    hides: ["Can't reach the backend"],
+    shows: ["The server ran into a problem. Try again shortly."],
+    hides: ["Can't connect to the server"],
   },
 ];
 

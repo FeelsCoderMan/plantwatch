@@ -14,15 +14,19 @@ const ERROR_CODE_MESSAGES: Readonly<Record<string, string>> = {
 
 // Text for failures whose status says it all.
 const STATUS_MESSAGES: Readonly<Record<number, string>> = {
-  404: "The backend doesn't know this request.",
-  503: "The backend is running but can't reach its database (503).",
+  404: "The requested information wasn't found.",
+  503: "The server is temporarily unavailable. Try again shortly.",
 };
 
 // Text when no answer arrived at all (network, stopped backend, time limit).
-const UNREACHABLE = "Can't reach the backend.";
+const UNREACHABLE = "Can't connect to the server.";
 
 // Text when an answer arrived but isn't valid Measurements.
-const UNREADABLE = "The backend sent measurements in a format this console can't read.";
+const UNREADABLE = "Received data the console can't display.";
+
+// Text for any error status without its own entry (e.g. 500). The status
+// itself is never shown: it means nothing to an operator.
+const SERVER_PROBLEM = "The server ran into a problem. Try again shortly.";
 
 // messageFor turns any failure into the sentence shown to the operator.
 export function messageFor(error: Error): string {
@@ -38,12 +42,7 @@ export function messageFor(error: Error): string {
 // answerMessage explains an error answer: by its first known code, else by status.
 function answerMessage(error: BackendErrorAnswer): string {
   const byCode = error.codes.map((code) => ERROR_CODE_MESSAGES[code]).find(isText);
-  return byCode ?? STATUS_MESSAGES[error.status] ?? genericFor(error.status);
-}
-
-// genericFor is the text for any error status without its own entry (e.g. 500).
-function genericFor(status: number): string {
-  return `The backend answered with an error (${String(status)}).`;
+  return byCode ?? STATUS_MESSAGES[error.status] ?? SERVER_PROBLEM;
 }
 
 function isText(value: string | undefined): value is string {
@@ -54,7 +53,7 @@ function isText(value: string | undefined): value is string {
 const DEVICE_ERROR_MESSAGES: Readonly<Record<string, string>> = {
   timeout: "No answer within the time limit.",
   connection_failed: "Can't connect to the device.",
-  malformed_response: "The device sent a response this console can't read.",
+  malformed_response: "The device sent a response that couldn't be read.",
   modbus_exception: "The device refused the request.",
   out_of_range: "The device reported an impossible value.",
 };

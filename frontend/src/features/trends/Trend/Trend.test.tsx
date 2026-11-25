@@ -65,7 +65,7 @@ const trendCases: TrendCase[] = [
     name: "history that fails to load is reported on the Trend",
     history: () => new HttpResponse(null, { status: 500 }),
     responses: [() => HttpResponse.json([temperature(26, FRESH)])],
-    shows: ["Couldn't load the last 10 minutes. The backend answered with an error (500)."],
+    shows: ["Couldn't load the last 10 minutes. The server ran into a problem. Try again shortly."],
   },
   {
     name: "two Devices reporting the same Quantity keep separate Trends",

@@ -85,7 +85,7 @@ const liveCases: LiveCase[] = [
         },
         shows: [
           "Live updates lost, reconnecting",
-          "Can't reach the backend. Showing values from 10:42:06.",
+          "Can't connect to the server. Showing values from 10:42:06.",
           "Stale",
           "Temperature updates stopped at 10:42:06",
         ],
@@ -133,7 +133,7 @@ const liveCases: LiveCase[] = [
         act: (live) => {
           live.pushRaw(JSON.stringify({ type: "measurements", data: [{ value: "hot" }] }));
         },
-        shows: ["The backend sent measurements in a format this console can't read.", "26.0"],
+        shows: ["Received data the console can't display.", "26.0"],
         hides: ["hot", "NaN"],
       },
       {
@@ -165,7 +165,7 @@ const liveCases: LiveCase[] = [
     refused: true,
     steps: [
       {
-        shows: ["Connecting to the backend", "Can't reach the backend."],
+        shows: ["Connecting to the server", "Can't connect to the server."],
         hides: ["Receiving live updates"],
       },
     ],
@@ -221,7 +221,7 @@ describe("live connection time limit", () => {
 
     await expectScreen(
       byTextOrLabel,
-      ["Connecting to the backend", "Can't reach the backend."],
+      ["Connecting to the server", "Can't connect to the server."],
       [],
     );
   });

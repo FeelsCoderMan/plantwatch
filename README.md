@@ -143,9 +143,9 @@ The design follows **ISA-101**, the standard for "high-performance" control-room
 | Device strip | One line per Device above the instruments: its name, status and "Last seen" time; plain grey when Online, "Waiting for the first poll" when Unknown, an amber "Degraded" or red "Offline" chip with the reason (e.g. "No answer within the time limit.") otherwise |
 | Live connection lost | Status line in red: "Live updates lost, reconnecting"; the last values stay and turn Stale by age |
 | Stale (a Measurement older than 3 s, or its Device isn't Online) | Amber edge and a "Stale" tag; the value dims |
-| Backend unreachable or too slow (2 s limit) | Red banner: "Can't reach the backend. Showing values from …"; the last values stay and turn Stale by age |
-| Backend answered with an error | Red banner naming the status, e.g. "The backend answered with an error (500)" |
-| Malformed answer | Red banner; the data is rejected at the boundary and never shown as `NaN` |
+| Server unreachable or too slow (2 s limit) | Red banner: "Can't connect to the server. Showing values from …"; the last values stay and turn Stale by age |
+| Server answered with an error | Red banner: "The server ran into a problem. Try again shortly." (503: "The server is temporarily unavailable. Try again shortly."). Status codes and internal names are never shown |
+| Malformed answer | Red banner: "Received data the console can't display."; the data is rejected at the boundary and never shown as `NaN` |
 | Nothing measured yet | "Waiting for the first measurement from the sensor." |
 
 Under each value is its **Trend**: the last 10 minutes as one plain line (uPlot). It's back-filled from history on every (re)connect (with every Device's status), then extended with every pushed value. **Gaps stay gaps:** if more than 3 s pass between two Measurements, the line breaks instead of bridging the missing time. When updates stop, an amber bar marks "now" at the Trend's right edge. That happens when that Quantity's latest value turns Stale, the same rule as its Stale tag. If the history back-fill fails, the Trend says so and fills from live values instead. Hovering, or focusing a Trend and using ← / →, reads a value and its time. Each Trend also carries a text summary for screen readers (count, time span, range, gaps). Failure text comes from one table in the console, looked up by status or error code, never taken from the response.

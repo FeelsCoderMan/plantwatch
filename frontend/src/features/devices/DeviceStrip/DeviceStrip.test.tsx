@@ -85,7 +85,7 @@ const deviceCases: DeviceCase[] = [
     steps: [
       {
         shows: [
-          "The device sent a response this console can't read.",
+          "The device sent a response that couldn't be read.",
           "The device reported an impossible value.",
           "The device refused the request.",
           "The device failed for an unrecognised reason.",
