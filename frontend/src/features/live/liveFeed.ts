@@ -1,10 +1,10 @@
 import {
   CLOSE_SESSION_EXPIRED,
-  EVENTS_SHOWN,
   LIVE_TYPE_DEVICE_STATUS,
   LIVE_TYPE_EVENT,
   LIVE_TYPE_MEASUREMENTS,
   LIVE_TYPE_RELAY_STATES,
+  EVENTS_SHOWN,
 } from "@/constants";
 import { asError, BackendUnreachableError, isSessionRefused } from "@/api/errors";
 import { fetchSession } from "@/api/session";
@@ -31,7 +31,8 @@ export type LiveState = {
   latest: Measurement[] | undefined; // newest per Device and Quantity; undefined until first known
   devices: DeviceHealth[] | undefined; // every Device's health; undefined until first known
   relays: Channel[] | undefined; // every relay card Channel; undefined until first known
-  events: AuditEvent[]; // the newest Events, newest first
+  events: AuditEvent[]; // the newest Events, newest first: pushed live, plus fetched once the Events tab asks
+  eventsProblem: Error | undefined; // why the latest Events fetch failed
   recent: Measurement[]; // every Measurement in the Trend window, oldest first
   problem: Error | undefined; // why the latest back-fill or connection attempt failed
   historyProblem: Error | undefined; // why the Trend back-fill failed
@@ -60,6 +61,7 @@ const initialState: LiveState = {
   devices: undefined,
   relays: undefined,
   events: [],
+  eventsProblem: undefined,
   recent: [],
   problem: undefined,
   historyProblem: undefined,
@@ -78,6 +80,8 @@ export class LiveFeed {
   private readonly options: LiveOptions;
   private socket: WebSocket | undefined;
   private backFill: AbortController | undefined;
+  private eventsFill: AbortController | undefined;
+  private eventsWanted = false; // the Events tab has been opened: fetch them, and again on every reconnect
   private retry: ReturnType<typeof setTimeout> | undefined;
   private handshake: ReturnType<typeof setTimeout> | undefined;
   private failedAttempts = 0;
@@ -106,6 +110,7 @@ export class LiveFeed {
     clearTimeout(this.retry);
     clearTimeout(this.handshake);
     this.backFill?.abort();
+    this.eventsFill?.abort();
     this.socket?.close();
     this.socket = undefined;
   }
@@ -162,31 +167,30 @@ export class LiveFeed {
   // fillGap fetches the latest values and the Trend window, and merges them
   // with whatever was pushed meanwhile.
   private async fillGap(): Promise<void> {
+    if (this.eventsWanted) {
+      void this.fillEvents();
+    }
     this.backFill?.abort();
     const controller = new AbortController();
     this.backFill = controller;
     const { requestTimeoutMs, windowMs } = this.options;
     const to = new Date();
     const from = new Date(to.getTime() - windowMs);
-    const [devices, latest, history, relays, events] = await Promise.allSettled([
+    const [devices, latest, history, relays] = await Promise.allSettled([
       fetchDevices(requestTimeoutMs, controller.signal),
       fetchLatestMeasurements(requestTimeoutMs, controller.signal),
       fetchMeasurementHistory(from, to, requestTimeoutMs, controller.signal),
       fetchRelays(requestTimeoutMs, controller.signal),
-      fetchEvents(EVENTS_SHOWN, requestTimeoutMs, controller.signal),
     ]);
     if (controller.signal.aborted) {
       return;
     }
-    if ([devices, latest, history, relays, events].some(isRefusedForSession)) {
+    if ([devices, latest, history, relays].some(isRefusedForSession)) {
       this.endSession();
       return;
     }
     if (relays.status === "fulfilled") {
       this.update({ relays: relays.value });
-    }
-    if (events.status === "fulfilled") {
-      this.update({ events: withEvents(this.state.events, events.value) });
     }
     if (devices.status === "fulfilled") {
       this.update({ devices: withBackFill(this.state.devices, devices.value) });
@@ -222,6 +226,44 @@ export class LiveFeed {
       this.update({ relays: message.channels });
     } else if (message?.type === LIVE_TYPE_EVENT) {
       this.update({ events: withEvents(this.state.events, [message.event]) });
+    }
+  }
+
+  // watchEvents asks for the newest Events, the first time it is called
+  // (the Events tab opening); from then on every reconnect fetches them again,
+  // so Events pushed while the console was away are never missing.
+  watchEvents(): void {
+    if (this.eventsWanted) {
+      return;
+    }
+    this.eventsWanted = true;
+    void this.fillEvents();
+  }
+
+  // fillEvents fetches the newest Events and merges them with those pushed;
+  // a refused session ends it, like any other back-fill.
+  private async fillEvents(): Promise<void> {
+    this.eventsFill?.abort();
+    const controller = new AbortController();
+    this.eventsFill = controller;
+    try {
+      const events = await fetchEvents(
+        EVENTS_SHOWN,
+        this.options.requestTimeoutMs,
+        controller.signal,
+      );
+      if (!controller.signal.aborted) {
+        this.update({ events: withEvents(this.state.events, events), eventsProblem: undefined });
+      }
+    } catch (error) {
+      if (controller.signal.aborted) {
+        return;
+      }
+      if (isSessionRefused(error)) {
+        this.endSession();
+        return;
+      }
+      this.update({ eventsProblem: asError(error) });
     }
   }
 

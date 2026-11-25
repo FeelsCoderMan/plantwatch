@@ -32,3 +32,9 @@
   font-variant-numeric: tabular-nums;
   color: var(--graphite);
 }
+
+.problem {
+  margin-bottom: var(--gap);
+  font-weight: 700;
+  color: var(--fault);
+}

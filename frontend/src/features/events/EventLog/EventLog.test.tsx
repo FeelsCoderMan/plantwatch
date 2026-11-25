@@ -1,3 +1,4 @@
+import { fireEvent, screen } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { FRESH, OPERATOR_PERMS } from "@/test/constants";
 import { serveLive, type LiveServer } from "@/test/live";
@@ -117,6 +118,7 @@ describe("Events", () => {
     const live = serveLive();
 
     renderApp();
+    fireEvent.click(await screen.findByRole("tab", { name: "Events" }));
 
     for (const { act, shows, hides = [] } of steps) {
       act?.(live);
