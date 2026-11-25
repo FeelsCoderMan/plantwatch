@@ -40,9 +40,11 @@ The backend uses host port 18080 rather than 8080, because 8080 is often already
 | `GET /api/measurements?from=&to=[&device=][&quantity=]` | `read:sensor` | Every Measurement in `[from, to)` (RFC 3339; both required; at most 1 hour), oldest first, same shape as `/latest` |
 | `GET /api/devices` | `read:device_status` | Every Device's health: `[{"device":"sensor","status":"offline","last_seen":"…","last_error":"timeout","last_error_at":"…"}]`. `status` is `unknown`, `online`, `degraded` or `offline`; `last_seen` is null until the first successful Poll; `last_error`/`last_error_at` are null until the first failure and kept after recovery |
 | `GET /api/relays` | `read:relay` | Every Channel's last read state: `[{"channel":1,"label":"Fan 1","on":true},…]`; `on` is null while the relay card isn't Online |
-| `POST /api/relays/{channel}` | `write:relay` | Switch Channel 1–8: `{"on":true}`. The backend writes the coil, reads it back, and answers only the confirmed `{"channel","label","on"}`. Failures: `502` with `relay_unreachable`, `relay_rejected` or `readback_mismatch`; `404` for no such Channel. Each attempt is recorded as an Event |
+| `POST /api/relays/{channel}` | `write:relay` | Switch Channel 1–8: `{"on":true}`. The backend writes the coil, reads it back, and answers only the confirmed `{"channel","label","on"}`. Failures: `502` with `relay_unreachable`, `relay_rejected` or `readback_mismatch`; `404` for no such Channel; `409` `auto_control_active` for the fan Channel while [Fan control](#fan-control) is in Auto. Each attempt is recorded as an Event |
+| `GET /api/fan-control` | `read:relay` | Fan control's settings and the fan they drive: `{"channel":1,"label":"Fan 1","mode":"auto","lower":27,"upper":30,"version":0,"updated_by":null,"updated_at":null}`; who saved them and when are null until the first save |
+| `PUT /api/fan-control` | `write:thresholds` | Change them: `{"mode":"auto"\|"manual","lower":27,"upper":30,"version":0}`, where `version` is the one the editor started from. Answers the saved settings (an unchanged save records nothing). `409` `settings_changed` if someone saved since: nothing changes; read them again and decide. `400` field errors: `band_too_narrow` (`upper`: less than 0.5 °C above `lower`), `out_of_range` (outside 18–35 °C), `too_precise` (more than one decimal), `invalid_mode`, `required` |
 | `GET /api/events?limit=` | `read:events` | The newest Events (default 50, 1–200), newest first: `[{"id","at","type","actor","device","details":{…}}]` |
-| `GET /api/ws` | `read:sensor` + `read:device_status` + `read:relay` + `read:events` | WebSocket of live updates: every Poll as one text message, `{"type":"measurements","data":[…]}`, each element shaped like `/latest`'s. Each Device status change is pushed as `{"type":"device_status","data":{…}}`, shaped like one `/api/devices` element; changed relay states as `{"type":"relay_states","data":[…]}`, shaped like `/api/relays`; each new Event as `{"type":"event","data":{…}}`, shaped like one `/api/events` element. Clients ignore types they don't know |
+| `GET /api/ws` | `read:sensor` + `read:device_status` + `read:relay` + `read:events` | WebSocket of live updates: every Poll as one text message, `{"type":"measurements","data":[…]}`, each element shaped like `/latest`'s. Each Device status change is pushed as `{"type":"device_status","data":{…}}`, shaped like one `/api/devices` element; changed relay states as `{"type":"relay_states","data":[…]}`, shaped like `/api/relays`; each new Event as `{"type":"event","data":{…}}`, shaped like one `/api/events` element; a Fan control change as `{"type":"fan_control","data":{…}}`, shaped like `/api/fan-control`. Clients ignore types they don't know |
 
 ### Test credentials and Capabilities
 
@@ -84,7 +86,7 @@ Known limits: signing out clears the cookie but the token itself stays valid unt
 | `relay_rejected` | The relay card refused the write (a Modbus exception) |
 | `readback_mismatch` | The card answered, but reading the coil back shows the old state |
 
-**Event types.** Each Event has an Actor (a username, or `system`) and `details` by type: `relay_switched` `{channel, label, on}`; `relay_switch_failed` `{channel, label, wanted, error_code}`; `device_status_changed` `{from, to, last_error}` (Actor `system`). Events are kept forever. An operator's Event is written within the request; status Events go through a bounded queue (64), so a slow database never delays a Poll.
+**Event types.** Each Event has an Actor (a username, or `system`) and `details` by type: `relay_switched` `{channel, label, on}`; `relay_switch_failed` `{channel, label, wanted, error_code}`; `device_status_changed` `{from, to, last_error}` (Actor `system`); `fan_auto_switched` `{channel, label, on, temperature, threshold}` (Actor `system`: Fan control switched the fan, with the temperature that crossed which threshold); `fan_control_changed` `{rule, from: {mode, lower, upper}, to: {…}}` (who changed Fan control, from what to what: the settings' history). Events are kept forever. An operator's Event is written within the request; status Events go through a bounded queue (64), so a slow database never delays a Poll.
 
 | Device error code (`last_error`) | Meaning |
 |---|---|
@@ -149,7 +151,34 @@ curl -s 127.0.0.1:8081/devices/sensor/fault                     # read the curre
 curl -s -X PUT 127.0.0.1:8081/devices/sensor/fault -d '{"mode":"corrupt"}'
 ```
 
+### Driving the temperature
+
+For trying [Fan control](#fan-control), the admin API also drives the Sensor's temperature (humidity keeps walking). The simulated room is **open loop**: the fan doesn't cool it, so a sweep behaves the same every time.
+
+```sh
+make temp HOLD=31                 # hold at 31 °C at once
+make temp RAMP=25 RATE=0.5        # move to 25 °C at 0.5 °C/s, then hold there
+make temp WALK=1                  # back to the random walk
+make sweep                        # settle at 25 °C, then 25 → 32 → 25 °C (about 40 s), then walk
+curl -s 127.0.0.1:8081/devices/sensor/temperature               # how it's driven, and where it is
+```
+
+`make sweep` first settles at 25 °C, so a fan left on turns off before the sweep starts; from its "the sweep starts now" line on, the Events tab shows exactly one switch on and one off. `PUT /devices/sensor/temperature` takes `{"mode":"hold","value":31}`, `{"mode":"ramp","to":25,"per_second":0.5}` or `{"mode":"walk"}`. Temperatures must lie in 18–35 °C (`out_of_range`), a rate in (0, 5] °C/s (`invalid_rate`).
+
 The admin API follows the same response rules as the backend: the Fault as `{"mode":"delay","delay_ms":2000}` on success; on a `400`, error codes `required` / `invalid_mode` (field `mode`), `invalid_delay` (field `delay_ms`: out of range, or given for a mode that doesn't delay) or `invalid_json`; `404` for an unknown Device.
+
+## Fan control
+
+The backend switches the fan Channel (`AUTO_FAN_CHANNEL` in `backend/.env`, Channel 1 "Fan 1" by default) from the Sensor's temperature, with **hysteresis**: **on above the upper threshold, off below the lower one, never in between**. The thresholds (the **Band**, 27.0–30.0 °C by default) and the **Mode** are changed from the console with `write:thresholds`, saved in Postgres, and applied at once, without a restart.
+
+- **When it decides:** on every fresh Sensor Poll, and at once when Auto is turned on or the Band changes. A value exactly on a threshold changes nothing. A fan already in the wanted state is left alone, and nothing is recorded.
+- **It never acts on stale data:** after a failed Sensor Poll it **holds** until a fresh value arrives (the console says "Holding: no fresh temperature."). It also holds while the relay card isn't Online. After a failed switch it waits at least 10 s before trying again, so a stuck card can't add an Event every second.
+- **Switching** goes through the operator's own path (coil write + read-back). Each switch is a `fan_auto_switched` Event, e.g. "System turned Fan 1 on: 30.4 °C rose above 30.0 °C".
+- **Auto and Manual:** in Auto the fan Channel is Fan control's: a manual switch of it is refused (`409` `auto_control_active`, recorded), and its tile shows "Auto" instead of a button. Turning Auto off leaves the fan as it is.
+- **It acts for the plant:** a switch and its Event, and a stored change's Event, are carried out even if the person who triggered them has gone (a closed tab, a cancelled request), within 5 s. Changes are applied in the order they were stored.
+- **Two people editing:** each save names the version it started from. If someone saved meanwhile, the save is refused and the console asks first, showing their setting (who, when) and yours: "Save my changes" or "Keep their changes"; Esc goes back to the form. A change pushed while a form is open never moves what that form's save is based on.
+
+To see it, sign in as `operator`, then `make sweep`. The Events tab shows one switch on and one off.
 
 ## Assumptions
 
@@ -178,6 +207,7 @@ The design follows **ISA-101**, the standard for "high-performance" control-room
 | State | What you see |
 |---|---|
 | Relays | One tile per Channel: label, a filled square and "On" or an empty one and "Off" (no green: on is normal), "Unknown" while the card isn't Online. "Turn on"/"Turn off" switches it; "Switching…" until the card confirms, and the tile changes only then. A failure stays in the tile, e.g. "Couldn't switch: the relay card didn't answer." Without `write:relay` the tiles show label and state only, with no buttons |
+| Fan control | Under the instruments: the Mode, "Fan 1 turns on above 30.0 °C and off below 27.0 °C.", a gauge of 18–35 °C with the Band shaded and a needle at the live temperature, and "Fan 1 is on/off". Without a fresh temperature the needle is dashed and "Holding: no fresh temperature." shows. "Change settings" (only with `write:thresholds`) opens Mode, "Turn on above" and "Turn off below"; a refused value is explained under its field |
 | Tabs | **Dashboard** (opens on sign-in: Devices, instruments, relays) and **Events** under the header; ← / → move between them. Events shows only with `read:events` |
 | Events tab | Fetched the first time the tab is opened: the newest 50, newest first, as sentences ("operator turned Fan 1 on", "Sensor went Offline: No answer within the time limit."), problems in red. New Events join at the top; after a reconnect the ones missed meanwhile are fetched again. A refused fetch ends the session; any other failure is said in the tab |
 | Not signed in | A sign-in card in the middle of the page: Username, Password, "Sign in". A refusal says only "Wrong username or password." |
@@ -207,6 +237,8 @@ The typeface is **B612** (designed for Airbus cockpit displays), bundled with th
 | `make up` / `make down` | Build and start / stop the stack |
 | `make test` | Every test: `backend-test` (`go test -race`, incl. database tests against a throwaway Postgres; Docker required, `go test -short` skips them) and `frontend-test` (Vitest) |
 | `make lint` | `backend-lint` (golangci-lint) and `frontend-lint` (type-check, ESLint, Prettier) |
+| `make temp HOLD=…` / `RAMP=… [RATE=…]` / `WALK=1` | Drive the simulated temperature (see [Driving the temperature](#driving-the-temperature)) |
+| `make sweep` | ramp 25 → 32 → 25 °C across Fan control's Band |
 | `make fault MODE=…` | Inject a Fault into a simulated Device (`DEVICE=sensor`, optional `DELAY_MS`); `MODE=none` clears it (see [Faults](#faults)) |
 | `make fmt` | `gofmt` the backend |
 | `make migrate-up` / `make migrate-down` | Apply pending migrations / roll back the last one |
