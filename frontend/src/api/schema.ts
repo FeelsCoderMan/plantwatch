@@ -21,5 +21,12 @@ const measurementJson = z
 
 export const latestMeasurementsJson = z.array(measurementJson);
 
+// The error codes an error answer may carry (rule 8): one object, or an array
+// of them. Only the codes are kept; any other text in the body is ignored.
+const problemJson = z.object({ error_code: z.string() });
+export const errorCodesJson = z
+  .union([problemJson, z.array(problemJson)])
+  .transform((body) => (Array.isArray(body) ? body : [body]).map((p) => p.error_code));
+
 // Measurement is one timestamped value of one Quantity reported by one Device.
 export type Measurement = z.output<typeof measurementJson>;

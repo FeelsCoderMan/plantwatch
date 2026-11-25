@@ -1,7 +1,7 @@
-import { REFRESH_INTERVAL_MS, REQUEST_TIMEOUT_MS, STALE_AFTER_MS } from "../constants";
-import { MeasurementsPanel } from "../features/measurements/MeasurementsPanel";
-import styles from "./App.module.css";
-import { StatusLine } from "./StatusLine";
+import { REFRESH_INTERVAL_MS, REQUEST_TIMEOUT_MS, STALE_AFTER_MS } from "@/constants";
+import { MeasurementsPanel } from "@/features/measurements/MeasurementsPanel/MeasurementsPanel";
+import styles from "@/app/App/App.module.css";
+import { StatusLine } from "@/app/StatusLine/StatusLine";
 
 // App is the console: a header with the connection status, then the instruments.
 export function App() {

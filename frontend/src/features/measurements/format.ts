@@ -1,5 +1,5 @@
-import { DECIMALS, QUANTITY_LABELS, QUANTITY_ORDER } from "../../constants";
-import type { Measurement } from "../../api/schema";
+import { DECIMALS, QUANTITY_LABELS, QUANTITY_ORDER } from "@/constants";
+import type { Measurement } from "@/api/schema";
 
 const clockFormat = new Intl.DateTimeFormat(undefined, {
   hour: "2-digit",

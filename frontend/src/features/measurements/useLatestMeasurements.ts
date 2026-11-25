@@ -1,6 +1,6 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query";
-import { fetchLatestMeasurements } from "../../api/measurements";
-import type { Measurement } from "../../api/schema";
+import { fetchLatestMeasurements } from "@/api/measurements";
+import type { Measurement } from "@/api/schema";
 
 // LatestOutcome is the console's standing view of the backend after the most
 // recent attempt. It survives failed attempts, so the screen never falls back

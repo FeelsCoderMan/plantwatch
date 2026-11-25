@@ -11,6 +11,7 @@
   --caution: #c98a00; /* abnormal, not failed (stale) — fills only, never text */
   --fault: #b3261e; /* failed (backend unreachable) */
   --on-fault: #ffffff; /* text on a fault fill */
+  --grid: #c3c8cb; /* faint horizontal grid lines on Trends */
 
   /* Type: one family, a classical scale (14 / 16 / 21 / 72) */
   --font: "B612", system-ui, sans-serif;

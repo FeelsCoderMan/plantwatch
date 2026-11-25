@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "./app/App";
-import "./styles/global.css";
+import { App } from "@/app/App/App";
+import "@/styles/tokens.css"; // design tokens first: global styles use them
+import "@/styles/global.css";
 
 const root = document.getElementById("root");
 if (!root) {

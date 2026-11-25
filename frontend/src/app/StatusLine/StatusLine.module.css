@@ -1,20 +1,3 @@
-.console {
-  max-width: 72rem;
-  padding: var(--gap-large);
-}
-
-.header {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  margin-bottom: var(--gap-large);
-}
-
-.title {
-  font-size: var(--size-label);
-  font-weight: 700;
-}
-
 .status {
   display: flex;
   gap: var(--gap);

@@ -1,11 +1,11 @@
-import { REFRESH_INTERVAL_MS, REQUEST_TIMEOUT_MS } from "../constants";
-import { formatClock } from "../features/measurements/format";
+import { REFRESH_INTERVAL_MS, REQUEST_TIMEOUT_MS } from "@/constants";
+import { formatClock } from "@/features/measurements/format";
 import {
   type LatestOutcome,
   useLatestMeasurements,
-} from "../features/measurements/useLatestMeasurements";
-import styles from "./App.module.css";
-import { STATUS_TEXT } from "./constants";
+} from "@/features/measurements/useLatestMeasurements";
+import styles from "@/app/StatusLine/StatusLine.module.css";
+import { STATUS_TEXT } from "@/app/constants";
 
 // StatusLine says whether the console is in touch with the backend, and when
 // it last heard from it. It shares the panel's query, so it adds no requests.

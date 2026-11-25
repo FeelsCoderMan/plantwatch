@@ -1,0 +1,37 @@
+.trend {
+  position: relative;
+  margin: var(--gap) 0 0;
+}
+
+.plot {
+  width: 100%;
+}
+
+/* The Caution mark: a vertical bar at "now" saying the line has stopped. */
+.stopMark {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: var(--edge);
+  height: 100%;
+  background: var(--caution);
+}
+
+/* Text alternative: read by screen readers, not shown. */
+.caption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* What the crosshair points at; empty (but space kept) when not reading. */
+.readout {
+  min-height: 1.5em;
+  margin: 0;
+  font-size: var(--size-small);
+  font-variant-numeric: tabular-nums;
+  color: var(--graphite);
+}

@@ -1,6 +1,21 @@
 // Where the latest Measurements are served (same origin; nginx proxies /api).
 export const LATEST_MEASUREMENTS_PATH = "/api/measurements/latest";
 
+// Where Measurement history is served: ?from=&to= (RFC 3339), oldest first.
+export const MEASUREMENT_HISTORY_PATH = "/api/measurements";
+
+// How far back each Trend reaches.
+export const TREND_WINDOW_MS = 10 * 60 * 1_000;
+
+// Height of a Trend's plot area in CSS pixels.
+export const TREND_HEIGHT_PX = 160;
+
+// Minimum vertical space between y-axis labels: gives a Trend 2-3 labels.
+export const TREND_Y_TICK_SPACE_PX = 24;
+
+// Narrowest a Trend is drawn when its container hasn't been laid out yet.
+export const TREND_MIN_WIDTH_PX = 280;
+
 // Devices report tenths, so values show one decimal.
 export const DECIMALS = 1;
 

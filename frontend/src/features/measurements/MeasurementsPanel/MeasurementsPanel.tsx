@@ -1,10 +1,19 @@
-import { BackendErrorAnswer, UnreadableAnswerError } from "../../api/errors";
-import type { Measurement } from "../../api/schema";
-import { formatClock, formatValue, inDisplayOrder, quantityLabel } from "./format";
-import { isStale, newestMeasuredAt } from "./stale";
-import { useLatestMeasurements } from "./useLatestMeasurements";
-import { useNow } from "./useNow";
-import styles from "./MeasurementsPanel.module.css";
+import { messageFor } from "@/api/errorMessages";
+import type { Measurement } from "@/api/schema";
+import {
+  formatClock,
+  formatValue,
+  inDisplayOrder,
+  quantityLabel,
+} from "@/features/measurements/format";
+import { isStale, newestMeasuredAt } from "@/features/measurements/stale";
+import { useLatestMeasurements } from "@/features/measurements/useLatestMeasurements";
+import { useNow } from "@/features/measurements/useNow";
+import { TREND_WINDOW_MS } from "@/constants";
+import { Trend } from "@/features/trends/Trend/Trend";
+import type { TrendPoint } from "@/features/trends/points";
+import { useTrendPoints } from "@/features/trends/useTrendPoints";
+import styles from "@/features/measurements/MeasurementsPanel/MeasurementsPanel.module.css";
 
 type Props = {
   refreshIntervalMs: number;
@@ -16,6 +25,7 @@ type Props = {
 export function MeasurementsPanel({ refreshIntervalMs, requestTimeoutMs, staleAfterMs }: Props) {
   const outcome = useLatestMeasurements(refreshIntervalMs, requestTimeoutMs);
   const now = useNow(refreshIntervalMs);
+  const trends = useTrendPoints(outcome, now, TREND_WINDOW_MS, requestTimeoutMs);
   if (!outcome) {
     return <p className={styles.note}>Loading measurements</p>;
   }
@@ -32,6 +42,9 @@ export function MeasurementsPanel({ refreshIntervalMs, requestTimeoutMs, staleAf
           key={`${m.device}/${m.quantity}`}
           measurement={m}
           stale={failed || isStale(m, now, staleAfterMs)}
+          trend={trends.get(m.quantity) ?? []}
+          now={now}
+          staleAfterMs={staleAfterMs}
         />
       ))}
     </section>
@@ -48,23 +61,21 @@ function ProblemBanner({ error, lastKnown }: { error: Error; lastKnown: Measurem
   const newest = newestMeasuredAt(lastKnown);
   return (
     <p role="alert" className={styles.problem}>
-      {problemMessage(error)}
+      {messageFor(error)}
       {newest && ` Showing values from ${formatClock(newest)}.`}
     </p>
   );
 }
 
-function problemMessage(error: Error): string {
-  if (error instanceof BackendErrorAnswer) {
-    return `The backend answered with an error (${String(error.status)}).`;
-  }
-  if (error instanceof UnreadableAnswerError) {
-    return "The backend sent measurements in a format this console can't read.";
-  }
-  return "Can't reach the backend.";
-}
+type FaceProps = {
+  measurement: Measurement;
+  stale: boolean;
+  trend: TrendPoint[];
+  now: Date;
+  staleAfterMs: number;
+};
 
-function InstrumentFace({ measurement, stale }: { measurement: Measurement; stale: boolean }) {
+function InstrumentFace({ measurement, stale, trend, now, staleAfterMs }: FaceProps) {
   return (
     <article data-state={stale ? "stale" : "normal"} className={styles.face}>
       <h2 className={styles.label}>{quantityLabel(measurement.quantity)}</h2>
@@ -76,6 +87,15 @@ function InstrumentFace({ measurement, stale }: { measurement: Measurement; stal
         Measured {formatClock(measurement.measuredAt)}
         {stale && <span className={styles.staleTag}>Stale</span>}
       </p>
+      <Trend
+        label={quantityLabel(measurement.quantity)}
+        unit={measurement.unit}
+        points={trend}
+        windowStart={new Date(now.getTime() - TREND_WINDOW_MS)}
+        now={now}
+        maxStepMs={staleAfterMs}
+        stoppedAt={stale ? measurement.measuredAt : undefined}
+      />
     </article>
   );
 }

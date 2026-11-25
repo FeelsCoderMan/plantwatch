@@ -1,4 +1,4 @@
-import type { Measurement } from "../../api/schema";
+import type { Measurement } from "@/api/schema";
 
 // isStale reports whether m is too old to describe its Device's current state.
 export function isStale(m: Measurement, now: Date, staleAfterMs: number): boolean {
