@@ -33,6 +33,7 @@ services:
     ports:
       # Bound to 127.0.0.1 on purpose: inspect with tools like mbpoll, never expose to the network.
       - "127.0.0.1:${MODBUS_SENSOR_HOST_PORT:?run make env}:${MODBUS_SENSOR_PORT:?run make env}"
+      - "127.0.0.1:${MODBUS_RELAY_HOST_PORT:?run make env}:${MODBUS_RELAY_PORT:?run make env}"
       # The admin API injects Faults (make fault); a test tool, so host-local only.
       - "127.0.0.1:${SIM_ADMIN_HOST_PORT:?run make env}:${SIM_ADMIN_PORT:?run make env}"
     healthcheck:

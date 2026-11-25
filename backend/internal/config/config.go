@@ -16,11 +16,12 @@ import (
 // Server is the HTTP server's configuration. Only its main sees all of it;
 // each module receives its own section.
 type Server struct {
-	Log      Log
-	HTTP     HTTP
-	Postgres Postgres
-	Modbus   Modbus
-	Auth     Auth
+	Log         Log
+	HTTP        HTTP
+	Postgres    Postgres
+	Modbus      Modbus
+	Auth        Auth
+	RelayLabels []string // Channel n's label at n-1 (exactly registers.RelayChannels)
 }
 
 // Auth is how sessions are signed and kept, and the demo Users' passwords
@@ -37,6 +38,7 @@ type Auth struct {
 type Modbus struct {
 	SimHost        string       // where the Simulator runs
 	Sensor         ModbusDevice // the Sensor's port and unit ID, shared with the Simulator
+	RelayCard      ModbusDevice // the relay card's port and unit ID, shared with the Simulator
 	PollInterval   time.Duration
 	RequestTimeout time.Duration // must be shorter than PollInterval
 }
@@ -51,6 +53,7 @@ type Migrate struct {
 type Simulator struct {
 	Log        Log
 	Sensor     ModbusDevice
+	RelayCard  ModbusDevice
 	SensorTick time.Duration // how often the Sensor's random walk steps
 	AdminPort  int           // where the admin API (Fault injection) listens
 }
@@ -129,7 +132,10 @@ func Variables() []string {
 }
 
 func readServer(r *env.Reader) Server {
-	return Server{Log: readLog(r), HTTP: readHTTP(r), Postgres: readPostgres(r), Modbus: readModbus(r), Auth: readAuth(r)}
+	return Server{
+		Log: readLog(r), HTTP: readHTTP(r), Postgres: readPostgres(r), Modbus: readModbus(r), Auth: readAuth(r),
+		RelayLabels: env.Parse(r, "RELAY_LABELS", parseRelayLabels),
+	}
 }
 
 func readMigrate(r *env.Reader) Migrate {
@@ -140,6 +146,7 @@ func readSimulator(r *env.Reader) Simulator {
 	return Simulator{
 		Log:        readLog(r),
 		Sensor:     readSensorDevice(r),
+		RelayCard:  readRelayCardDevice(r),
 		SensorTick: env.Parse(r, "SIM_SENSOR_TICK", env.PositiveDuration),
 		AdminPort:  env.Parse(r, "SIM_ADMIN_PORT", env.Port),
 	}
@@ -162,6 +169,7 @@ func readModbus(r *env.Reader) Modbus {
 	m := Modbus{
 		SimHost:        r.String("MODBUS_SIM_HOST"),
 		Sensor:         readSensorDevice(r),
+		RelayCard:      readRelayCardDevice(r),
 		PollInterval:   env.Parse(r, "MODBUS_POLL_INTERVAL", env.PositiveDuration),
 		RequestTimeout: env.Parse(r, "MODBUS_REQUEST_TIMEOUT", env.PositiveDuration),
 	}
@@ -176,6 +184,14 @@ func readSensorDevice(r *env.Reader) ModbusDevice {
 	return ModbusDevice{
 		Port:   env.Parse(r, "MODBUS_SENSOR_PORT", env.Port),
 		UnitID: env.Parse(r, "MODBUS_SENSOR_UNIT_ID", ParseUnitID),
+	}
+}
+
+// readRelayCardDevice reads the relay card's address, shared by Simulator and backend.
+func readRelayCardDevice(r *env.Reader) ModbusDevice {
+	return ModbusDevice{
+		Port:   env.Parse(r, "MODBUS_RELAY_PORT", env.Port),
+		UnitID: env.Parse(r, "MODBUS_RELAY_UNIT_ID", ParseUnitID),
 	}
 }
 

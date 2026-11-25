@@ -29,8 +29,9 @@ func TestLoadServer(t *testing.T) {
 					Host: "postgres", Port: 5432, User: "plantwatch", Password: "s3cret",
 					DB: "plantwatch", SSLMode: config.SSLModeDisable, ConnectTimeout: 30 * time.Second,
 				},
-				Modbus: wantModbus,
-				Auth:   wantAuth,
+				Modbus:      wantModbus,
+				Auth:        wantAuth,
+				RelayLabels: []string{"Fan 1", "Heater", "Lighting", "Aux Power", "Pump", "Alarm", "Spare 7", "Spare 8"},
 			},
 		},
 		"missing variable": {
@@ -74,8 +75,9 @@ func TestLoadServer(t *testing.T) {
 					Host: "postgres", Port: 5432, User: "plantwatch", Password: "s3cret",
 					DB: "plantwatch", SSLMode: config.SSLModeAllow, ConnectTimeout: 30 * time.Second,
 				},
-				Modbus: wantModbus,
-				Auth:   wantAuth,
+				Modbus:      wantModbus,
+				Auth:        wantAuth,
+				RelayLabels: []string{"Fan 1", "Heater", "Lighting", "Aux Power", "Pump", "Alarm", "Spare 7", "Spare 8"},
 			},
 		},
 		"request timeout equal to the poll interval": {
@@ -105,6 +107,28 @@ func TestLoadServer(t *testing.T) {
 		"cookie security not a boolean": {
 			change:       map[string]string{"SESSION_COOKIE_SECURE": "maybe"},
 			wantProblems: []string{"SESSION_COOKIE_SECURE"},
+		},
+		"labels for fewer than eight Channels": {
+			change:       map[string]string{"RELAY_LABELS": "Fan 1,Heater"},
+			wantProblems: []string{"RELAY_LABELS"},
+		},
+		"a Channel without a label": {
+			change:       map[string]string{"RELAY_LABELS": "Fan 1,Heater,,Aux Power,Pump,Alarm,Spare 7,Spare 8"},
+			wantProblems: []string{"RELAY_LABELS"},
+		},
+		"labels are trimmed": {
+			change: map[string]string{"RELAY_LABELS": " Fan 1 ,Heater,Lighting,Aux Power,Pump,Alarm,Spare 7, Spare 8"},
+			want: config.Server{
+				Log:  config.Log{Level: logger.LevelInfo, Format: logger.FormatJSON},
+				HTTP: config.HTTP{Port: 8080, ShutdownTimeout: 10 * time.Second},
+				Postgres: config.Postgres{
+					Host: "postgres", Port: 5432, User: "plantwatch", Password: "s3cret",
+					DB: "plantwatch", SSLMode: config.SSLModeDisable, ConnectTimeout: 30 * time.Second,
+				},
+				Modbus:      wantModbus,
+				Auth:        wantAuth,
+				RelayLabels: []string{"Fan 1", "Heater", "Lighting", "Aux Power", "Pump", "Alarm", "Spare 7", "Spare 8"},
+			},
 		},
 		"a demo password missing": {
 			remove:       []string{"SEED_OPERATOR_PASSWORD"},
@@ -190,6 +214,7 @@ func TestLoadSimulator(t *testing.T) {
 			want: config.Simulator{
 				Log:        config.Log{Level: logger.LevelInfo, Format: logger.FormatJSON},
 				Sensor:     config.ModbusDevice{Port: 5020, UnitID: 1},
+				RelayCard:  config.ModbusDevice{Port: 5021, UnitID: 2},
 				SensorTick: time.Second,
 				AdminPort:  8081,
 			},
@@ -199,6 +224,7 @@ func TestLoadSimulator(t *testing.T) {
 			want: config.Simulator{
 				Log:        config.Log{Level: logger.LevelInfo, Format: logger.FormatJSON},
 				Sensor:     config.ModbusDevice{Port: 5020, UnitID: 1},
+				RelayCard:  config.ModbusDevice{Port: 5021, UnitID: 2},
 				SensorTick: time.Second,
 				AdminPort:  8081,
 			},
@@ -208,6 +234,7 @@ func TestLoadSimulator(t *testing.T) {
 			want: config.Simulator{
 				Log:        config.Log{Level: logger.LevelInfo, Format: logger.FormatJSON},
 				Sensor:     config.ModbusDevice{Port: 5020, UnitID: 247},
+				RelayCard:  config.ModbusDevice{Port: 5021, UnitID: 2},
 				SensorTick: time.Second,
 				AdminPort:  8081,
 			},
@@ -271,6 +298,9 @@ func validVars() map[string]string {
 		"MODBUS_SENSOR_UNIT_ID":    "1",
 		"SIM_SENSOR_TICK":          "1s",
 		"SIM_ADMIN_PORT":           "8081",
+		"MODBUS_RELAY_PORT":        "5021",
+		"MODBUS_RELAY_UNIT_ID":     "2",
+		"RELAY_LABELS":             "Fan 1,Heater,Lighting,Aux Power,Pump,Alarm,Spare 7,Spare 8",
 		"MODBUS_SIM_HOST":          "modbus-sim",
 		"MODBUS_POLL_INTERVAL":     "1s",
 		"MODBUS_REQUEST_TIMEOUT":   "500ms",

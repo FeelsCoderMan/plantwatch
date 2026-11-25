@@ -10,6 +10,7 @@ import (
 var wantModbus = config.Modbus{
 	SimHost:        "modbus-sim",
 	Sensor:         config.ModbusDevice{Port: 5020, UnitID: 1},
+	RelayCard:      config.ModbusDevice{Port: 5021, UnitID: 2},
 	PollInterval:   time.Second,
 	RequestTimeout: 500 * time.Millisecond,
 }
