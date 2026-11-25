@@ -1,6 +1,8 @@
 package api
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"net/http"
@@ -10,6 +12,34 @@ import (
 
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
 )
+
+// requestID gives every request an ID: the caller's X-Request-ID when it is
+// safe to log, otherwise a fresh random one. It is echoed in the response and
+// carried on the request's http_request log record.
+func requestID() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		id := c.GetHeader(requestIDHeader)
+		if !isSafeRequestID(id) {
+			id = newRequestID()
+		}
+		c.Set(requestIDKey, id)
+		c.Header(requestIDHeader, id)
+		c.Next()
+	}
+}
+
+// isSafeRequestID reports whether a caller-supplied ID may be trusted into
+// logs and headers: 1–64 characters of letters, digits, '.', '_' or '-'.
+func isSafeRequestID(id string) bool {
+	return safeRequestID.MatchString(id)
+}
+
+// newRequestID returns 128 random bits as 32 hex digits.
+func newRequestID() string {
+	var b [requestIDBytes]byte
+	_, _ = rand.Read(b[:]) // crypto/rand.Read never fails on supported platforms
+	return hex.EncodeToString(b[:])
+}
 
 // requestLogger writes the single log record for each request: level by
 // status class (5xx error, 4xx warn, otherwise info), including any error a
@@ -23,6 +53,7 @@ func requestLogger(log *logger.Logger) gin.HandlerFunc {
 		status := c.Writer.Status()
 		err := requestError(c)
 		fields := []logger.Field{
+			logger.String("request_id", c.GetString(requestIDKey)),
 			logger.String("method", c.Request.Method),
 			logger.String("path", routePath(c)),
 			logger.Int("status", status),

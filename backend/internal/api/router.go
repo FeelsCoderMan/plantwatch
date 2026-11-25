@@ -25,7 +25,7 @@ type HandlerGroup interface {
 // not-found handler, and every group passed in.
 func NewRouter(log *logger.Logger, groups ...HandlerGroup) http.Handler {
 	r := gin.New()
-	r.Use(requestLogger(log), recoverPanic()) // logger outermost, so it sees recovered panics
+	r.Use(requestID(), requestLogger(log), recoverPanic()) // ID first; logger outside recovery, so it sees panics
 	r.NoRoute(notFound)
 
 	for _, g := range groups {

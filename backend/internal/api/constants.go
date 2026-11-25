@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"regexp"
 	"time"
 
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/apperror"
@@ -34,3 +35,13 @@ var kindStatus = map[apperror.Kind]int{
 	apperror.KindNotFound:    http.StatusNotFound,
 	apperror.KindUnavailable: http.StatusServiceUnavailable,
 }
+
+// Request IDs.
+const (
+	requestIDHeader = "X-Request-ID" // read from the caller, echoed in the response
+	requestIDKey    = "request_id"   // gin context key and log field
+	requestIDBytes  = 16             // random bytes in a generated ID (32 hex digits)
+)
+
+// safeRequestID matches a caller-supplied ID we are willing to log.
+var safeRequestID = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
