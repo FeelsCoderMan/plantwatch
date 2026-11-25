@@ -2,7 +2,7 @@
 
 An operator console and Go backend for simulated industrial devices on Modbus TCP: live values, relay control and automatic fan control.
 
-> **Status:** early skeleton. The Go backend starts against Postgres, migrates its schema, and serves health probes. The Simulator serves the temperature/humidity Sensor over Modbus TCP, and the backend Polls it every second and stores each Measurement. The backend pushes every Poll to the React console over a WebSocket; the console shows the latest Measurements, each with a 10-minute Trend, and each Device's status. The Simulator can inject Faults (dropped connections, delays, malformed frames) and the backend reports each Device as Online, Degraded or Offline, recovering by itself. Auth and metrics land in later steps. The full README (architecture, register map, API, credentials, trade-offs) comes with the Core release.
+> **Status:** early skeleton. The Go backend starts against Postgres, migrates its schema, and serves health probes. The Simulator serves the temperature/humidity Sensor over Modbus TCP, and the backend Polls it every second and stores each Measurement. The backend pushes every Poll to the React console over a WebSocket; the console shows the latest Measurements, each with a 10-minute Trend, and each Device's status. The Simulator can inject Faults (dropped connections, delays, malformed frames) and the backend reports each Device as Online, Degraded or Offline, recovering by itself. Users sign in (a viewer and an operator), and every route checks the specific Capability it needs. Metrics land in a later step. The full README (architecture, register map, API, credentials, trade-offs) comes with the Core release.
 
 ## Run it
 
@@ -11,7 +11,7 @@ Requirements: Docker with Compose v2, `make`, `openssl`.
 ```sh
 make env              # create backend/.env and frontend/.env from their .env.example (generates secrets)
 docker compose up     # or: make up (rebuilds images first)
-# then open the console: http://localhost:13000
+# then open the console: http://localhost:13000 and sign in (see Test credentials)
 ```
 
 `make env` never overwrites an existing `.env`. It fills every variable marked `# REQUIRED:` with a random value and links the repo-root `.env` to `backend/.env`. That way, Docker Compose and the containers read the same file: **`backend/.env` is the single source of truth**. Every setting is required, and nothing has a built-in default. Without `make env`, Compose stops with `run make env`.
@@ -29,14 +29,35 @@ docker compose up     # or: make up (rebuilds images first)
 
 The backend uses host port 18080 rather than 8080, because 8080 is often already taken on development machines. Change it in `backend/.env`.
 
-| Endpoint | Meaning |
-|---|---|
-| `GET /healthz` | 200 while the process is up (never checks dependencies) |
-| `GET /readyz` | 200 when the database answers, 503 otherwise |
-| `GET /api/measurements/latest` | The newest Measurement per Device and Quantity, e.g. `[{"device":"sensor","quantity":"temperature","value":26.4,"unit":"°C","measured_at":"…"}]`; `[]` before the first Poll (unauthenticated until auth lands) |
-| `GET /api/measurements?from=&to=[&device=][&quantity=]` | Every Measurement in `[from, to)` (RFC 3339; both required; at most 1 hour), oldest first, same shape as `/latest`; unauthenticated until auth lands |
-| `GET /api/devices` | Every Device's health: `[{"device":"sensor","status":"offline","last_seen":"…","last_error":"timeout","last_error_at":"…"}]`. `status` is `unknown`, `online`, `degraded` or `offline`; `last_seen` is null until the first successful Poll; `last_error`/`last_error_at` are null until the first failure and kept after recovery. Unauthenticated until auth lands |
-| `GET /api/ws` | WebSocket of live updates: every Poll as one text message, `{"type":"measurements","data":[…]}`, each element shaped like `/latest`'s. Each Device status change is pushed as `{"type":"device_status","data":{…}}`, shaped like one `/api/devices` element. Other `type`s are reserved for events; clients ignore types they don't know. Unauthenticated until auth lands |
+| Endpoint | Needs | Meaning |
+|---|---|---|
+| `POST /api/auth/login` | public | Sign in: `{"username","password"}`. Sets the session cookie and answers `{"username","perms":[…],"expires_at":"…"}`; a wrong username or password is the same bare `401` |
+| `POST /api/auth/logout` | public | Sign out: clears the session cookie; bare `204` |
+| `GET /api/auth/me` | any session | Who is signed in: the same object as sign-in answers |
+| `GET /healthz` | public | 200 while the process is up (never checks dependencies) |
+| `GET /readyz` | public | 200 when the database answers, 503 otherwise |
+| `GET /api/measurements/latest` | `read:sensor` | The newest Measurement per Device and Quantity, e.g. `[{"device":"sensor","quantity":"temperature","value":26.4,"unit":"°C","measured_at":"…"}]`; `[]` before the first Poll |
+| `GET /api/measurements?from=&to=[&device=][&quantity=]` | `read:sensor` | Every Measurement in `[from, to)` (RFC 3339; both required; at most 1 hour), oldest first, same shape as `/latest` |
+| `GET /api/devices` | `read:device_status` | Every Device's health: `[{"device":"sensor","status":"offline","last_seen":"…","last_error":"timeout","last_error_at":"…"}]`. `status` is `unknown`, `online`, `degraded` or `offline`; `last_seen` is null until the first successful Poll; `last_error`/`last_error_at` are null until the first failure and kept after recovery |
+| `GET /api/ws` | `read:sensor` + `read:device_status` | WebSocket of live updates: every Poll as one text message, `{"type":"measurements","data":[…]}`, each element shaped like `/latest`'s. Each Device status change is pushed as `{"type":"device_status","data":{…}}`, shaped like one `/api/devices` element. Other `type`s are reserved for events; clients ignore types they don't know |
+
+### Test credentials and Capabilities
+
+| Username | Password | Role | May |
+|---|---|---|---|
+| `viewer` | `viewer-demo` | viewer | every `read:*` Capability |
+| `operator` | `operator-demo` | operator | every `read:*` and `write:*` Capability |
+
+These are **demo credentials**, set in `backend/.env` (`SEED_VIEWER_PASSWORD`, `SEED_OPERATOR_PASSWORD`) and applied, bcrypt-hashed, every time the backend starts; change them for any real deployment. The Capability catalog: `read:sensor`, `read:relay`, `read:thermocouple`, `read:fan_speed`, `read:events`, `read:device_status`, `write:relay`, `write:fan_speed`, `write:thresholds`, `write:reset` (the write Capabilities' endpoints come later).
+
+**Sessions.** Signing in sets an **HttpOnly, `SameSite=Strict` cookie** (`plantwatch_session`, path `/api`) holding an HS256 JWT signed with `JWT_SIGNING_KEY` and valid for `JWT_TTL` (8 h). Script on the page can never read it, and the WebSocket sends it on its upgrade. No valid session gets a bare `401`; a session without the route's Capability gets a bare `403`. Every state-changing request (`POST`, `PUT`, `PATCH`, `DELETE`) must carry an `Origin` whose host and port match the host it was sent to, or it gets a bare `403` (CSRF); the check runs before routing, so a state-changing request to an unknown path from elsewhere also answers `403`, not `404`. A sign-in body larger than 4 KB is refused unread (`400`, `invalid_json`). The live WebSocket is closed with code `4401` when its session expires. From the command line:
+
+```sh
+curl -s -c jar -H 'Origin: http://localhost:13000' -d '{"username":"operator","password":"operator-demo"}' http://localhost:13000/api/auth/login
+curl -s -b jar http://localhost:13000/api/devices
+```
+
+Known limits: signing out clears the cookie but the token itself stays valid until it expires (no revocation before the identity service); sign-in has no rate limiting; `SESSION_COOKIE_SECURE` is `false` because the stack serves plain HTTP (set it `true` behind HTTPS).
 
 **Response rules.** A success returns the payload and nothing else. A failure returns its status code. When the status alone can't say what went wrong (a `400`), the body adds **error codes, never messages**: one problem is an object, several are an array.
 
@@ -47,10 +68,11 @@ The backend uses host port 18080 rather than 8080, because 8080 is often already
 
 | Error code (400) | Meaning |
 |---|---|
-| `required` | A required parameter is missing (`field` names it) |
+| `required` | A required parameter or field is missing (`field` names it) |
 | `invalid_timestamp` | A time isn't RFC 3339 (`field` names it) |
 | `window_not_increasing` | `from` is not before `to` |
 | `window_too_long` | The window is longer than 1 hour |
+| `invalid_json` | A request body isn't the JSON object expected (sign-in) |
 
 | Device error code (`last_error`) | Meaning |
 |---|---|
@@ -139,6 +161,8 @@ The design follows **ISA-101**, the standard for "high-performance" control-room
 
 | State | What you see |
 |---|---|
+| Not signed in | A sign-in card in the middle of the page: Username, Password, "Sign in". A refusal says only "Wrong username or password." |
+| Session ended (expired or refused) | Back to the sign-in form with "Your session has ended. Sign in again." |
 | Normal | Values in large type with their unit and the time they were measured; status line "Receiving live updates" |
 | Device strip | One line per Device above the instruments: its name, status and "Last seen" time; plain grey when Online, "Waiting for the first poll" when Unknown, an amber "Degraded" or red "Offline" chip with the reason (e.g. "No answer within the time limit.") otherwise |
 | Live connection lost | Status line in red: "Live updates lost, reconnecting"; the last values stay and turn Stale by age |
