@@ -55,5 +55,21 @@ export const devicesJson = z.array(deviceHealthJson);
 // DeviceHealth is one Device's status, when it last answered, and its last error code.
 export type DeviceHealth = z.output<typeof deviceHealthJson>;
 
+// The backend's JSON for the signed-in session.
+export const sessionJson = z
+  .object({
+    username: z.string().min(1),
+    perms: z.array(z.string()),
+    expires_at: z.iso.datetime({ offset: true }),
+  })
+  .transform((s) => ({
+    username: s.username,
+    capabilities: s.perms,
+    expiresAt: new Date(s.expires_at),
+  }));
+
+// Session is who is signed in, what they may do, and until when.
+export type Session = z.output<typeof sessionJson>;
+
 // Measurement is one timestamped value of one Quantity reported by one Device.
 export type Measurement = z.output<typeof measurementJson>;

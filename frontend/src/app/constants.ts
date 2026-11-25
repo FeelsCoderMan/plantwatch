@@ -6,3 +6,8 @@ export const STATUS_TEXT: Readonly<Record<Connection, string>> = {
   live: "Receiving live updates",
   lost: "Live updates lost, reconnecting",
 };
+
+// What the sign-in screen says when the operator lands there.
+export const SESSION_TEXT = {
+  ended: "Your session has ended. Sign in again.",
+} as const;

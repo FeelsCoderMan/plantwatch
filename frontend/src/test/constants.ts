@@ -32,3 +32,6 @@ export const RECONNECT_MAX_MS = 80;
 // A slow back-fill answer that still beats REQUEST_TIMEOUT_MS, so a push can
 // arrive before it.
 export const BACK_FILL_DELAY_MS = REQUEST_TIMEOUT_MS / 2;
+
+// The close code the backend sends when a session expires.
+export const CLOSE_SESSION_EXPIRED = 4401;

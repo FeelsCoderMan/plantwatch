@@ -1,4 +1,4 @@
-import { BackendErrorAnswer, UnreadableAnswerError } from "@/api/errors";
+import { BackendErrorAnswer, isSessionRefused, UnreadableAnswerError } from "@/api/errors";
 
 // The one place failure text lives (CODING_STANDARDS rule 8/11). The backend
 // sends a status, plus error codes only when the status is ambiguous (400);
@@ -27,6 +27,15 @@ const UNREADABLE = "Received data the console can't display.";
 // Text for any error status without its own entry (e.g. 500). The status
 // itself is never shown: it means nothing to an operator.
 const SERVER_PROBLEM = "The server ran into a problem. Try again shortly.";
+
+// Text when sign-in is refused: it names neither field, so it can't tell
+// anyone whether a username exists.
+const WRONG_CREDENTIALS = "Wrong username or password.";
+
+// signInMessage is the sentence for a failed sign-in.
+export function signInMessage(error: Error): string {
+  return isSessionRefused(error) ? WRONG_CREDENTIALS : messageFor(error);
+}
 
 // messageFor turns any failure into the sentence shown to the operator.
 export function messageFor(error: Error): string {

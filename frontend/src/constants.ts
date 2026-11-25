@@ -7,6 +7,14 @@ export const MEASUREMENT_HISTORY_PATH = "/api/measurements";
 // Where live updates are pushed: a WebSocket, same origin (nginx proxies it).
 export const LIVE_PATH = "/api/ws";
 
+// The session endpoints: sign in, sign out, and "who is signed in".
+export const LOGIN_PATH = "/api/auth/login";
+export const LOGOUT_PATH = "/api/auth/logout";
+export const ME_PATH = "/api/auth/me";
+
+// The WebSocket close code the backend sends when the session expires.
+export const CLOSE_SESSION_EXPIRED = 4401;
+
 // Where every Device's health is served.
 export const DEVICES_PATH = "/api/devices";
 
@@ -43,6 +51,12 @@ export const REFRESH_INTERVAL_MS = MS_PER_SECOND;
 
 // A request slower than this counts as the backend being unreachable.
 export const REQUEST_TIMEOUT_MS = 2_000;
+
+// The status for "no valid session": the session has ended, or never began.
+export const UNAUTHORIZED_STATUS = 401;
+
+// The console's name, at the top of every screen.
+export const APP_TITLE = "Plant console";
 
 // Statuses the proxy (not the backend) answers with when it can't reach the
 // backend: bad gateway, gateway timeout.

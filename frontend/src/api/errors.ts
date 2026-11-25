@@ -1,3 +1,5 @@
+import { UNAUTHORIZED_STATUS } from "@/constants";
+
 // The ways fetching from the backend can fail, kept distinct so the UI can say
 // what actually happened instead of one vague error.
 
@@ -28,4 +30,15 @@ export class UnreadableAnswerError extends Error {
     super("Backend answer is not valid measurements", options);
     this.name = "UnreadableAnswerError";
   }
+}
+
+// isSessionRefused reports whether a request was refused for having no valid
+// session (401): the session has ended, or never began.
+export function isSessionRefused(error: unknown): boolean {
+  return error instanceof BackendErrorAnswer && error.status === UNAUTHORIZED_STATUS;
+}
+
+// asError turns anything thrown into an Error, so messageFor can explain it.
+export function asError(value: unknown): Error {
+  return value instanceof Error ? value : new Error(String(value));
 }

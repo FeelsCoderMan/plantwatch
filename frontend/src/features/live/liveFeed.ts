@@ -1,5 +1,10 @@
-import { LIVE_TYPE_DEVICE_STATUS, LIVE_TYPE_MEASUREMENTS } from "@/constants";
-import { BackendUnreachableError } from "@/api/errors";
+import {
+  CLOSE_SESSION_EXPIRED,
+  LIVE_TYPE_DEVICE_STATUS,
+  LIVE_TYPE_MEASUREMENTS,
+} from "@/constants";
+import { asError, BackendUnreachableError, isSessionRefused } from "@/api/errors";
+import { fetchSession } from "@/api/session";
 import { fetchDevices } from "@/api/devices";
 import { readLiveMessage, liveUrl, type LiveMessage } from "@/api/live";
 import { fetchLatestMeasurements, fetchMeasurementHistory } from "@/api/measurements";
@@ -29,6 +34,10 @@ export type LiveOptions = {
   requestTimeoutMs: number; // time limit for the WebSocket handshake and each back-fill request
   windowMs: number; // how far back the Trends reach
   backoff: Backoff; // waits between reconnect attempts
+  // Called once when the session has ended (a request refused with 401, the
+  // live connection closed with 4401, or a failed reconnect whose session
+  // check is refused); the feed stops itself first.
+  onSessionEnded?: () => void;
 };
 
 // liveOptions builds the options for one console's timings; the Trend window
@@ -109,9 +118,13 @@ export class LiveFeed {
     socket.onmessage = (event) => {
       this.receive(event.data);
     };
-    socket.onclose = () => {
+    socket.onclose = (event) => {
       clearTimeout(this.handshake);
       if (!this.isCurrent(socket)) {
+        return;
+      }
+      if (event.code === CLOSE_SESSION_EXPIRED) {
+        this.endSession();
         return;
       }
       this.lose(opened);
@@ -126,6 +139,9 @@ export class LiveFeed {
       connection: afterClose(this.state.connection),
       ...(opened ? {} : unreachable()),
     });
+    if (!opened) {
+      void this.checkSession(); // the handshake can't say why it failed; an ended session is one reason
+    }
     const wait = backoffDelay(this.failedAttempts, this.options.backoff, Math.random);
     this.failedAttempts++;
     this.retry = setTimeout(() => {
@@ -148,6 +164,10 @@ export class LiveFeed {
       fetchMeasurementHistory(from, to, requestTimeoutMs, controller.signal),
     ]);
     if (controller.signal.aborted) {
+      return;
+    }
+    if ([devices, latest, history].some(isRefusedForSession)) {
+      this.endSession();
       return;
     }
     if (devices.status === "fulfilled") {
@@ -211,6 +231,27 @@ export class LiveFeed {
     };
   }
 
+  // checkSession asks whether the session is still valid, when someone is
+  // listening for its end; a 401 ends it, any other failure changes nothing.
+  private async checkSession(): Promise<void> {
+    if (!this.options.onSessionEnded) {
+      return;
+    }
+    try {
+      await fetchSession(this.options.requestTimeoutMs);
+    } catch (error) {
+      if (isSessionRefused(error) && this.running) {
+        this.endSession();
+      }
+    }
+  }
+
+  // endSession stops the feed and says the session is over.
+  private endSession(): void {
+    this.stop();
+    this.options.onSessionEnded?.();
+  }
+
   private update(change: Partial<LiveState>): void {
     if (!this.running) {
       return;
@@ -239,6 +280,12 @@ function isListed(devices: DeviceHealth[], device: string): boolean {
   return devices.some((d) => d.device === device);
 }
 
+// isRefusedForSession reports whether a back-fill request was refused for
+// having no valid session.
+function isRefusedForSession(result: PromiseSettledResult<unknown>): boolean {
+  return result.status === "rejected" && isSessionRefused(result.reason);
+}
+
 // afterClose is the connection state once a connection closes: still
 // "connecting" if it was never live, otherwise "lost".
 function afterClose(connection: Connection): Connection {
@@ -248,8 +295,4 @@ function afterClose(connection: Connection): Connection {
 // unreachable is the problem a connection that never opened reports.
 function unreachable(): Pick<LiveState, "problem"> {
   return { problem: new BackendUnreachableError() };
-}
-
-function asError(value: unknown): Error {
-  return value instanceof Error ? value : new Error(String(value));
 }

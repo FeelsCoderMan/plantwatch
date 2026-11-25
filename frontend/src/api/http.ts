@@ -3,7 +3,8 @@ import { GATEWAY_STATUSES } from "@/constants";
 import { BackendErrorAnswer, BackendUnreachableError, UnreadableAnswerError } from "@/api/errors";
 import { errorCodesJson } from "@/api/schema";
 
-// getValidated fetches path (same origin: nginx proxies /api) and validates
+// getValidated fetches path (same origin: nginx proxies /api; the session
+// cookie travels with it) and validates
 // the answer with schema. Every failure is one of the errors in @/api/errors;
 // a request slower than timeoutMs counts as unreachable.
 export async function getValidated<T>(
@@ -12,13 +13,50 @@ export async function getValidated<T>(
   timeoutMs: number,
   signal?: AbortSignal,
 ): Promise<T> {
-  const response = await request(path, timeoutMs, signal);
+  return validated(await answered(path, { method: "GET" }, timeoutMs, signal), schema);
+}
+
+// postValidated sends body as JSON and validates the answer with schema,
+// with the same failure kinds as getValidated.
+export async function postValidated<T>(
+  path: string,
+  body: unknown,
+  schema: z.ZodType<T>,
+  timeoutMs: number,
+): Promise<T> {
+  const init = {
+    method: "POST",
+    body: JSON.stringify(body),
+    headers: { "Content-Type": "application/json" },
+  };
+  return validated(await answered(path, init, timeoutMs), schema);
+}
+
+// post sends a bodiless POST whose answer carries nothing (e.g. 204).
+export async function post(path: string, timeoutMs: number): Promise<void> {
+  await answered(path, { method: "POST" }, timeoutMs);
+}
+
+// answered makes one request and turns every failure into one of the errors
+// in @/api/errors; only a successful answer comes back.
+async function answered(
+  path: string,
+  init: RequestInit,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<Response> {
+  const response = await request(path, init, timeoutMs, signal);
   if (isGatewayFailure(response)) {
     throw new BackendUnreachableError();
   }
   if (!response.ok) {
     throw new BackendErrorAnswer(response.status, await errorCodes(response));
   }
+  return response;
+}
+
+// validated reads a successful answer and checks it with schema.
+async function validated<T>(response: Response, schema: z.ZodType<T>): Promise<T> {
   const parsed = schema.safeParse(await readJson(response));
   if (!parsed.success) {
     throw new UnreadableAnswerError({ cause: parsed.error });
@@ -26,10 +64,16 @@ export async function getValidated<T>(
   return parsed.data;
 }
 
-async function request(path: string, timeoutMs: number, signal?: AbortSignal): Promise<Response> {
+async function request(
+  path: string,
+  init: RequestInit,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<Response> {
   const deadline = AbortSignal.timeout(timeoutMs);
   try {
     return await fetch(new URL(path, window.location.origin), {
+      ...init,
       signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
     });
   } catch (cause) {

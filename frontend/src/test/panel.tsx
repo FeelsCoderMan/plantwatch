@@ -1,5 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { http, HttpResponse, type HttpResponseResolver } from "msw";
+import { Console } from "@/app/Console/Console";
+import { SessionGate } from "@/app/SessionGate/SessionGate";
 import { StatusLine } from "@/app/StatusLine/StatusLine";
 import { DeviceStrip } from "@/features/devices/DeviceStrip/DeviceStrip";
 import { LiveProvider } from "@/features/live/LiveProvider/LiveProvider";
@@ -114,6 +116,23 @@ export function renderConsole() {
       <DeviceStrip />
       <MeasurementsPanel refreshIntervalMs={REFRESH_MS} staleAfterMs={STALE_AFTER_MS} />
     </LiveProvider>,
+  );
+}
+
+// renderApp renders the whole console behind the sign-in gate, with test
+// timings. Fake the session endpoints and the backend first.
+export function renderApp() {
+  render(
+    <SessionGate requestTimeoutMs={REQUEST_TIMEOUT_MS}>
+      {(controls) => (
+        <Console
+          controls={controls}
+          live={options}
+          refreshIntervalMs={REFRESH_MS}
+          staleAfterMs={STALE_AFTER_MS}
+        />
+      )}
+    </SessionGate>,
   );
 }
 

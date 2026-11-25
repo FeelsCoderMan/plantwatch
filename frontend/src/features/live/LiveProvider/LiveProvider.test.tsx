@@ -201,13 +201,17 @@ describe("live updates", () => {
 
 // MSW's fake WebSocket always opens, so a handshake that never completes is
 // simulated with a browser WebSocket that never gets past "connecting".
+// ABNORMAL_CLOSURE is the close code a browser reports for a handshake that
+// never finished.
+const ABNORMAL_CLOSURE = 1006;
+
 class HangingWebSocket extends EventTarget {
   readonly readyState = 0; // CONNECTING, forever
   onopen: (() => void) | null = null;
   onmessage: (() => void) | null = null;
-  onclose: (() => void) | null = null;
+  onclose: ((event: CloseEvent) => void) | null = null;
   close() {
-    this.onclose?.();
+    this.onclose?.(new CloseEvent("close", { code: ABNORMAL_CLOSURE }));
   }
 }
 

@@ -1,6 +1,6 @@
 import { ws } from "msw";
 import { liveUrl } from "@/api/live";
-import { CLOSE_GOING_AWAY } from "@/test/constants";
+import { CLOSE_GOING_AWAY, CLOSE_SESSION_EXPIRED } from "@/test/constants";
 import { server } from "@/test/server";
 
 // LiveServer drives the backend's WebSocket, faked with MSW.
@@ -11,6 +11,7 @@ export type LiveServer = {
   pushOnConnect: (measurements: object[]) => void; // send a batch the moment a console next connects
   pushStatusOnConnect: (device: object) => void; // send a Device's health the moment a console next connects
   dropAll: () => void; // close every connection, as a restarting backend would
+  expireSessions: () => void; // close every connection as the backend does when a session expires
   refuse: (refusing: boolean) => void; // close new connections at once
 };
 
@@ -50,6 +51,11 @@ export function serveLive(): LiveServer {
     dropAll: () => {
       for (const client of link.clients) {
         client.close(CLOSE_GOING_AWAY);
+      }
+    },
+    expireSessions: () => {
+      for (const client of link.clients) {
+        client.close(CLOSE_SESSION_EXPIRED);
       }
     },
     refuse: (on) => {
