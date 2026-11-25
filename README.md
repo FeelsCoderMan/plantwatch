@@ -2,7 +2,7 @@
 
 An operator console and Go backend for simulated industrial devices on Modbus TCP: live values, relay control and automatic fan control.
 
-> **Status:** early skeleton. The Go backend starts against Postgres, migrates its schema, and serves health probes. The Simulator serves the temperature/humidity Sensor over Modbus TCP, and the backend Polls it every second and stores each Measurement. The React console shows the latest Measurements, refreshed every second, each with a 10-minute Trend. Auth and metrics land in later steps. The full README (architecture, register map, API, credentials, trade-offs) comes with the Core release.
+> **Status:** early skeleton. The Go backend starts against Postgres, migrates its schema, and serves health probes. The Simulator serves the temperature/humidity Sensor over Modbus TCP, and the backend Polls it every second and stores each Measurement. The backend pushes every Poll to the React console over a WebSocket; the console shows the latest Measurements, each with a 10-minute Trend. Auth and metrics land in later steps. The full README (architecture, register map, API, credentials, trade-offs) comes with the Core release.
 
 ## Run it
 
@@ -34,6 +34,7 @@ The backend uses host port 18080 rather than 8080, because 8080 is often already
 | `GET /readyz` | 200 when the database answers, 503 otherwise |
 | `GET /api/measurements/latest` | The newest Measurement per Device and Quantity, e.g. `[{"device":"sensor","quantity":"temperature","value":26.4,"unit":"°C","measured_at":"…"}]`; `[]` before the first Poll (unauthenticated until auth lands) |
 | `GET /api/measurements?from=&to=[&device=][&quantity=]` | Every Measurement in `[from, to)` (RFC 3339; both required; at most 1 hour), oldest first, same shape as `/latest`; unauthenticated until auth lands |
+| `GET /api/ws` | WebSocket of live updates: every Poll as one text message, `{"type":"measurements","data":[…]}`, each element shaped like `/latest`'s. Other `type`s are reserved for device status and events; clients ignore types they don't know. Unauthenticated until auth lands |
 
 **Response rules.** A success returns the payload and nothing else. A failure returns its status code. When the status alone can't say what went wrong (a `400`), the body adds **error codes, never messages**: one problem is an object, several are an array.
 
@@ -89,6 +90,12 @@ The backend keeps one long-lived Modbus connection per Device and Polls it every
 
 Pollers hand each Poll's Measurements over a bounded queue to a single recorder that writes them to Postgres. **Polling never waits for storage:** if the database falls behind and the queue (64 Polls) is full, that Poll's Measurements are dropped with a `measurements_dropped` warning rather than delaying the next Poll. On shutdown the pollers stop first, then the recorder writes whatever is still queued.
 
+## Live updates
+
+The recorder **publishes each batch, then stores it**, so a Poll reaches the screen without waiting for the database. Publishing encodes the batch to JSON once and hands the same bytes to a hub (`internal/realtime`) that fans them out to every connected console. Each connection has its own queue of 64 messages and each write must finish within 2 s. A console that falls behind, or stops reading, is cut off at once (its queued messages are discarded) and its `http_request` record becomes a warning saying why; it reconnects and back-fills, and no other console notices. On shutdown every WebSocket is closed with "going away", and the backend waits for them, within the same shutdown time limit as HTTP requests.
+
+The console opens one WebSocket per browser tab. **On every connect, including reconnects, it back-fills over REST first** (the latest values and the 10-minute Trend window), so nothing pushed while it was away is missing. Pushes that arrive during the back-fill are merged by measurement time, so an older back-filled value never replaces a newer push. A WebSocket handshake gets the same 2 s limit as a request. When the connection is lost it retries after about 0.5 s, then doubling up to 10 s, each wait jittered so many consoles don't return at the same instant.
+
 ## Console (frontend)
 
 A React + TypeScript app built with Vite and served by nginx. The browser talks only to nginx, which forwards `/api` to the backend, so there's no CORS and no backend hostname in the app. The frontend has its own `frontend/.env`, included by Compose. The backend's port is read from `backend/.env`, its single source.
@@ -97,14 +104,15 @@ The design follows **ISA-101**, the standard for "high-performance" control-room
 
 | State | What you see |
 |---|---|
-| Normal | Values in large type with their unit and the time they were measured |
+| Normal | Values in large type with their unit and the time they were measured; status line "Receiving live updates" |
+| Live connection lost | Status line in red: "Live updates lost, reconnecting"; the last values stay and turn Stale by age |
 | Stale (a Measurement older than 3 s) | Amber edge and a "Stale" tag; the value dims |
-| Backend unreachable or too slow (2 s limit) | Red banner: "Can't reach the backend. Showing values from …"; the last values stay, marked Stale |
+| Backend unreachable or too slow (2 s limit) | Red banner: "Can't reach the backend. Showing values from …"; the last values stay and turn Stale by age |
 | Backend answered with an error | Red banner naming the status, e.g. "The backend answered with an error (500)" |
 | Malformed answer | Red banner; the data is rejected at the boundary and never shown as `NaN` |
 | Nothing measured yet | "Waiting for the first measurement from the sensor." |
 
-Under each value is its **Trend**: the last 10 minutes as one plain line (uPlot). It's back-filled from history when the page opens, then extended with every new value. **Gaps stay gaps:** if more than 3 s pass between two Measurements, the line breaks instead of bridging the missing time. When updates stop, an amber bar marks "now" at the Trend's right edge. That happens as soon as the backend can't be reached, or when the newest value turns Stale, the same rule as the Stale tag. If the history back-fill fails, the Trend says so and fills from live values instead. Hovering, or focusing a Trend and using ← / →, reads a value and its time. Each Trend also carries a text summary for screen readers (count, time span, range, gaps). Failure text comes from one table in the console, looked up by status or error code, never taken from the response.
+Under each value is its **Trend**: the last 10 minutes as one plain line (uPlot). It's back-filled from history on every (re)connect, then extended with every pushed value. **Gaps stay gaps:** if more than 3 s pass between two Measurements, the line breaks instead of bridging the missing time. When updates stop, an amber bar marks "now" at the Trend's right edge. That happens when that Quantity's latest value turns Stale, the same rule as its Stale tag. If the history back-fill fails, the Trend says so and fills from live values instead. Hovering, or focusing a Trend and using ← / →, reads a value and its time. Each Trend also carries a text summary for screen readers (count, time span, range, gaps). Failure text comes from one table in the console, looked up by status or error code, never taken from the response.
 
 The typeface is **B612** (designed for Airbus cockpit displays), bundled with the app so the console needs no third-party request. The frontend uses **TypeScript 6.0**, not 7.0, because typescript-eslint doesn't support 7 yet.
 
