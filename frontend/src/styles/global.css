@@ -8,6 +8,7 @@
 }
 
 html {
+  min-width: 320px; /* the smallest window the console is made for (see sizes.css) */
   font-family: var(--font);
   font-size: 100%;
   color: var(--ink);

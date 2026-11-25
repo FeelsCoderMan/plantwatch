@@ -1,6 +1,7 @@
 .status {
   display: flex;
-  gap: var(--gap);
+  flex-wrap: wrap;
+  gap: 0 var(--gap);
   font-size: var(--size-small);
   color: var(--graphite);
 }

@@ -1,3 +1,5 @@
+@import "./sizes.css";
+
 /*
  * Design tokens: the only place colours and type sizes are defined.
  * ISA-101 rule: grey is normal; colour appears only when something is wrong.
@@ -18,11 +20,24 @@
   --size-small: 0.875rem;
   --size-body: 1rem;
   --size-label: 1.3125rem;
-  --size-value: 4.5rem;
+  --size-value: clamp(
+    2.75rem,
+    1.6rem + 5.7vw,
+    4.5rem
+  ); /* 44 px at 320 px wide, 72 px from ~490 px */
   --size-axis: 12px; /* Trend axis labels; px because the canvas needs an absolute size */
 
   /* Spacing */
   --gap: 1rem;
   --gap-large: 2rem;
   --edge: 4px; /* width of a state edge on a face */
+  --page-edge: var(--gap-large); /* space between the window's edge and the console */
+  --face-pad: var(--gap-large); /* space inside a face, left and right */
+}
+
+@media (--below-tablet) {
+  :root {
+    --page-edge: var(--gap);
+    --face-pad: var(--gap);
+  }
 }

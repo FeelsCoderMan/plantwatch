@@ -1,0 +1,7 @@
+/*
+ * Size limits: the only place the console's layout widths are defined.
+ * Usable from 320 × 568 CSS px (WCAG 2.2 Reflow) up; below a limit the
+ * layout changes as noted. Import this file where a limit is used.
+ */
+@custom-media --below-tablet (max-width: 40rem); /* 640 px: relay grid 4 → 2, tighter page edge */
+@custom-media --below-phone (max-width: 24rem); /* 384 px: relay grid 2 → 1 */

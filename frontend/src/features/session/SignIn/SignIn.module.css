@@ -2,7 +2,7 @@
   display: grid;
   place-items: center;
   min-height: 100vh;
-  padding: var(--gap-large) var(--gap);
+  padding: var(--gap-large) var(--page-edge);
 }
 
 .card {
@@ -11,7 +11,7 @@
   align-items: flex-start;
   gap: var(--gap);
   width: min(100%, 22rem);
-  padding: var(--gap-large);
+  padding: var(--face-pad);
   background: var(--face);
   border-radius: 2px;
 }

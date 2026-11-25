@@ -7,7 +7,7 @@
 
 .problem {
   flex-basis: 100%;
-  padding: var(--gap) var(--gap-large);
+  padding: var(--gap) var(--face-pad);
   background: var(--fault);
   color: var(--on-fault);
   font-weight: 700;
@@ -19,9 +19,10 @@
 }
 
 .face {
-  flex: 1 1 16rem;
+  flex: 1 1 min(100%, 16rem);
+  min-width: 0;
   max-width: 24rem;
-  padding: var(--gap) var(--gap-large) var(--gap) calc(var(--gap-large) - var(--edge));
+  padding: var(--gap) var(--face-pad) var(--gap) calc(var(--face-pad) - var(--edge));
   background: var(--face);
   border-left: var(--edge) solid transparent;
   border-radius: 2px;

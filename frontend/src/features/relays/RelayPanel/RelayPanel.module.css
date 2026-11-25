@@ -1,3 +1,5 @@
+@import "../../../styles/sizes.css"; /* relative: Lightning CSS resolves @import itself, without the @/ alias */
+
 .panel {
   margin-top: var(--gap-large);
 }
@@ -14,7 +16,7 @@
   gap: var(--gap);
 }
 
-@media (max-width: 40rem) {
+@media (--below-tablet) {
   .grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -89,4 +91,28 @@
   font-size: var(--size-small);
   font-weight: 700;
   color: var(--fault);
+}
+
+/* One column: each tile becomes a row (label, state, button) to stay short. */
+@media (--below-phone) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: calc(var(--gap) / 2);
+  }
+
+  .tile {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--gap);
+    padding: calc(var(--gap) / 2) var(--gap);
+  }
+
+  .label {
+    flex: 1 1 5rem;
+  }
+
+  .failure {
+    flex-basis: 100%;
+  }
 }

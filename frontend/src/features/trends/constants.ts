@@ -10,7 +10,7 @@ export const TREND_HEIGHT_PX = 160;
 export const TREND_Y_TICK_SPACE_PX = 24;
 
 // Narrowest a Trend is drawn when its container hasn't been laid out yet.
-export const TREND_MIN_WIDTH_PX = 280;
+export const TREND_MIN_WIDTH_PX = 200;
 
 // Diameter of the dot marking the crosshair's point, in CSS pixels.
 export const CURSOR_POINT_SIZE_PX = 6;
