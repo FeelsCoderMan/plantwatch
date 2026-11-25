@@ -48,6 +48,7 @@ func runStep(ctx context.Context, log *logger.Logger, step func() error, doneEve
 func all() []*gormigrate.Migration {
 	return []*gormigrate.Migration{
 		createMeasurements(),
+		createUsers(),
 	}
 }
 

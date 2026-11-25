@@ -2,9 +2,11 @@ package store_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
+	"github.com/go-gormigrate/gormigrate/v2"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"gorm.io/gorm"
@@ -16,27 +18,36 @@ import (
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/testutil"
 )
 
+// Up applies the whole chain; Down rolls back only the newest migration (the
+// users table), leaving older ones in place; Up again restores it.
 func TestMigrations_UpDownUp(t *testing.T) {
 	ctx := context.Background()
 	db := connect(t)
-	repo := store.NewMeasurements(db)
+	measurements := store.NewMeasurements(db)
+	users := store.NewUsers(db)
 	batch := []measurement.Measurement{temp(21.5, t0)}
 
 	mustMigrate(t, migrations.Up, db)
-	if err := repo.Record(ctx, batch); err != nil {
+	if err := measurements.Record(ctx, batch); err != nil {
 		t.Fatalf("after up: record: %v", err)
+	}
+	if _, _, err := users.Find(ctx, "viewer"); err != nil {
+		t.Fatalf("after up: find user: %v", err)
 	}
 
 	mustMigrate(t, migrations.Down, db)
-	if err := repo.Record(ctx, batch); err == nil {
-		t.Fatal("after down: record succeeded, but the table should be gone")
+	if _, _, err := users.Find(ctx, "viewer"); err == nil {
+		t.Fatal("after down: find user succeeded, but the users table should be gone")
+	}
+	if err := measurements.Record(ctx, batch); err != nil {
+		t.Fatalf("after down: record: %v (older migrations must stay)", err)
 	}
 
 	mustMigrate(t, migrations.Up, db)
-	if err := repo.Record(ctx, batch); err != nil {
-		t.Fatalf("after up again: record: %v", err)
+	if _, _, err := users.Find(ctx, "viewer"); err != nil {
+		t.Fatalf("after up again: find user: %v", err)
 	}
-	got, err := repo.Latest(ctx)
+	got, err := measurements.Latest(ctx)
 	if err != nil {
 		t.Fatalf("after up again: latest: %v", err)
 	}
@@ -76,7 +87,7 @@ func TestMeasurements_Latest(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
 			repo := store.NewMeasurements(db)
-			emptyMeasurements(t, db)
+			emptyDatabase(t, db)
 			for _, b := range tc.batches {
 				if err := repo.Record(ctx, b); err != nil {
 					t.Fatalf("record: %v", err)
@@ -112,11 +123,21 @@ func mustMigrate(t *testing.T, step func(context.Context, *gorm.DB, *logger.Logg
 	}
 }
 
-// emptyMeasurements gives each case an empty table by rolling the migration
-// back and applying it again, through GORM's migrator, not SQL.
-func emptyMeasurements(t *testing.T, db *store.DB) {
+// emptyDatabase gives a case empty tables: every migration applied, rolled
+// back one by one until none is left, then applied again, all through GORM's
+// migrator, never SQL. It works however long the chain grows.
+func emptyDatabase(t *testing.T, db *store.DB) {
 	t.Helper()
-	mustMigrate(t, migrations.Down, db)
+	mustMigrate(t, migrations.Up, db)
+	for {
+		err := migrations.Down(context.Background(), db.Gorm(), logger.Discard())
+		if errors.Is(err, gormigrate.ErrNoRunMigration) {
+			break
+		}
+		if err != nil {
+			t.Fatalf("migrate down: %v", err)
+		}
+	}
 	mustMigrate(t, migrations.Up, db)
 }
 

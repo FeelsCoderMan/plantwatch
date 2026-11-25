@@ -17,6 +17,15 @@ const (
 	pgxDriverName = "pgx"
 	// measurementsTable holds one row per Measurement.
 	measurementsTable = "measurements"
+	// usersTable holds the Users who can sign in.
+	usersTable = "users"
+)
+
+// Column names of usersTable, for GORM's query builder.
+const (
+	columnUsername     = "username"
+	columnPasswordHash = "password_hash"
+	columnRole         = "role"
 )
 
 // Column names of measurementsTable, for GORM's query builder.
