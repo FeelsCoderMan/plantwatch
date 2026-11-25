@@ -21,9 +21,12 @@ type FaultSwitch interface {
 // GET/PUT /devices/{device}/fault for each Device in faults, by name.
 // Responses follow the backend's rules: the payload on success, error codes
 // on a 400, the status alone otherwise.
-func NewAdmin(faults map[string]FaultSwitch, log *logger.Logger) http.Handler {
-	a := admin{faults: faults}
+func NewAdmin(faults map[string]FaultSwitch, sensor *Sensor, log *logger.Logger) http.Handler {
+	a := admin{faults: faults, sensor: sensor}
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /devices/sensor/temperature", a.getTemperature)
+	mux.HandleFunc("PUT /devices/sensor/temperature", a.putTemperature)
+	mux.HandleFunc("/devices/sensor/temperature", methodNotAllowed)
 	mux.HandleFunc("GET /devices/{device}/fault", a.getFault)
 	mux.HandleFunc("PUT /devices/{device}/fault", a.putFault)
 	mux.HandleFunc("/devices/{device}/fault", methodNotAllowed) // any other method
@@ -33,6 +36,7 @@ func NewAdmin(faults map[string]FaultSwitch, log *logger.Logger) http.Handler {
 
 type admin struct {
 	faults map[string]FaultSwitch
+	sensor *Sensor
 }
 
 // getFault answers with the Device's current Fault.

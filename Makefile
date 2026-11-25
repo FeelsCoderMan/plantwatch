@@ -1,4 +1,4 @@
-.PHONY: env up down fault test backend-test frontend-test lint backend-lint frontend-lint fmt migrate-up migrate-down
+.PHONY: env up down fault temp sweep test backend-test frontend-test lint backend-lint frontend-lint fmt migrate-up migrate-down
 
 GOLANGCI_LINT_IMAGE := golangci/golangci-lint:v2.15.0-alpine
 NODE_IMAGE          := node:22.23.1-alpine3.24
@@ -31,6 +31,19 @@ fault:
 		-d '{"mode":"$(MODE)"$(if $(DELAY_MS),$(comma)"delay_ms":$(DELAY_MS))}' \
 		-w ' (HTTP %{http_code})\n' \
 		http://127.0.0.1:$(SIM_ADMIN_HOST_PORT)/devices/$(DEVICE)/fault
+
+SIM_TEMPERATURE := http://127.0.0.1:$(SIM_ADMIN_HOST_PORT)/devices/sensor/temperature
+
+## temp: drive the simulated temperature: make temp HOLD=31 | RAMP=25 [RATE=0.5] | WALK=1
+temp:
+	@test -n "$(HOLD)$(RAMP)$(WALK)" || { echo "usage: make temp HOLD=31 | RAMP=25 [RATE=0.5] | WALK=1"; exit 2; }
+	@curl -sS -X PUT -H 'Content-Type: application/json' \
+		-d '$(if $(HOLD),{"mode":"hold"$(comma)"value":$(HOLD)},$(if $(RAMP),{"mode":"ramp"$(comma)"to":$(RAMP)$(comma)"per_second":$(or $(RATE),0.5)},{"mode":"walk"}))' \
+		-w ' (HTTP %{http_code})\n' $(SIM_TEMPERATURE)
+
+## sweep: ramp the temperature 25 → 32 → 25 °C across Fan control's Band, then let it walk
+sweep:
+	@SIM_TEMPERATURE=$(SIM_TEMPERATURE) ./scripts/sweep.sh
 
 ## test: run every test, backend and frontend
 test: backend-test frontend-test

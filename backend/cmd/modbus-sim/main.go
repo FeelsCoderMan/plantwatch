@@ -58,7 +58,7 @@ func serveDevices(ctx context.Context, cfg config.Simulator, log *logger.Logger)
 		Handler: sim.NewAdmin(map[string]sim.FaultSwitch{ //nolint:contextcheck // handlers use each request's own context
 			sensorDeviceName: sensorProxy,
 			relayDeviceName:  relayProxy,
-		}, log),
+		}, sensor, log),
 		ReadHeaderTimeout: readHeaderTimeout,
 	}
 

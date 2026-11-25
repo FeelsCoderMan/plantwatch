@@ -52,13 +52,23 @@ const (
 	maxDelay     = 60 * time.Second // longer would only look like a hang
 )
 
+// maxRampRate is the fastest a temperature ramp may move, °C per second:
+// faster than a room ever changes, and Polls a second apart would see
+// little of it.
+const maxRampRate = 5.0
+
 // Admin API fields and error codes (400). Part of the admin API contract.
 const (
-	fieldMode    = "mode"     // the Fault mode
-	fieldDelayMs = "delay_ms" // the delay, in milliseconds
+	fieldMode      = "mode"       // the Fault or drive mode
+	fieldDelayMs   = "delay_ms"   // the delay, in milliseconds
+	fieldValue     = "value"      // a held temperature, °C
+	fieldTo        = "to"         // a ramp's target, °C
+	fieldPerSecond = "per_second" // a ramp's rate, °C per second
 
 	codeRequired     apperror.Code = "required"      // a required field is missing
-	codeInvalidMode  apperror.Code = "invalid_mode"  // not one of none, drop, delay, corrupt
+	codeInvalidMode  apperror.Code = "invalid_mode"  // not a mode the endpoint knows
+	codeOutOfRange   apperror.Code = "out_of_range"  // a temperature outside the Sensor's 18–35 °C
+	codeInvalidRate  apperror.Code = "invalid_rate"  // a ramp rate that isn't positive, or above maxRampRate
 	codeInvalidDelay apperror.Code = "invalid_delay" // outside 1 ms–60 s, or given for a mode that doesn't delay
 	codeInvalidJSON  apperror.Code = "invalid_json"  // the body isn't a JSON object
 )

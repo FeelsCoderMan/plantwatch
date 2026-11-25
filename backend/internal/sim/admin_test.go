@@ -109,7 +109,7 @@ func TestAdminFaults(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			proxy := sim.NewFaultProxy("", "")
 			proxy.SetFault(tc.start)
-			admin := sim.NewAdmin(map[string]sim.FaultSwitch{"sensor": proxy}, logger.Discard())
+			admin := sim.NewAdmin(map[string]sim.FaultSwitch{"sensor": proxy}, sim.NewSensor(sim.SensorState{}), logger.Discard())
 			rec := httptest.NewRecorder()
 
 			admin.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), tc.method, tc.path, strings.NewReader(tc.body)))
