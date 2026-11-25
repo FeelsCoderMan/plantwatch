@@ -2,14 +2,12 @@ package api
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/measurement"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/apperror"
 )
 
 // MeasurementReader reads stored Measurements.
@@ -43,7 +41,7 @@ func (m measurements) history(c *gin.Context) {
 	}
 	found, err := m.store.History(c.Request.Context(), q)
 	if err != nil {
-		respondErr(c, apperror.Internal(fmt.Errorf("measurement history: %w", err)))
+		respondErr(c, err) // the store already says what failed; any non-apperror is a 500
 		return
 	}
 	respond(c, http.StatusOK, toMeasurementResponses(found), nil)
@@ -53,7 +51,7 @@ func (m measurements) history(c *gin.Context) {
 func (m measurements) latest(c *gin.Context) {
 	found, err := m.store.Latest(c.Request.Context())
 	if err != nil {
-		respond(c, http.StatusInternalServerError, nil, fmt.Errorf("latest measurements: %w", err))
+		respondErr(c, err)
 		return
 	}
 	respond(c, http.StatusOK, toMeasurementResponses(found), nil)

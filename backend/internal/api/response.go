@@ -45,11 +45,12 @@ func statusFor(kind apperror.Kind) int {
 // problemsBody is nil unless the error carries problems: one problem is sent
 // as an object, several as an array.
 func problemsBody(err *apperror.Error) any {
-	if only, ok := onlyProblem(err.Problems); ok {
+	problems := err.Problems()
+	if only, ok := onlyProblem(problems); ok {
 		return only
 	}
-	if hasProblems(err.Problems) {
-		return err.Problems
+	if hasProblems(problems) {
+		return problems
 	}
 	return nil
 }

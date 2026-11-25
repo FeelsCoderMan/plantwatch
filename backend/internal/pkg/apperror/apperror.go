@@ -19,16 +19,22 @@ type Problem struct {
 	Code  Code   `json:"error_code"`
 }
 
-// Error is an application failure.
+// Error is an application failure. Only KindInvalid carries problems; the
+// constructors make any other combination impossible.
 type Error struct {
 	Kind     Kind
-	Problems []Problem // only for KindInvalid
+	problems []Problem
 	cause    error
 }
 
-// Invalid reports bad input; each problem names what is wrong.
-func Invalid(problems ...Problem) *Error {
-	return &Error{Kind: KindInvalid, Problems: problems}
+// Invalid reports bad input: at least one problem, each naming what is wrong.
+func Invalid(first Problem, more ...Problem) *Error {
+	return &Error{Kind: KindInvalid, problems: append([]Problem{first}, more...)}
+}
+
+// Problems are the client-safe problems; nil for every kind but KindInvalid.
+func (e *Error) Problems() []Problem {
+	return e.problems
 }
 
 // NotFound reports that the thing asked for does not exist.
@@ -49,7 +55,7 @@ func Internal(cause error) *Error {
 func (e *Error) Error() string {
 	var b strings.Builder
 	b.WriteString(kindNames[e.Kind])
-	for _, p := range e.Problems {
+	for _, p := range e.problems {
 		b.WriteString(" " + p.Field + ":" + string(p.Code))
 	}
 	if e.cause != nil {

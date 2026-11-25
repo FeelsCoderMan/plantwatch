@@ -53,7 +53,7 @@ func requestLogger(log *logger.Logger) gin.HandlerFunc {
 		status := c.Writer.Status()
 		err := requestError(c)
 		fields := []logger.Field{
-			logger.String("request_id", c.GetString(requestIDKey)),
+			logger.String(requestIDKey, c.GetString(requestIDKey)),
 			logger.String("method", c.Request.Method),
 			logger.String("path", routePath(c)),
 			logger.Int("status", status),
