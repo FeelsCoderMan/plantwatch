@@ -2,7 +2,7 @@
 
 An operator console and Go backend for simulated industrial devices on Modbus TCP: live values, relay control and automatic fan control.
 
-> **Status:** early skeleton. The Go backend starts against Postgres, migrates its schema, and serves health probes. The Simulator serves the temperature/humidity Sensor over Modbus TCP, and the backend Polls it every second and stores each Measurement. The React console shows the latest Measurements, refreshed every second. Auth and metrics land in later steps. The full README (architecture, register map, API, credentials, trade-offs) comes with the Core release.
+> **Status:** early skeleton. The Go backend starts against Postgres, migrates its schema, and serves health probes. The Simulator serves the temperature/humidity Sensor over Modbus TCP, and the backend Polls it every second and stores each Measurement. The React console shows the latest Measurements, refreshed every second, each with a 10-minute Trend. Auth and metrics land in later steps. The full README (architecture, register map, API, credentials, trade-offs) comes with the Core release.
 
 ## Run it
 
@@ -33,8 +33,23 @@ The backend uses host port 18080 rather than 8080, because 8080 is often already
 | `GET /healthz` | 200 while the process is up (never checks dependencies) |
 | `GET /readyz` | 200 when the database answers, 503 otherwise |
 | `GET /api/measurements/latest` | The newest Measurement per Device and Quantity, e.g. `[{"device":"sensor","quantity":"temperature","value":26.4,"unit":"°C","measured_at":"…"}]`; `[]` before the first Poll (unauthenticated until auth lands) |
+| `GET /api/measurements?from=&to=[&device=][&quantity=]` | Every Measurement in `[from, to)` (RFC 3339; both required; at most 1 hour), oldest first, same shape as `/latest`; unauthenticated until auth lands |
 
-Responses carry their meaning in the status code. Error details are logged, never sent to the client.
+**Response rules.** A success returns the payload and nothing else. A failure returns its status code. When the status alone can't say what went wrong (a `400`), the body adds **error codes, never messages**: one problem is an object, several are an array.
+
+```json
+{"field": "to", "error_code": "invalid_timestamp"}
+[{"field": "from", "error_code": "invalid_timestamp"}, {"field": "to", "error_code": "required"}]
+```
+
+| Error code (400) | Meaning |
+|---|---|
+| `required` | A required parameter is missing (`field` names it) |
+| `invalid_timestamp` | A time isn't RFC 3339 (`field` names it) |
+| `window_not_increasing` | `from` is not before `to` |
+| `window_too_long` | The window is longer than 1 hour |
+
+Every other failure (`404`, `500`, `503`, …) is the status code alone. Error details are logged, never sent to the client. Every response carries an **`X-Request-ID`**, the caller's own if it's safe to log, otherwise a generated one. The same ID appears as `request_id` on the request's single `http_request` log record.
 
 ## Simulator
 
@@ -88,6 +103,8 @@ The design follows **ISA-101**, the standard for "high-performance" control-room
 | Backend answered with an error | Red banner naming the status, e.g. "The backend answered with an error (500)" |
 | Malformed answer | Red banner; the data is rejected at the boundary and never shown as `NaN` |
 | Nothing measured yet | "Waiting for the first measurement from the sensor." |
+
+Under each value is its **Trend**: the last 10 minutes as one plain line (uPlot). It's back-filled from history when the page opens, then extended with every new value. **Gaps stay gaps:** if more than 3 s pass between two Measurements, the line breaks instead of bridging the missing time. When updates stop, an amber bar marks "now" at the Trend's right edge. Hovering, or focusing a Trend and using ← / →, reads a value and its time. Each Trend also carries a text summary for screen readers (count, time span, range, gaps). Failure text comes from one table in the console, looked up by status or error code, never taken from the response.
 
 The typeface is **B612** (designed for Airbus cockpit displays), bundled with the app so the console needs no third-party request. The frontend uses **TypeScript 6.0**, not 7.0, because typescript-eslint doesn't support 7 yet.
 
