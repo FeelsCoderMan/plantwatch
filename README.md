@@ -2,7 +2,7 @@
 
 An operator console and Go backend for simulated industrial devices on Modbus TCP: live values, relay control and automatic fan control.
 
-> **Status:** early skeleton. The Go backend starts against Postgres, migrates its schema, and serves health probes. The Simulator serves the temperature/humidity Sensor over Modbus TCP, and the backend Polls it every second and stores each Measurement. The backend pushes every Poll to the React console over a WebSocket; the console shows the latest Measurements, each with a 10-minute Trend, and each Device's status. The Simulator can inject Faults (dropped connections, delays, malformed frames) and the backend reports each Device as Online, Degraded or Offline, recovering by itself. Users sign in (a viewer and an operator), and every route checks the specific Capability it needs. Metrics land in a later step. The full README (architecture, register map, API, credentials, trade-offs) comes with the Core release.
+> **Status:** early skeleton. The Go backend starts against Postgres, migrates its schema, and serves health probes. The Simulator serves the temperature/humidity Sensor over Modbus TCP, and the backend Polls it every second and stores each Measurement. The backend pushes every Poll to the React console over a WebSocket; the console shows the latest Measurements, each with a 10-minute Trend, and each Device's status. The Simulator can inject Faults (dropped connections, delays, malformed frames) and the backend reports each Device as Online, Degraded or Offline, recovering by itself. Users sign in (a viewer and an operator), and every route checks the specific Capability it needs. An operator switches the relay card's 8 Channels, each switch confirmed by reading it back, and every control action and Device status change is kept in an Event log shown live. Metrics land in a later step. The full README (architecture, register map, API, credentials, trade-offs) comes with the Core release.
 
 ## Run it
 
@@ -23,7 +23,7 @@ docker compose up     # or: make up (rebuilds images first)
 | `frontend` | **13000** (`FRONTEND_HOST_PORT`) | The operator console (React, served by nginx, which proxies `/api` to the backend) |
 | `backend` | **18080** (`BACKEND_HOST_PORT`) | Go HTTP server |
 | `postgres` | 5432 on `127.0.0.1` only (`POSTGRES_HOST_PORT`) | Device database, published for local inspection |
-| `modbus-sim` | 5020 on `127.0.0.1` only (`MODBUS_SENSOR_HOST_PORT`) | The Simulator: the Sensor over Modbus TCP, through its fault proxy |
+| `modbus-sim` | 5020 and 5021 on `127.0.0.1` only (`MODBUS_SENSOR_HOST_PORT`, `MODBUS_RELAY_HOST_PORT`) | The Simulator: the Sensor and the relay card over Modbus TCP, each through its own fault proxy |
 | `modbus-sim` admin API | 8081 on `127.0.0.1` only (`SIM_ADMIN_HOST_PORT`) | Fault injection, a test and demo tool (see [Faults](#faults)); not behind nginx, unauthenticated |
 | `migrate` | — | One-shot: applies migrations, then exits; `backend` starts only if it succeeds |
 
@@ -39,7 +39,10 @@ The backend uses host port 18080 rather than 8080, because 8080 is often already
 | `GET /api/measurements/latest` | `read:sensor` | The newest Measurement per Device and Quantity, e.g. `[{"device":"sensor","quantity":"temperature","value":26.4,"unit":"°C","measured_at":"…"}]`; `[]` before the first Poll |
 | `GET /api/measurements?from=&to=[&device=][&quantity=]` | `read:sensor` | Every Measurement in `[from, to)` (RFC 3339; both required; at most 1 hour), oldest first, same shape as `/latest` |
 | `GET /api/devices` | `read:device_status` | Every Device's health: `[{"device":"sensor","status":"offline","last_seen":"…","last_error":"timeout","last_error_at":"…"}]`. `status` is `unknown`, `online`, `degraded` or `offline`; `last_seen` is null until the first successful Poll; `last_error`/`last_error_at` are null until the first failure and kept after recovery |
-| `GET /api/ws` | `read:sensor` + `read:device_status` | WebSocket of live updates: every Poll as one text message, `{"type":"measurements","data":[…]}`, each element shaped like `/latest`'s. Each Device status change is pushed as `{"type":"device_status","data":{…}}`, shaped like one `/api/devices` element. Other `type`s are reserved for events; clients ignore types they don't know |
+| `GET /api/relays` | `read:relay` | Every Channel's last read state: `[{"channel":1,"label":"Fan 1","on":true},…]`; `on` is null while the relay card isn't Online |
+| `POST /api/relays/{channel}` | `write:relay` | Switch Channel 1–8: `{"on":true}`. The backend writes the coil, reads it back, and answers only the confirmed `{"channel","label","on"}`. Failures: `502` with `relay_unreachable`, `relay_rejected` or `readback_mismatch`; `404` for no such Channel. Each attempt is recorded as an Event |
+| `GET /api/events?limit=` | `read:events` | The newest Events (default 50, 1–200), newest first: `[{"id","at","type","actor","device","details":{…}}]` |
+| `GET /api/ws` | `read:sensor` + `read:device_status` + `read:relay` + `read:events` | WebSocket of live updates: every Poll as one text message, `{"type":"measurements","data":[…]}`, each element shaped like `/latest`'s. Each Device status change is pushed as `{"type":"device_status","data":{…}}`, shaped like one `/api/devices` element; changed relay states as `{"type":"relay_states","data":[…]}`, shaped like `/api/relays`; each new Event as `{"type":"event","data":{…}}`, shaped like one `/api/events` element. Clients ignore types they don't know |
 
 ### Test credentials and Capabilities
 
@@ -72,7 +75,16 @@ Known limits: signing out clears the cookie but the token itself stays valid unt
 | `invalid_timestamp` | A time isn't RFC 3339 (`field` names it) |
 | `window_not_increasing` | `from` is not before `to` |
 | `window_too_long` | The window is longer than 1 hour |
-| `invalid_json` | A request body isn't the JSON object expected (sign-in) |
+| `invalid_json` | A request body isn't the JSON object expected |
+| `invalid_limit` | `limit` isn't a number from 1 to 200 (`field`: `limit`) |
+
+| Relay error code (`502`) | Meaning |
+|---|---|
+| `relay_unreachable` | The relay card didn't answer, or too slowly |
+| `relay_rejected` | The relay card refused the write (a Modbus exception) |
+| `readback_mismatch` | The card answered, but reading the coil back shows the old state |
+
+**Event types.** Each Event has an Actor (a username, or `system`) and `details` by type: `relay_switched` `{channel, label, on}`; `relay_switch_failed` `{channel, label, wanted, error_code}`; `device_status_changed` `{from, to, last_error}` (Actor `system`). Events are kept forever. An operator's Event is written within the request; status Events go through a bounded queue (64), so a slow database never delays a Poll.
 
 | Device error code (`last_error`) | Meaning |
 |---|---|
@@ -109,8 +121,11 @@ A background ticker updates the values under a lock; the Modbus server reads the
 |---|---|---|---|---|---|---|
 | Sensor | `MODBUS_SENSOR_PORT` (5020) | `MODBUS_SENSOR_UNIT_ID` (1) | Input register | 0 | Temperature | °C × 10, signed 16-bit two's complement (−12.3 °C → `0xFF85`) |
 | Sensor | 〃 | 〃 | Input register | 1 | Humidity | % RH × 10, unsigned |
+| Relay card | `MODBUS_RELAY_PORT` (5021) | `MODBUS_RELAY_UNIT_ID` (2) | Coil | 0–7 | Channels 1–8 | 1 = on, 0 = off; all off when the Simulator starts |
 
 The Sensor's **specified range** is −40 to 125 °C and 0 to 100 % RH. A reading outside it can't be a real measurement: the backend counts that Poll as failed (`out_of_range`) and stores nothing from it.
+
+Channel labels come from `RELAY_LABELS` in `backend/.env` (exactly 8, separated by commas, Channel 1 first): rename there and restart, no code change. The backend Polls the relay card every second like the Sensor, so it has its own Device status and a change made elsewhere (e.g. `mbpoll`) shows within a second.
 
 Reading an address outside the map returns `illegal data address`. Asking for an object type the Device doesn't have (coils, discrete inputs, holding registers) returns `illegal function`.
 
@@ -127,6 +142,7 @@ Each Device's public port is a **fault-injecting TCP proxy** in front of its Mod
 
 ```sh
 make fault MODE=drop              # fault the Sensor (DEVICE=sensor is the default)
+make fault DEVICE=relay_card MODE=drop
 make fault MODE=delay DELAY_MS=300
 make fault MODE=none              # clear it
 curl -s 127.0.0.1:8081/devices/sensor/fault                     # read the current Fault
@@ -161,6 +177,8 @@ The design follows **ISA-101**, the standard for "high-performance" control-room
 
 | State | What you see |
 |---|---|
+| Relays | One tile per Channel: label, a filled square and "On" or an empty one and "Off" (no green: on is normal), "Unknown" while the card isn't Online. "Turn on"/"Turn off" switches it; "Switching…" until the card confirms, and the tile changes only then. A failure stays in the tile, e.g. "Couldn't switch: the relay card didn't answer." Without `write:relay` the buttons are disabled and the section says "Your account can view relays but not switch them." |
+| Events | The newest 50, newest first, as sentences: "operator turned Fan 1 on", "Sensor went Offline: No answer within the time limit."; failures in red |
 | Not signed in | A sign-in card in the middle of the page: Username, Password, "Sign in". A refusal says only "Wrong username or password." |
 | Session ended (expired or refused) | Back to the sign-in form with "Your session has ended. Sign in again." |
 | Normal | Values in large type with their unit and the time they were measured; status line "Receiving live updates" |
