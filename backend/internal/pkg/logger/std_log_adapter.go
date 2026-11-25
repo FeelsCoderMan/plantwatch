@@ -8,7 +8,7 @@ import (
 
 // AsStdLogger adapts l for third-party code that only accepts a standard
 // *log.Logger. The result is an adapter, not a second logger: every line it
-// receives becomes one record of l under event, and it writes nothing itself.
+// receives becomes one info record of l under event, and it writes nothing itself.
 func (l *Logger) AsStdLogger(event Event) *log.Logger {
 	return log.New(stdLogAdapter{log: l, event: event}, "", 0)
 }

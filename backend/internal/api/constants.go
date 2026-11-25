@@ -1,7 +1,6 @@
 package api
 
 import (
-	"net/http"
 	"regexp"
 	"time"
 
@@ -27,14 +26,6 @@ const (
 	codeWindowNotIncreasing apperror.Code = "window_not_increasing" // from is not before to
 	codeWindowTooLong       apperror.Code = "window_too_long"       // the window is longer than maxHistorySpan
 )
-
-// kindStatus is the HTTP status for each failure kind.
-var kindStatus = map[apperror.Kind]int{
-	apperror.KindInternal:    http.StatusInternalServerError,
-	apperror.KindInvalid:     http.StatusBadRequest,
-	apperror.KindNotFound:    http.StatusNotFound,
-	apperror.KindUnavailable: http.StatusServiceUnavailable,
-}
 
 // Request IDs.
 const (

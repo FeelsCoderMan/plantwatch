@@ -25,6 +25,14 @@ func Any(key string, value any) Field { return Field{slog.Any(key, value)} }
 // Err builds the standard "error" field.
 func Err(err error) Field { return Field{slog.Any("error", err)} }
 
+// WithErr adds an Err field to fields when err is not nil.
+func WithErr(fields []Field, err error) []Field {
+	if err == nil {
+		return fields
+	}
+	return append(fields, Err(err))
+}
+
 func attrs(fields []Field) []slog.Attr {
 	out := make([]slog.Attr, len(fields))
 	for i, f := range fields {

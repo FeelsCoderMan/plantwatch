@@ -14,12 +14,11 @@ import (
 func parseHistoryQuery(c *gin.Context) (measurement.HistoryQuery, error) {
 	from, fromProblem := requiredTime(c, "from")
 	to, toProblem := requiredTime(c, "to")
-	problems := present(fromProblem, toProblem)
-	if bothParsed(fromProblem, toProblem) {
-		problems = windowProblems(from, to)
+	if err := apperror.InvalidIf(fromProblem, toProblem); err != nil {
+		return measurement.HistoryQuery{}, err
 	}
-	if first, rest, ok := splitProblems(problems); ok {
-		return measurement.HistoryQuery{}, apperror.Invalid(first, rest...)
+	if err := apperror.InvalidIf(windowProblem(from, to)); err != nil {
+		return measurement.HistoryQuery{}, err
 	}
 	return measurement.HistoryQuery{
 		Device:   measurement.Device(c.Query("device")),
@@ -42,37 +41,14 @@ func requiredTime(c *gin.Context, param string) (time.Time, *apperror.Problem) {
 	return t.UTC(), nil
 }
 
-// bothParsed reports whether both times came through without a problem.
-func bothParsed(fromProblem, toProblem *apperror.Problem) bool {
-	return fromProblem == nil && toProblem == nil
-}
-
-// present collects the problems that actually occurred, in order.
-func present(candidates ...*apperror.Problem) []apperror.Problem {
-	var out []apperror.Problem
-	for _, p := range candidates {
-		if p != nil {
-			out = append(out, *p)
-		}
-	}
-	return out
-}
-
-// splitProblems returns the first problem and the rest; ok is false when none.
-func splitProblems(problems []apperror.Problem) (first apperror.Problem, rest []apperror.Problem, ok bool) {
-	if !hasProblems(problems) {
-		return apperror.Problem{}, nil, false
-	}
-	return problems[0], problems[1:], true
-}
-
-// windowProblems checks the pair of times: from before to, span within the maximum.
-func windowProblems(from, to time.Time) []apperror.Problem {
+// windowProblem checks the pair of times: from before to, span within the maximum.
+func windowProblem(from, to time.Time) *apperror.Problem {
 	switch {
 	case !from.Before(to):
-		return []apperror.Problem{{Code: codeWindowNotIncreasing}}
+		return &apperror.Problem{Code: codeWindowNotIncreasing}
 	case to.Sub(from) > maxHistorySpan:
-		return []apperror.Problem{{Code: codeWindowTooLong}}
+		return &apperror.Problem{Code: codeWindowTooLong}
+	default:
+		return nil
 	}
-	return nil
 }

@@ -32,6 +32,21 @@ func Invalid(first Problem, more ...Problem) *Error {
 	return &Error{Kind: KindInvalid, problems: append([]Problem{first}, more...)}
 }
 
+// InvalidIf reports bad input for every candidate that is a problem, in
+// order; it is nil when every candidate is nil.
+func InvalidIf(candidates ...*Problem) error {
+	var problems []Problem
+	for _, p := range candidates {
+		if p != nil {
+			problems = append(problems, *p)
+		}
+	}
+	if len(problems) == 0 {
+		return nil
+	}
+	return &Error{Kind: KindInvalid, problems: problems}
+}
+
 // Problems are the client-safe problems; nil for every kind but KindInvalid.
 func (e *Error) Problems() []Problem {
 	return e.problems

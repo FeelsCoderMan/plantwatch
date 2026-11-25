@@ -6,6 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/httpx"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/apperror"
 )
 
@@ -31,41 +32,7 @@ func respondErr(c *gin.Context, err error) {
 		respond(c, http.StatusInternalServerError, nil, err)
 		return
 	}
-	respond(c, statusFor(appErr.Kind), problemsBody(appErr), err)
-}
-
-// statusFor maps a failure kind to its HTTP status.
-func statusFor(kind apperror.Kind) int {
-	if status, ok := kindStatus[kind]; ok {
-		return status
-	}
-	return http.StatusInternalServerError
-}
-
-// problemsBody is nil unless the error carries problems: one problem is sent
-// as an object, several as an array.
-func problemsBody(err *apperror.Error) any {
-	problems := err.Problems()
-	if only, ok := onlyProblem(problems); ok {
-		return only
-	}
-	if hasProblems(problems) {
-		return problems
-	}
-	return nil
-}
-
-// hasProblems reports whether any problem was recorded.
-func hasProblems(problems []apperror.Problem) bool {
-	return len(problems) > 0
-}
-
-// onlyProblem returns the single problem when there is exactly one.
-func onlyProblem(problems []apperror.Problem) (apperror.Problem, bool) {
-	if len(problems) != 1 {
-		return apperror.Problem{}, false
-	}
-	return problems[0], true
+	respond(c, httpx.StatusFor(appErr.Kind), httpx.ProblemsBody(appErr), err)
 }
 
 // abort is respond for middleware: it also stops the handler chain.

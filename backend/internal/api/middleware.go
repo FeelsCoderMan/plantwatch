@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/httpx"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
 )
 
@@ -60,12 +61,12 @@ func requestLogger(log *logger.Logger) gin.HandlerFunc {
 			logger.Duration("duration", time.Since(start)),
 		}
 		switch {
-		case isServerError(status):
+		case httpx.IsServerError(status):
 			log.Error(ctx, eventHTTPRequest, "http request failed", err, fields...)
-		case isClientError(status):
-			log.Warn(ctx, eventHTTPRequest, "http request rejected", withError(fields, err)...)
+		case httpx.IsClientError(status):
+			log.Warn(ctx, eventHTTPRequest, "http request rejected", logger.WithErr(fields, err)...)
 		case err != nil: // a success status, but it ended badly (e.g. a WebSocket client dropped)
-			log.Warn(ctx, eventHTTPRequest, "http request ended with error", withError(fields, err)...)
+			log.Warn(ctx, eventHTTPRequest, "http request ended with error", logger.WithErr(fields, err)...)
 		default:
 			log.Info(ctx, eventHTTPRequest, "http request", fields...)
 		}
@@ -85,16 +86,6 @@ func notFound(c *gin.Context) {
 	respond(c, http.StatusNotFound, nil, nil)
 }
 
-// isServerError reports whether status is in the 5xx class.
-func isServerError(status int) bool {
-	return status >= http.StatusInternalServerError
-}
-
-// isClientError reports whether status is in the 4xx class.
-func isClientError(status int) bool {
-	return status >= http.StatusBadRequest && status < http.StatusInternalServerError
-}
-
 // routePath is the matched route template (e.g. /api/relays/:ch), or the raw
 // path when no route matched, so unknown-route records still say what was asked.
 func routePath(c *gin.Context) string {
@@ -102,12 +93,4 @@ func routePath(c *gin.Context) string {
 		return route
 	}
 	return c.Request.URL.Path
-}
-
-// withError adds err to fields when there is one.
-func withError(fields []logger.Field, err error) []logger.Field {
-	if err == nil {
-		return fields
-	}
-	return append(fields, logger.Err(err))
 }
