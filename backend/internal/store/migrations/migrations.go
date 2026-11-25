@@ -49,6 +49,7 @@ func all() []*gormigrate.Migration {
 	return []*gormigrate.Migration{
 		createMeasurements(),
 		createUsers(),
+		createEvents(),
 	}
 }
 

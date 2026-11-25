@@ -19,6 +19,14 @@ const (
 	measurementsTable = "measurements"
 	// usersTable holds the Users who can sign in.
 	usersTable = "users"
+	// eventsTable holds the Event log.
+	eventsTable = "events"
+)
+
+// Column names of eventsTable, for GORM's query builder.
+const (
+	columnID = "id" // the Event's row ID, a tiebreak for equal times
+	columnAt = "at" // when the Event happened
 )
 
 // Column names of usersTable, for GORM's query builder.

@@ -19,33 +19,34 @@ import (
 )
 
 // Up applies the whole chain; Down rolls back only the newest migration (the
-// users table), leaving older ones in place; Up again restores it.
+// events table), leaving older ones in place; Up again restores it.
 func TestMigrations_UpDownUp(t *testing.T) {
 	ctx := context.Background()
 	db := connect(t)
 	measurements := store.NewMeasurements(db)
 	users := store.NewUsers(db)
+	events := store.NewEvents(db)
 	batch := []measurement.Measurement{temp(21.5, t0)}
 
 	mustMigrate(t, migrations.Up, db)
-	if err := measurements.Record(ctx, batch); err != nil {
-		t.Fatalf("after up: record: %v", err)
-	}
-	if _, _, err := users.Find(ctx, "viewer"); err != nil {
-		t.Fatalf("after up: find user: %v", err)
+	if _, err := events.Recent(ctx, 1); err != nil {
+		t.Fatalf("after up: recent events: %v", err)
 	}
 
 	mustMigrate(t, migrations.Down, db)
-	if _, _, err := users.Find(ctx, "viewer"); err == nil {
-		t.Fatal("after down: find user succeeded, but the users table should be gone")
+	if _, err := events.Recent(ctx, 1); err == nil {
+		t.Fatal("after down: reading events succeeded, but the events table should be gone")
+	}
+	if _, _, err := users.Find(ctx, "viewer"); err != nil {
+		t.Fatalf("after down: find user: %v (older migrations must stay)", err)
 	}
 	if err := measurements.Record(ctx, batch); err != nil {
 		t.Fatalf("after down: record: %v (older migrations must stay)", err)
 	}
 
 	mustMigrate(t, migrations.Up, db)
-	if _, _, err := users.Find(ctx, "viewer"); err != nil {
-		t.Fatalf("after up again: find user: %v", err)
+	if _, err := events.Recent(ctx, 1); err != nil {
+		t.Fatalf("after up again: recent events: %v", err)
 	}
 	got, err := measurements.Latest(ctx)
 	if err != nil {
