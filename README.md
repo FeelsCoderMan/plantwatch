@@ -2,7 +2,7 @@
 
 An operator console and Go backend for simulated industrial devices on Modbus TCP: live values, relay control and automatic fan control.
 
-> **Status:** early skeleton. The Go backend starts against Postgres, migrates its schema, and serves health probes. The Simulator serves the temperature/humidity Sensor over Modbus TCP, and the backend Polls it every second and stores each Measurement. The backend pushes every Poll to the React console over a WebSocket; the console shows the latest Measurements, each with a 10-minute Trend. Auth and metrics land in later steps. The full README (architecture, register map, API, credentials, trade-offs) comes with the Core release.
+> **Status:** early skeleton. The Go backend starts against Postgres, migrates its schema, and serves health probes. The Simulator serves the temperature/humidity Sensor over Modbus TCP, and the backend Polls it every second and stores each Measurement. The backend pushes every Poll to the React console over a WebSocket; the console shows the latest Measurements, each with a 10-minute Trend, and each Device's status. The Simulator can inject Faults (dropped connections, delays, malformed frames) and the backend reports each Device as Online, Degraded or Offline, recovering by itself. Auth and metrics land in later steps. The full README (architecture, register map, API, credentials, trade-offs) comes with the Core release.
 
 ## Run it
 
@@ -23,7 +23,8 @@ docker compose up     # or: make up (rebuilds images first)
 | `frontend` | **13000** (`FRONTEND_HOST_PORT`) | The operator console (React, served by nginx, which proxies `/api` to the backend) |
 | `backend` | **18080** (`BACKEND_HOST_PORT`) | Go HTTP server |
 | `postgres` | 5432 on `127.0.0.1` only (`POSTGRES_HOST_PORT`) | Device database, published for local inspection |
-| `modbus-sim` | 5020 on `127.0.0.1` only (`MODBUS_SENSOR_HOST_PORT`) | The Simulator: the Sensor over Modbus TCP |
+| `modbus-sim` | 5020 on `127.0.0.1` only (`MODBUS_SENSOR_HOST_PORT`) | The Simulator: the Sensor over Modbus TCP, through its fault proxy |
+| `modbus-sim` admin API | 8081 on `127.0.0.1` only (`SIM_ADMIN_HOST_PORT`) | Fault injection, a test and demo tool (see [Faults](#faults)); not behind nginx, unauthenticated |
 | `migrate` | — | One-shot: applies migrations, then exits; `backend` starts only if it succeeds |
 
 The backend uses host port 18080 rather than 8080, because 8080 is often already taken on development machines. Change it in `backend/.env`.
@@ -34,7 +35,8 @@ The backend uses host port 18080 rather than 8080, because 8080 is often already
 | `GET /readyz` | 200 when the database answers, 503 otherwise |
 | `GET /api/measurements/latest` | The newest Measurement per Device and Quantity, e.g. `[{"device":"sensor","quantity":"temperature","value":26.4,"unit":"°C","measured_at":"…"}]`; `[]` before the first Poll (unauthenticated until auth lands) |
 | `GET /api/measurements?from=&to=[&device=][&quantity=]` | Every Measurement in `[from, to)` (RFC 3339; both required; at most 1 hour), oldest first, same shape as `/latest`; unauthenticated until auth lands |
-| `GET /api/ws` | WebSocket of live updates: every Poll as one text message, `{"type":"measurements","data":[…]}`, each element shaped like `/latest`'s. Other `type`s are reserved for device status and events; clients ignore types they don't know. Unauthenticated until auth lands |
+| `GET /api/devices` | Every Device's health: `[{"device":"sensor","status":"offline","last_seen":"…","last_error":"timeout","last_error_at":"…"}]`. `status` is `unknown`, `online`, `degraded` or `offline`; `last_seen` is null until the first successful Poll; `last_error`/`last_error_at` are null until the first failure and kept after recovery. Unauthenticated until auth lands |
+| `GET /api/ws` | WebSocket of live updates: every Poll as one text message, `{"type":"measurements","data":[…]}`, each element shaped like `/latest`'s. Each Device status change is pushed as `{"type":"device_status","data":{…}}`, shaped like one `/api/devices` element. Other `type`s are reserved for events; clients ignore types they don't know. Unauthenticated until auth lands |
 
 **Response rules.** A success returns the payload and nothing else. A failure returns its status code. When the status alone can't say what went wrong (a `400`), the body adds **error codes, never messages**: one problem is an object, several are an array.
 
@@ -49,6 +51,14 @@ The backend uses host port 18080 rather than 8080, because 8080 is often already
 | `invalid_timestamp` | A time isn't RFC 3339 (`field` names it) |
 | `window_not_increasing` | `from` is not before `to` |
 | `window_too_long` | The window is longer than 1 hour |
+
+| Device error code (`last_error`) | Meaning |
+|---|---|
+| `timeout` | No answer within `MODBUS_REQUEST_TIMEOUT` |
+| `connection_failed` | Couldn't connect, or the connection was dropped mid-request |
+| `malformed_response` | The answer wasn't a valid Modbus response |
+| `modbus_exception` | The Device answered with a Modbus exception |
+| `out_of_range` | A value outside the Device's specified range (see [Register map](#register-map)) |
 
 Every other failure (`404`, `500`, `503`, …) is the status code alone. Error details are logged, never sent to the client. Every response carries an **`X-Request-ID`**, the caller's own if it's safe to log, otherwise a generated one. The same ID appears as `request_id` on the request's single `http_request` log record.
 
@@ -78,7 +88,30 @@ A background ticker updates the values under a lock; the Modbus server reads the
 | Sensor | `MODBUS_SENSOR_PORT` (5020) | `MODBUS_SENSOR_UNIT_ID` (1) | Input register | 0 | Temperature | °C × 10, signed 16-bit two's complement (−12.3 °C → `0xFF85`) |
 | Sensor | 〃 | 〃 | Input register | 1 | Humidity | % RH × 10, unsigned |
 
+The Sensor's **specified range** is −40 to 125 °C and 0 to 100 % RH. A reading outside it can't be a real measurement: the backend counts that Poll as failed (`out_of_range`) and stores nothing from it.
+
 Reading an address outside the map returns `illegal data address`. Asking for an object type the Device doesn't have (coils, discrete inputs, holding registers) returns `illegal function`.
+
+### Faults
+
+Each Device's public port is a **fault-injecting TCP proxy** in front of its Modbus server, so Faults are real bytes on the wire, not odd values. The admin API switches one Device's Fault:
+
+| Mode | What the proxy does | What the backend records |
+|---|---|---|
+| `none` | Passes everything through | — |
+| `drop` | Closes the connection instead of answering | `connection_failed` |
+| `delay` | Holds each response back by `delay_ms` (default 2000, allowed 1–60000) | `timeout` once it exceeds the 500 ms request timeout; a short delay is just a slow Device |
+| `corrupt` | Breaks each response's function code, so the frame is detectably malformed (Modbus TCP has no checksum, so altered data bytes would read as plausible wrong values) | `malformed_response` |
+
+```sh
+make fault MODE=drop              # fault the Sensor (DEVICE=sensor is the default)
+make fault MODE=delay DELAY_MS=300
+make fault MODE=none              # clear it
+curl -s 127.0.0.1:8081/devices/sensor/fault                     # read the current Fault
+curl -s -X PUT 127.0.0.1:8081/devices/sensor/fault -d '{"mode":"corrupt"}'
+```
+
+The admin API follows the same response rules as the backend: the Fault as `{"mode":"delay","delay_ms":2000}` on success; on a `400`, error codes `required` / `invalid_mode` (field `mode`), `invalid_delay` (field `delay_ms`: out of range, or given for a mode that doesn't delay) or `invalid_json`; `404` for an unknown Device.
 
 ## Assumptions
 
@@ -86,7 +119,9 @@ Reading an address outside the map returns `illegal data address`. Asking for an
 
 ## Polling
 
-The backend keeps one long-lived Modbus connection per Device and Polls it every `MODBUS_POLL_INTERVAL` (1 s). Each Poll reads the Device's registers in one request, bounded by `MODBUS_REQUEST_TIMEOUT` (500 ms). The values become Measurements that share one timestamp, the backend's UTC clock when the read completed. A failed Poll is logged (`device_poll_failed`), and the connection is reopened on the next Poll. Reconnecting is bounded by the same timeout. The library's own connect would wait up to 5 s, so the backend checks reachability first.
+The backend keeps one long-lived Modbus connection per Device and Polls it every `MODBUS_POLL_INTERVAL` (1 s). Each Poll reads the Device's registers in one request, bounded by `MODBUS_REQUEST_TIMEOUT` (500 ms). The values become Measurements that share one timestamp, the backend's UTC clock when the read completed. A failed Poll closes the connection, which is reopened on the next attempt; reconnecting is bounded by the same timeout. The library's own connect would wait up to 5 s, so the backend checks reachability first.
+
+**Device status.** Every Poll's outcome updates its Device's status: **Unknown** until the first Poll finishes; **Online** after any successful Poll; **Degraded** after a failed one; **Offline** after 3 failed Polls in a row. One success brings a Device straight back to Online. While a Device's Polls keep failing, the wait before the next attempt starts at the poll interval and doubles up to **10 s**, jittered; a success resets it, so a cleared Fault is noticed within about 10 s. Each status change is logged once (`device_status_changed`: a warning when Degraded or Offline, info on recovery, with the error) and pushed live; individual failed Polls are only logged at debug level. Status lives in memory: after a restart every Device starts Unknown and settles within one Poll.
 
 Pollers hand each Poll's Measurements over a bounded queue to a single recorder that writes them to Postgres. **Polling never waits for storage:** if the database falls behind and the queue (64 Polls) is full, that Poll's Measurements are dropped with a `measurements_dropped` warning rather than delaying the next Poll. On shutdown the pollers stop first, then the recorder writes whatever is still queued.
 
@@ -105,14 +140,15 @@ The design follows **ISA-101**, the standard for "high-performance" control-room
 | State | What you see |
 |---|---|
 | Normal | Values in large type with their unit and the time they were measured; status line "Receiving live updates" |
+| Device strip | One line per Device above the instruments: its name, status and "Last seen" time; plain grey when Online, "Waiting for the first poll" when Unknown, an amber "Degraded" or red "Offline" chip with the reason (e.g. "No answer within the time limit.") otherwise |
 | Live connection lost | Status line in red: "Live updates lost, reconnecting"; the last values stay and turn Stale by age |
-| Stale (a Measurement older than 3 s) | Amber edge and a "Stale" tag; the value dims |
+| Stale (a Measurement older than 3 s, or its Device isn't Online) | Amber edge and a "Stale" tag; the value dims |
 | Backend unreachable or too slow (2 s limit) | Red banner: "Can't reach the backend. Showing values from …"; the last values stay and turn Stale by age |
 | Backend answered with an error | Red banner naming the status, e.g. "The backend answered with an error (500)" |
 | Malformed answer | Red banner; the data is rejected at the boundary and never shown as `NaN` |
 | Nothing measured yet | "Waiting for the first measurement from the sensor." |
 
-Under each value is its **Trend**: the last 10 minutes as one plain line (uPlot). It's back-filled from history on every (re)connect, then extended with every pushed value. **Gaps stay gaps:** if more than 3 s pass between two Measurements, the line breaks instead of bridging the missing time. When updates stop, an amber bar marks "now" at the Trend's right edge. That happens when that Quantity's latest value turns Stale, the same rule as its Stale tag. If the history back-fill fails, the Trend says so and fills from live values instead. Hovering, or focusing a Trend and using ← / →, reads a value and its time. Each Trend also carries a text summary for screen readers (count, time span, range, gaps). Failure text comes from one table in the console, looked up by status or error code, never taken from the response.
+Under each value is its **Trend**: the last 10 minutes as one plain line (uPlot). It's back-filled from history on every (re)connect (with every Device's status), then extended with every pushed value. **Gaps stay gaps:** if more than 3 s pass between two Measurements, the line breaks instead of bridging the missing time. When updates stop, an amber bar marks "now" at the Trend's right edge. That happens when that Quantity's latest value turns Stale, the same rule as its Stale tag. If the history back-fill fails, the Trend says so and fills from live values instead. Hovering, or focusing a Trend and using ← / →, reads a value and its time. Each Trend also carries a text summary for screen readers (count, time span, range, gaps). Failure text comes from one table in the console, looked up by status or error code, never taken from the response.
 
 The typeface is **B612** (designed for Airbus cockpit displays), bundled with the app so the console needs no third-party request. The frontend uses **TypeScript 6.0**, not 7.0, because typescript-eslint doesn't support 7 yet.
 
@@ -124,6 +160,7 @@ The typeface is **B612** (designed for Airbus cockpit displays), bundled with th
 | `make up` / `make down` | Build and start / stop the stack |
 | `make test` | Every test: `backend-test` (`go test -race`, incl. database tests against a throwaway Postgres; Docker required, `go test -short` skips them) and `frontend-test` (Vitest) |
 | `make lint` | `backend-lint` (golangci-lint) and `frontend-lint` (type-check, ESLint, Prettier) |
+| `make fault MODE=…` | Inject a Fault into a simulated Device (`DEVICE=sensor`, optional `DELAY_MS`); `MODE=none` clears it (see [Faults](#faults)) |
 | `make fmt` | `gofmt` the backend |
 | `make migrate-up` / `make migrate-down` | Apply pending migrations / roll back the last one |
 
