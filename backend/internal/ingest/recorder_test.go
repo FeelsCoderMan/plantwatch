@@ -52,7 +52,7 @@ func TestRecorder(t *testing.T) {
 			close(in)
 
 			returned := make(chan struct{})
-			go func() { ingest.NewRecorder(store, logger.Discard()).Run(ctx, in); close(returned) }()
+			go func() { ingest.NewRecorder(store, nopPublisher{}, logger.Discard()).Run(ctx, in); close(returned) }()
 			select {
 			case <-returned:
 			case <-time.After(runDeadline):
@@ -93,3 +93,8 @@ func (f *fakeStore) Record(ctx context.Context, batch []measurement.Measurement)
 	f.recorded = append(f.recorded, batch)
 	return nil
 }
+
+// nopPublisher accepts every batch and does nothing with it.
+type nopPublisher struct{}
+
+func (nopPublisher) Publish([]measurement.Measurement) error { return nil }

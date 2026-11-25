@@ -14,24 +14,42 @@ type Store interface {
 	Record(ctx context.Context, batch []measurement.Measurement) error
 }
 
-// Recorder writes every batch it receives to a Store.
+// Publisher hands batches of Measurements to live subscribers. It must not
+// wait for them: a slow subscriber can't hold up storage.
+type Publisher interface {
+	Publish(batch []measurement.Measurement) error
+}
+
+// Recorder publishes every batch it receives, then writes it to a Store.
 type Recorder struct {
-	store Store
-	log   *logger.Logger
+	store     Store
+	publisher Publisher
+	log       *logger.Logger
 }
 
-// NewRecorder returns a Recorder writing to store.
-func NewRecorder(store Store, log *logger.Logger) *Recorder {
-	return &Recorder{store: store, log: log}
+// NewRecorder returns a Recorder publishing to publisher and writing to store.
+func NewRecorder(store Store, publisher Publisher, log *logger.Logger) *Recorder {
+	return &Recorder{store: store, publisher: publisher, log: log}
 }
 
-// Run writes each batch from in until in is closed. Batches still queued when
-// ctx is cancelled are written anyway, each under a fresh deadline, so a clean
-// shutdown doesn't lose the last Polls (ADR 0007). A failed write is logged
-// and the next batch is tried.
+// Run publishes, then writes, each batch from in until in is closed.
+// Publishing first puts a Poll on screen without waiting for the database.
+// Batches still queued when ctx is cancelled are written anyway, each under a
+// fresh deadline, so a clean shutdown doesn't lose the last Polls (ADR 0007).
+// A failed write is logged and the next batch is tried.
 func (r *Recorder) Run(ctx context.Context, in <-chan []measurement.Measurement) {
 	for batch := range in {
+		r.publish(ctx, batch)
 		r.write(ctx, batch)
+	}
+}
+
+// publish hands one batch to live subscribers; a failure is logged and the
+// batch is still stored.
+func (r *Recorder) publish(ctx context.Context, batch []measurement.Measurement) {
+	if err := r.publisher.Publish(batch); err != nil {
+		r.log.Error(ctx, eventPublishFailed, "publishing measurements failed", err,
+			logger.Int("measurements", len(batch)))
 	}
 }
 

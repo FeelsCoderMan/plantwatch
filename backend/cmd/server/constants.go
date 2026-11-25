@@ -10,6 +10,10 @@ import (
 // new ones are dropped (ADR 0007): about a minute at a 1 s poll interval.
 const measurementBuffer = 64
 
+// liveQueueSize is how many messages may wait for one live connection before
+// it is dropped as too slow; it then reconnects and back-fills.
+const liveQueueSize = 64
+
 // readHeaderTimeout bounds how long a client may take to send request headers (Slowloris guard).
 const readHeaderTimeout = 5 * time.Second
 

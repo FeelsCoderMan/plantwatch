@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"os"
 	"os/signal"
@@ -13,8 +14,8 @@ import (
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/bootstrap"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/config"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/realtime"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/server"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/store"
 )
 
 func main() {
@@ -37,25 +38,32 @@ func run() int {
 	}
 	defer closeDB()
 
-	stopIngest := startIngest(ctx, cfg.Modbus, db, log)
+	hub := realtime.NewHub(liveQueueSize)
+	stopIngest := startIngest(ctx, cfg.Modbus, db, api.NewMeasurementPublisher(hub), log)
 	defer stopIngest() // runs before closeDB, so the recorder's last writes still reach the database
 
-	if err := serve(ctx, cfg.HTTP, db, log); err != nil {
+	if err := serve(ctx, cfg.HTTP, handlerGroups(db, hub), hub.Shutdown, log); err != nil {
 		log.Error(ctx, eventServerFailed, "server stopped with error", err)
 		return bootstrap.ExitFailure
 	}
 	return bootstrap.ExitOK
 }
 
-// serve runs the HTTP API until ctx is cancelled.
-func serve(ctx context.Context, httpCfg config.HTTP, db *store.DB, log *logger.Logger) error {
+// serve runs the HTTP API until ctx is cancelled, then closes the live
+// connections with closeLive: http.Server.Shutdown neither closes nor waits
+// for WebSockets, so they are told to close and waited for, within the same
+// shutdown time limit.
+func serve(ctx context.Context, httpCfg config.HTTP, groups []api.HandlerGroup, closeLive func(context.Context) error, log *logger.Logger) error {
 	srv := &http.Server{
 		Addr:              httpCfg.ListenAddr(),
-		Handler:           api.NewRouter(log, handlerGroups(db)...), //nolint:contextcheck // handlers use each request's own context
+		Handler:           api.NewRouter(log, groups...), //nolint:contextcheck // handlers use each request's own context
 		ReadHeaderTimeout: readHeaderTimeout,
 	}
 	log.Info(ctx, eventServerStarted, "http server listening", logger.Int("port", httpCfg.Port))
-	if err := server.Run(ctx, srv, httpCfg.ShutdownTimeout); err != nil {
+	runErr := server.Run(ctx, srv, httpCfg.ShutdownTimeout)
+	liveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), httpCfg.ShutdownTimeout)
+	defer cancel()
+	if err := errors.Join(runErr, closeLive(liveCtx)); err != nil {
 		return err
 	}
 	log.Info(ctx, eventServerStopped, "shut down cleanly")

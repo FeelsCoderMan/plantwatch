@@ -13,10 +13,11 @@ import (
 )
 
 // startIngest starts one poller per Device and the recorder, connected by a
-// bounded channel (ADR 0007). The returned stop waits for the pollers to stop
+// bounded channel (ADR 0007). The recorder publishes each batch to live
+// connections before storing it. The returned stop waits for the pollers to stop
 // (they stop when ctx is cancelled), closes the channel, and waits for the
 // recorder to drain it, in that order.
-func startIngest(ctx context.Context, modbus config.Modbus, db *store.DB, log *logger.Logger) (stop func()) {
+func startIngest(ctx context.Context, modbus config.Modbus, db *store.DB, live ingest.Publisher, log *logger.Logger) (stop func()) {
 	batches := make(chan []measurement.Measurement, measurementBuffer)
 
 	var pollers sync.WaitGroup
@@ -26,7 +27,7 @@ func startIngest(ctx context.Context, modbus config.Modbus, db *store.DB, log *l
 
 	var recorder sync.WaitGroup
 	recorder.Go(func() {
-		ingest.NewRecorder(store.NewMeasurements(db), log).Run(ctx, batches)
+		ingest.NewRecorder(store.NewMeasurements(db), live, log).Run(ctx, batches)
 	})
 
 	return func() {
