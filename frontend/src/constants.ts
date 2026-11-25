@@ -4,6 +4,18 @@ export const LATEST_MEASUREMENTS_PATH = "/api/measurements/latest";
 // Where Measurement history is served: ?from=&to= (RFC 3339), oldest first.
 export const MEASUREMENT_HISTORY_PATH = "/api/measurements";
 
+// Where live updates are pushed: a WebSocket, same origin (nginx proxies it).
+export const LIVE_PATH = "/api/ws";
+
+// The live message type that carries a batch of Measurements.
+export const LIVE_TYPE_MEASUREMENTS = "measurements";
+
+// Reconnect backoff after the live connection is lost: the first retry waits
+// about RECONNECT_INITIAL_MS, each later one twice as long, up to
+// RECONNECT_MAX_MS; every wait is jittered so many consoles don't retry at once.
+export const RECONNECT_INITIAL_MS = 500;
+export const RECONNECT_MAX_MS = 10_000;
+
 // Milliseconds in a second, and in a minute.
 export const MS_PER_SECOND = 1_000;
 export const MS_PER_MINUTE = 60 * MS_PER_SECOND;
@@ -20,7 +32,8 @@ export const QUANTITY_LABELS: Readonly<Record<string, string>> = {
   humidity: "Humidity",
 };
 
-// How often the console asks for the latest Measurements: the backend's poll interval.
+// The backend's poll interval: how often new Measurements arrive, and how
+// often age-based labels (Stale) are refreshed.
 export const REFRESH_INTERVAL_MS = MS_PER_SECOND;
 
 // A request slower than this counts as the backend being unreachable.

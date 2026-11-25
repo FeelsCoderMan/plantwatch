@@ -21,3 +21,14 @@ export const SETTLE_MS = 5 * REFRESH_MS + REQUEST_TIMEOUT_MS;
 
 // How often the steady-screen check looks.
 export const SAMPLE_EVERY_MS = 10;
+
+// The close code the backend sends when it drops a console ("going away").
+export const CLOSE_GOING_AWAY = 1001;
+
+// Short reconnect backoff, so reconnecting tests stay quick.
+export const RECONNECT_INITIAL_MS = 20;
+export const RECONNECT_MAX_MS = 80;
+
+// A slow back-fill answer that still beats REQUEST_TIMEOUT_MS, so a push can
+// arrive before it.
+export const BACK_FILL_DELAY_MS = REQUEST_TIMEOUT_MS / 2;

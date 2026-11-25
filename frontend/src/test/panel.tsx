@@ -1,9 +1,13 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { http, HttpResponse, type HttpResponseResolver } from "msw";
+import { StatusLine } from "@/app/StatusLine/StatusLine";
+import { LiveProvider } from "@/features/live/LiveProvider/LiveProvider";
+import { liveOptions } from "@/features/live/liveFeed";
 import { MeasurementsPanel } from "@/features/measurements/MeasurementsPanel/MeasurementsPanel";
 import {
   NOW,
+  RECONNECT_INITIAL_MS,
+  RECONNECT_MAX_MS,
   REFRESH_MS,
   REQUEST_TIMEOUT_MS,
   SAMPLE_EVERY_MS,
@@ -40,8 +44,8 @@ export function startAt() {
   vi.setSystemTime(NOW);
 }
 
-// serveInOrder answers successive /latest requests with responses in order,
-// then keeps repeating the last one. History answers with `history`: a list
+// serveInOrder answers successive /latest requests (one per back-fill) with
+// responses in order, then keeps repeating the last one. History answers with `history`: a list
 // of Measurements (empty by default) or a resolver, e.g. a failure.
 export function serveInOrder(
   responses: HttpResponseResolver[],
@@ -60,16 +64,19 @@ export function serveInOrder(
   );
 }
 
-export function renderPanel() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+const options = liveOptions(REQUEST_TIMEOUT_MS, {
+  initialMs: RECONNECT_INITIAL_MS,
+  maxMs: RECONNECT_MAX_MS,
+});
+
+// renderConsole renders the status line and the panel on one live connection,
+// with test timings. The backend must be faked first (serveInOrder, serveLive).
+export function renderConsole() {
   render(
-    <QueryClientProvider client={client}>
-      <MeasurementsPanel
-        refreshIntervalMs={REFRESH_MS}
-        requestTimeoutMs={REQUEST_TIMEOUT_MS}
-        staleAfterMs={STALE_AFTER_MS}
-      />
-    </QueryClientProvider>,
+    <LiveProvider options={options}>
+      <StatusLine />
+      <MeasurementsPanel refreshIntervalMs={REFRESH_MS} staleAfterMs={STALE_AFTER_MS} />
+    </LiveProvider>,
   );
 }
 
@@ -135,6 +142,6 @@ function isLeaf(el: Element | null): el is Element {
 }
 
 // nthOrLast returns items[n], or the last item once n runs past the end.
-function nthOrLast<T>(items: T[], n: number): T | undefined {
+export function nthOrLast<T>(items: T[], n: number): T | undefined {
   return items[Math.min(n, items.length - 1)];
 }

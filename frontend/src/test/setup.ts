@@ -28,6 +28,7 @@ afterEach(() => {
   cleanup();
   server.resetHandlers();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 afterAll(() => {
   server.close();

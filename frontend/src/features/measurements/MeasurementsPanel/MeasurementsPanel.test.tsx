@@ -1,10 +1,11 @@
 import { delay, HttpResponse, type HttpResponseResolver } from "msw";
 import { FRESH, OLD } from "@/test/constants";
+import { serveLive } from "@/test/live";
 import {
   byText,
   expectScreen,
   humidity,
-  renderPanel,
+  renderConsole,
   serveInOrder,
   startAt,
   temperature,
@@ -12,7 +13,7 @@ import {
 
 type Case = {
   name: string;
-  responses: HttpResponseResolver[]; // served in order; the last one repeats
+  responses: HttpResponseResolver[]; // the latest values' back-fill answers, in order; the last repeats
   shows: string[];
   hides?: string[];
   transient?: boolean; // a passing state: don't require it to hold steady
@@ -35,14 +36,6 @@ const cases: Case[] = [
     name: "a Measurement older than the stale threshold is marked Stale",
     responses: [() => HttpResponse.json([temperature(24.1, OLD), humidity(51.3, FRESH)])],
     shows: ["24.1", "Stale", "Measured 10:41:50", "51.3"],
-  },
-  {
-    name: "backend lost after answering: banner, last values kept and marked Stale",
-    responses: [
-      () => HttpResponse.json([temperature(26.5, FRESH), humidity(54, FRESH)]),
-      () => HttpResponse.error(),
-    ],
-    shows: ["Can't reach the backend. Showing values from 10:42:06.", "26.5", "54.0", "Stale"],
   },
   {
     name: "backend never reachable: banner only",
@@ -98,8 +91,9 @@ describe("MeasurementsPanel", () => {
   it.each(cases)("$name", async ({ responses, shows, hides = [], transient = false }) => {
     startAt();
     serveInOrder(responses);
+    serveLive();
 
-    renderPanel();
+    renderConsole();
 
     await expectScreen(byText, shows, hides, transient);
   });

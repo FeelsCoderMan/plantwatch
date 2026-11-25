@@ -1,9 +1,10 @@
 import { HttpResponse, type HttpResponseResolver } from "msw";
 import { FRESH } from "@/test/constants";
+import { serveLive } from "@/test/live";
 import {
   byTextOrLabel,
   expectScreen,
-  renderPanel,
+  renderConsole,
   serveInOrder,
   startAt,
   temperature,
@@ -11,7 +12,8 @@ import {
 
 // The Trend is drawn on a canvas; tests read what it shows through its text
 // alternative (caption) and its Caution mark's accessible label. It is rendered
-// through the panel, which is where its data comes from.
+// through the console, which is where its data comes from. Live behaviour
+// (pushes, the Caution mark on disconnect) is tested with the live flow.
 type TrendCase = {
   name: string;
   history: object[] | HttpResponseResolver;
@@ -34,7 +36,7 @@ const trendCases: TrendCase[] = [
     ],
   },
   {
-    name: "appends each new polled value",
+    name: "adds the back-filled latest value to the history",
     history: [temperature(25, "2026-11-25T10:42:04Z"), temperature(25.5, "2026-11-25T10:42:05Z")],
     responses: [() => HttpResponse.json([temperature(26, FRESH)])],
     shows: [
@@ -51,12 +53,6 @@ const trendCases: TrendCase[] = [
     ],
     responses: [() => HttpResponse.json([temperature(20.3, "2026-11-25T10:41:01Z")])],
     shows: ["Gap from 10:40:01 to 10:41:00."],
-  },
-  {
-    name: "updates stopping shows the Caution mark",
-    history: [temperature(26, FRESH)],
-    responses: [() => HttpResponse.json([temperature(26, FRESH)]), () => HttpResponse.error()],
-    shows: ["Temperature updates stopped at 10:42:06"],
   },
   {
     name: "no Caution mark while updates arrive",
@@ -91,8 +87,9 @@ describe("Trend", () => {
   it.each(trendCases)("$name", async ({ history, responses, shows, hides = [] }) => {
     startAt();
     serveInOrder(responses, history);
+    serveLive();
 
-    renderPanel();
+    renderConsole();
 
     await expectScreen(byTextOrLabel, shows, hides);
   });

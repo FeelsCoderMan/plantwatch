@@ -28,5 +28,9 @@ export const errorCodesJson = z
   .union([problemJson, z.array(problemJson)])
   .transform((body) => (Array.isArray(body) ? body : [body]).map((p) => p.error_code));
 
+// One message on the live WebSocket: `type` says what `data` holds. Types
+// other than "measurements" are reserved for later (device status, events).
+export const liveMessageJson = z.object({ type: z.string(), data: z.unknown() });
+
 // Measurement is one timestamped value of one Quantity reported by one Device.
 export type Measurement = z.output<typeof measurementJson>;
