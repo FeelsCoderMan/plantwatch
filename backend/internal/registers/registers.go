@@ -47,3 +47,15 @@ func DecodeSensor(regs []uint16) (SensorValues, error) {
 		Humidity:    DecodeHumidity(regs[SensorHumidity]),
 	}, nil
 }
+
+// InSpecifiedRange reports whether every value lies within the Sensor's
+// specified measuring range, edges included.
+func (v SensorValues) InSpecifiedRange() bool {
+	return within(v.Temperature, sensorMinTemperature, sensorMaxTemperature) &&
+		within(v.Humidity, sensorMinHumidity, sensorMaxHumidity)
+}
+
+// within reports whether lo ≤ x ≤ hi.
+func within(x, lo, hi float64) bool {
+	return x >= lo && x <= hi
+}

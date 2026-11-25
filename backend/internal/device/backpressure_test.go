@@ -14,7 +14,7 @@ func TestSensorPoller_FullChannelDropsInsteadOfBlocking(t *testing.T) {
 	out := make(chan []measurement.Measurement, 1)
 	out <- []measurement.Measurement{} // placeholder: the channel starts full
 
-	runPoller(t, device.Endpoint{Host: "127.0.0.1", Port: testutil.SplitPort(t, addr), UnitID: simUnitID}, out)
+	runPoller(t, device.Endpoint{Host: "127.0.0.1", Port: testutil.SplitPort(t, addr), UnitID: simUnitID}, out, sensorBoard())
 	time.Sleep(fullFor) // several Polls happen while nobody reads
 
 	<-out // make room

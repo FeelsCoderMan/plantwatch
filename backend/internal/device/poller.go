@@ -5,6 +5,7 @@ package device
 import (
 	"context"
 	"fmt"
+	"math/rand/v2"
 	"net"
 	"strconv"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/measurement"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/registers"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/wait"
 )
 
 // Endpoint is where a Device listens and the unit ID it answers to.
@@ -29,47 +31,55 @@ type PollTiming struct {
 	Timeout  time.Duration
 }
 
-// SensorPoller Polls the Sensor and sends each Poll's batch to out. It never
-// blocks on out: a full channel drops the batch (ADR 0007).
+// SensorPoller Polls the Sensor, sends each Poll's batch to out and reports
+// each Poll's outcome to the board. It never blocks on out: a full channel
+// drops the batch (ADR 0007).
 type SensorPoller struct {
 	endpoint Endpoint
 	timing   PollTiming
 	out      chan<- []measurement.Measurement
+	board    *StatusBoard
 	log      *logger.Logger
 }
 
 // NewSensorPoller returns a poller for the Sensor at endpoint; call Run.
-func NewSensorPoller(endpoint Endpoint, timing PollTiming, out chan<- []measurement.Measurement, log *logger.Logger) *SensorPoller {
-	return &SensorPoller{endpoint: endpoint, timing: timing, out: out, log: log}
+func NewSensorPoller(endpoint Endpoint, timing PollTiming, out chan<- []measurement.Measurement, board *StatusBoard, log *logger.Logger) *SensorPoller {
+	return &SensorPoller{endpoint: endpoint, timing: timing, out: out, board: board, log: log}
 }
 
-// Run Polls immediately and then every Interval until ctx is cancelled, then
-// closes the connection.
+// Run Polls immediately, then again after the wait the Sensor's health asks
+// for (the interval while healthy, backing off while failing), until ctx is
+// cancelled; then it closes the connection.
 func (p *SensorPoller) Run(ctx context.Context) {
-	conn := newConnection(p.endpoint, p.timing.Timeout)
+	conn := newConnection(p.endpoint, p.timing.Timeout, p.log)
 	defer conn.close()
 
-	ticker := time.NewTicker(p.timing.Interval)
-	defer ticker.Stop()
 	for {
-		p.poll(ctx, conn)
-		select {
-		case <-ctx.Done():
+		started := time.Now()
+		health := p.poll(ctx, conn)
+		pause := time.Until(started.Add(health.NextPollIn(p.timing.Interval, rand.Float64)))
+		if !wait.For(ctx, pause) {
 			return
-		case <-ticker.C:
 		}
 	}
 }
 
-// poll reads the Sensor once and hands the batch on, or logs why it couldn't.
-func (p *SensorPoller) poll(ctx context.Context, conn *connection) {
+// poll reads the Sensor once, hands the batch on, and records the outcome.
+// A Poll cut short by shutdown says nothing about the Sensor, so it isn't
+// recorded; Run is about to return anyway.
+func (p *SensorPoller) poll(ctx context.Context, conn *connection) Health {
 	values, err := p.read(ctx, conn)
-	if err != nil {
-		p.log.Warn(ctx, eventDevicePollFailed, "poll failed",
-			logger.String("device", string(measurement.DeviceSensor)), logger.Err(err))
-		return
+	at := time.Now().UTC()
+	if isShuttingDown(ctx) {
+		return Health{}
 	}
-	p.handOn(ctx, sensorBatch(values, time.Now().UTC()))
+	if err != nil {
+		p.log.Debug(ctx, eventDevicePollFailed, "poll failed",
+			logger.String("device", string(measurement.DeviceSensor)), logger.Err(err))
+		return p.board.Record(ctx, measurement.DeviceSensor, PollOutcome{At: at, Err: errorCode(err), Cause: err})
+	}
+	p.handOn(ctx, sensorBatch(values, at))
+	return p.board.Record(ctx, measurement.DeviceSensor, PollOutcome{At: at})
 }
 
 // read fetches and decodes the Sensor's register block.
@@ -78,7 +88,19 @@ func (p *SensorPoller) read(ctx context.Context, conn *connection) (registers.Se
 	if err != nil {
 		return registers.SensorValues{}, err
 	}
-	return registers.DecodeSensor(regs)
+	values, err := registers.DecodeSensor(regs)
+	if err != nil {
+		return registers.SensorValues{}, fmt.Errorf("%w: %w", errMalformed, err)
+	}
+	if !values.InSpecifiedRange() {
+		return registers.SensorValues{}, fmt.Errorf("%w: %+v", errOutOfRange, values)
+	}
+	return values, nil
+}
+
+// isShuttingDown reports whether the poller has been asked to stop.
+func isShuttingDown(ctx context.Context) bool {
+	return ctx.Err() != nil
 }
 
 // handOn sends batch without blocking; a full channel drops it (ADR 0007).
@@ -104,18 +126,19 @@ func sensorBatch(v registers.SensorValues, at time.Time) []measurement.Measureme
 type connection struct {
 	endpoint Endpoint
 	timeout  time.Duration
+	log      *logger.Logger
 	client   *modbus.ModbusClient
 }
 
-func newConnection(endpoint Endpoint, timeout time.Duration) *connection {
-	return &connection{endpoint: endpoint, timeout: timeout}
+func newConnection(endpoint Endpoint, timeout time.Duration, log *logger.Logger) *connection {
+	return &connection{endpoint: endpoint, timeout: timeout, log: log}
 }
 
 // readInputRegisters reads quantity input registers from addr, (re)opening
 // the connection first if needed. Any failure closes it.
 func (c *connection) readInputRegisters(ctx context.Context, addr, quantity uint16) ([]uint16, error) {
 	if err := c.ensureOpen(ctx); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", errConnect, err)
 	}
 	regs, err := c.client.ReadRegisters(addr, quantity, modbus.INPUT_REGISTER)
 	if err != nil {
@@ -140,6 +163,7 @@ func (c *connection) ensureOpen(ctx context.Context) error {
 	client, err := modbus.NewClient(&modbus.ClientConfiguration{
 		URL:     "tcp://" + addr,
 		Timeout: c.timeout,
+		Logger:  logger.Discard().AsStdLogger(eventModbusClient), // every failure it reports is returned to us and logged once by us
 	})
 	if err != nil {
 		return fmt.Errorf("create modbus client: %w", err)

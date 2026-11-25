@@ -37,7 +37,7 @@ func TestSensorPoller_Poll(t *testing.T) {
 			out := make(chan []measurement.Measurement, 1)
 			before := time.Now().UTC()
 
-			runPoller(t, device.Endpoint{Host: "127.0.0.1", Port: testutil.SplitPort(t, addr), UnitID: tc.pollUnitID}, out)
+			runPoller(t, device.Endpoint{Host: "127.0.0.1", Port: testutil.SplitPort(t, addr), UnitID: tc.pollUnitID}, out, sensorBoard())
 
 			got, ok := receive(out, 3*pollInterval)
 			if tc.want == nil {
@@ -57,12 +57,13 @@ func TestSensorPoller_Poll(t *testing.T) {
 	}
 }
 
-// runPoller runs a Sensor poller against ep, feeding out, until the test ends.
-func runPoller(t *testing.T, ep device.Endpoint, out chan<- []measurement.Measurement) {
+// runPoller runs a Sensor poller against ep, feeding out and reporting to
+// board, until the test ends.
+func runPoller(t *testing.T, ep device.Endpoint, out chan<- []measurement.Measurement, board *device.StatusBoard) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	poller := device.NewSensorPoller(ep, device.PollTiming{Interval: pollInterval, Timeout: requestTimeout}, out, logger.Discard())
+	poller := device.NewSensorPoller(ep, device.PollTiming{Interval: pollInterval, Timeout: requestTimeout}, out, board, logger.Discard())
 	go func() { poller.Run(ctx); close(done) }()
 	t.Cleanup(func() { cancel(); <-done })
 }

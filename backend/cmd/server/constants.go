@@ -3,6 +3,7 @@ package main
 import (
 	"time"
 
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/measurement"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
 )
 
@@ -13,6 +14,10 @@ const measurementBuffer = 64
 // liveQueueSize is how many messages may wait for one live connection before
 // it is dropped as too slow; it then reconnects and back-fills.
 const liveQueueSize = 64
+
+// polledDevices are the Devices the backend Polls, in the order
+// GET /api/devices lists them.
+var polledDevices = []measurement.Device{measurement.DeviceSensor}
 
 // readHeaderTimeout bounds how long a client may take to send request headers (Slowloris guard).
 const readHeaderTimeout = 5 * time.Second

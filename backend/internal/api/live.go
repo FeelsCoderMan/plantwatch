@@ -9,6 +9,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/gin-gonic/gin"
 
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/device"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/measurement"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/realtime"
 )
@@ -39,23 +40,32 @@ func (l live) RegisterHandler(r gin.IRouter) {
 	r.GET("/api/ws", l.stream)
 }
 
-// MeasurementPublisher encodes each batch of Measurements once and hands the
-// bytes to every live connection.
-type MeasurementPublisher struct {
+// LivePublisher encodes each live message once and hands the bytes to every
+// live connection. Each message's data is shaped like the matching REST answer.
+type LivePublisher struct {
 	out BytePublisher
 }
 
-// NewMeasurementPublisher returns a MeasurementPublisher sending to out.
-func NewMeasurementPublisher(out BytePublisher) *MeasurementPublisher {
-	return &MeasurementPublisher{out: out}
+// NewLivePublisher returns a LivePublisher sending to out.
+func NewLivePublisher(out BytePublisher) *LivePublisher {
+	return &LivePublisher{out: out}
 }
 
-// Publish sends batch as {"type":"measurements","data":[…]}, each element
-// shaped like the REST answer.
-func (p *MeasurementPublisher) Publish(batch []measurement.Measurement) error {
-	msg, err := json.Marshal(liveMessage{Type: liveTypeMeasurements, Data: toMeasurementResponses(batch)})
+// Publish sends batch as {"type":"measurements","data":[…]}.
+func (p *LivePublisher) Publish(batch []measurement.Measurement) error {
+	return p.send(liveTypeMeasurements, toMeasurementResponses(batch))
+}
+
+// PublishStatus sends a Device's new health as {"type":"device_status","data":{…}}.
+func (p *LivePublisher) PublishStatus(h device.Health) error {
+	return p.send(liveTypeDeviceStatus, toDeviceResponse(h))
+}
+
+// send encodes one message and publishes it.
+func (p *LivePublisher) send(typ string, data any) error {
+	msg, err := json.Marshal(liveMessage{Type: typ, Data: data})
 	if err != nil {
-		return fmt.Errorf("encode live measurements: %w", err)
+		return fmt.Errorf("encode live %s: %w", typ, err)
 	}
 	p.out.Publish(msg)
 	return nil

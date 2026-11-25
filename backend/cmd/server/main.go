@@ -13,6 +13,7 @@ import (
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/api"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/bootstrap"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/config"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/device"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/realtime"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/server"
@@ -39,10 +40,12 @@ func run() int {
 	defer closeDB()
 
 	hub := realtime.NewHub(liveQueueSize)
-	stopIngest := startIngest(ctx, cfg.Modbus, db, api.NewMeasurementPublisher(hub), log)
+	live := api.NewLivePublisher(hub)
+	board := device.NewStatusBoard(polledDevices, live, log)
+	stopIngest := startIngest(ctx, cfg.Modbus, db, board, live, log)
 	defer stopIngest() // runs before closeDB, so the recorder's last writes still reach the database
 
-	if err := serve(ctx, cfg.HTTP, handlerGroups(db, hub), hub.Shutdown, log); err != nil {
+	if err := serve(ctx, cfg.HTTP, handlerGroups(db, hub, board), hub.Shutdown, log); err != nil {
 		log.Error(ctx, eventServerFailed, "server stopped with error", err)
 		return bootstrap.ExitFailure
 	}

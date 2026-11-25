@@ -21,16 +21,16 @@ func TestSensorPoller_StopsAndClosesItsConnectionOnCancel(t *testing.T) {
 	out := make(chan []measurement.Measurement, 1)
 	ctx, cancel := context.WithCancel(context.Background())
 	poller := device.NewSensorPoller(device.Endpoint{Host: "127.0.0.1", Port: testutil.SplitPort(t, proxyAddr), UnitID: simUnitID},
-		device.PollTiming{Interval: pollInterval, Timeout: requestTimeout}, out, logger.Discard())
+		device.PollTiming{Interval: pollInterval, Timeout: requestTimeout}, out, sensorBoard(), logger.Discard())
 	done := make(chan struct{})
 	go func() { poller.Run(ctx); close(done) }()
+	t.Cleanup(func() { cancel(); <-done }) // even if the test fails early; before the proxy's cleanup
 
 	if _, ok := receive(out, 3*pollInterval); !ok {
 		t.Fatal("poller never delivered a batch")
 	}
-	if got := openConns(); got != 1 {
-		t.Fatalf("while polling: want 1 open connection, got %d", got)
-	}
+	// The reachability probe's own short connection may still be closing.
+	waitFor(t, shutdownDeadline, func() bool { return openConns() == 1 }, "while polling: want exactly 1 open connection")
 
 	cancel()
 	select {

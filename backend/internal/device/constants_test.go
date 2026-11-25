@@ -21,3 +21,16 @@ const unreachableHost = "10.255.255.1"
 // unreachableDeadline is how soon Run must stop when cancelled mid-connect:
 // a few request timeouts, far below the library's fixed 5 s connect timeout.
 const unreachableDeadline = 4 * requestTimeout
+
+// Fault delays: one well past requestTimeout, one well within it.
+const (
+	longDelay  = 5 * requestTimeout
+	shortDelay = requestTimeout / 8
+)
+
+// statusWait is how long a test waits for a Poll to change a Device's status.
+const statusWait = 2 * time.Second
+
+// faultHold is how long a test keeps a Device faulted after it went Offline:
+// several retries at the backoff the test's short interval gives.
+const faultHold = 20 * pollInterval
