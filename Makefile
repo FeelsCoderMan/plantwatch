@@ -1,4 +1,4 @@
-.PHONY: env up down test backend-test frontend-test lint backend-lint frontend-lint fmt migrate-up migrate-down
+.PHONY: env up down fault test backend-test frontend-test lint backend-lint frontend-lint fmt migrate-up migrate-down
 
 GOLANGCI_LINT_IMAGE := golangci/golangci-lint:v2.15.0-alpine
 NODE_IMAGE          := node:22.23.1-alpine3.24
@@ -18,6 +18,19 @@ up:
 ## down: stop the stack
 down:
 	docker compose down
+
+# The Simulator's admin API on the host: SIM_ADMIN_HOST_PORT from backend/.env, else 8081.
+SIM_ADMIN_HOST_PORT ?= $(or $(shell sed -n 's/^SIM_ADMIN_HOST_PORT=//p' backend/.env 2>/dev/null),8081)
+DEVICE ?= sensor
+comma := ,
+
+## fault: inject a Fault into a simulated Device: make fault MODE=drop|delay|corrupt|none [DEVICE=sensor] [DELAY_MS=2000]
+fault:
+	@test -n "$(MODE)" || { echo "usage: make fault MODE=drop|delay|corrupt|none [DEVICE=sensor] [DELAY_MS=2000]"; exit 2; }
+	@curl -sS -X PUT -H 'Content-Type: application/json' \
+		-d '{"mode":"$(MODE)"$(if $(DELAY_MS),$(comma)"delay_ms":$(DELAY_MS))}' \
+		-w ' (HTTP %{http_code})\n' \
+		http://127.0.0.1:$(SIM_ADMIN_HOST_PORT)/devices/$(DEVICE)/fault
 
 ## test: run every test, backend and frontend
 test: backend-test frontend-test

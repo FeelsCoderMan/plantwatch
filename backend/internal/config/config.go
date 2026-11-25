@@ -41,6 +41,7 @@ type Simulator struct {
 	Log        Log
 	Sensor     ModbusDevice
 	SensorTick time.Duration // how often the Sensor's random walk steps
+	AdminPort  int           // where the admin API (Fault injection) listens
 }
 
 // ModbusDevice is where one Device listens and which unit ID it answers to.
@@ -129,6 +130,7 @@ func readSimulator(r *env.Reader) Simulator {
 		Log:        readLog(r),
 		Sensor:     readSensorDevice(r),
 		SensorTick: env.Parse(r, "SIM_SENSOR_TICK", env.PositiveDuration),
+		AdminPort:  env.Parse(r, "SIM_ADMIN_PORT", env.Port),
 	}
 }
 

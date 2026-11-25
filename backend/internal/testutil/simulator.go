@@ -13,19 +13,45 @@ import (
 // the test ends. It returns the address.
 func StartSensorSimulator(t *testing.T, unitID uint8) string {
 	t.Helper()
-	addr := FreeAddr(t)
-	sensor := sim.NewSensor(sim.SensorState{Temperature: sim.SensorStartTemperature, Humidity: sim.SensorStartHumidity})
-	srv := sim.NewSensorServer(sim.ServerConfig{Host: "127.0.0.1", Port: SplitPort(t, addr), UnitID: unitID}, sensor, logger.Discard())
+	return StartSensorSimulatorAt(t, unitID, sim.SensorState{Temperature: sim.SensorStartTemperature, Humidity: sim.SensorStartHumidity})
+}
 
+// StartSensorSimulatorAt is StartSensorSimulator reporting reading instead,
+// which may be anything a register can hold, even an impossible value.
+func StartSensorSimulatorAt(t *testing.T, unitID uint8, reading sim.SensorState) string {
+	t.Helper()
+	addr := FreeAddr(t)
+	sensor := sim.NewSensor(reading)
+	srv := sim.NewSensorServer(sim.ServerConfig{Host: "127.0.0.1", Port: SplitPort(t, addr), UnitID: unitID}, sensor, logger.Discard())
+	runUntilCleanup(t, "simulator", srv.Run)
+	WaitUntilListening(t, addr)
+	return addr
+}
+
+// StartFaultySensorSimulator is StartSensorSimulator behind a fault proxy, as
+// the real Simulator serves it. It returns the proxy's address, where Polls
+// go, and the proxy, to inject Faults.
+func StartFaultySensorSimulator(t *testing.T, unitID uint8) (string, *sim.FaultProxy) {
+	t.Helper()
+	upstream := StartSensorSimulator(t, unitID)
+	addr := FreeAddr(t)
+	proxy := sim.NewFaultProxy(addr, upstream)
+	runUntilCleanup(t, "fault proxy", proxy.Run)
+	WaitUntilListening(t, addr)
+	return addr, proxy
+}
+
+// runUntilCleanup runs run in the background until the test ends, then
+// cancels it and fails the test if it stopped with an error.
+func runUntilCleanup(t *testing.T, what string, run func(context.Context) error) {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- srv.Run(ctx) }()
+	go func() { done <- run(ctx) }()
 	t.Cleanup(func() {
 		cancel()
 		if err := <-done; err != nil {
-			t.Errorf("simulator stopped with error: %v", err)
+			t.Errorf("%s stopped with error: %v", what, err)
 		}
 	})
-	WaitUntilListening(t, addr)
-	return addr
 }

@@ -173,6 +173,7 @@ func TestLoadSimulator(t *testing.T) {
 				Log:        config.Log{Level: logger.LevelInfo, Format: logger.FormatJSON},
 				Sensor:     config.ModbusDevice{Port: 5020, UnitID: 1},
 				SensorTick: time.Second,
+				AdminPort:  8081,
 			},
 		},
 		"lowest unit ID accepted": {
@@ -181,6 +182,7 @@ func TestLoadSimulator(t *testing.T) {
 				Log:        config.Log{Level: logger.LevelInfo, Format: logger.FormatJSON},
 				Sensor:     config.ModbusDevice{Port: 5020, UnitID: 1},
 				SensorTick: time.Second,
+				AdminPort:  8081,
 			},
 		},
 		"highest unit ID accepted": {
@@ -189,6 +191,7 @@ func TestLoadSimulator(t *testing.T) {
 				Log:        config.Log{Level: logger.LevelInfo, Format: logger.FormatJSON},
 				Sensor:     config.ModbusDevice{Port: 5020, UnitID: 247},
 				SensorTick: time.Second,
+				AdminPort:  8081,
 			},
 		},
 		"unit ID 0 is broadcast, not a device": {
@@ -206,6 +209,10 @@ func TestLoadSimulator(t *testing.T) {
 		"tick missing": {
 			remove:       []string{"SIM_SENSOR_TICK"},
 			wantProblems: []string{"SIM_SENSOR_TICK"},
+		},
+		"admin port missing": {
+			remove:       []string{"SIM_ADMIN_PORT"},
+			wantProblems: []string{"SIM_ADMIN_PORT"},
 		},
 	}
 
@@ -245,6 +252,7 @@ func validVars() map[string]string {
 		"MODBUS_SENSOR_PORT":       "5020",
 		"MODBUS_SENSOR_UNIT_ID":    "1",
 		"SIM_SENSOR_TICK":          "1s",
+		"SIM_ADMIN_PORT":           "8081",
 		"MODBUS_SIM_HOST":          "modbus-sim",
 		"MODBUS_POLL_INTERVAL":     "1s",
 		"MODBUS_REQUEST_TIMEOUT":   "500ms",

@@ -3,6 +3,7 @@ package sim
 import (
 	"time"
 
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/apperror"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
 )
 
@@ -28,7 +29,42 @@ const (
 	maxClients        = 5                // the backend plus the occasional mbpoll
 )
 
+// Fault modes (ADR 0008). The names are part of the admin API.
+const (
+	FaultNone    FaultMode = "none"    // pass everything through
+	FaultDrop    FaultMode = "drop"    // close each connection instead of forwarding its next response
+	FaultDelay   FaultMode = "delay"   // hold each response back by Fault.Delay
+	FaultCorrupt FaultMode = "corrupt" // break each response's function code
+)
+
+// Modbus TCP framing, as the fault proxy reads it.
+const (
+	mbapHeaderLength    = 7    // transaction ID (2), protocol ID (2), length (2), unit ID (1)
+	mbapLengthOffset    = 4    // where the 2-byte length field starts
+	functionCodeOffset  = 7    // the PDU's first byte, right after the header
+	corruptFunctionCode = 0x00 // not a Modbus function code: clients reject the frame
+)
+
+// Delay mode limits: the default, and the range the admin API accepts.
+const (
+	defaultDelay = 2 * time.Second  // longer than the backend's 500 ms request timeout
+	minDelay     = time.Millisecond // shorter means nothing
+	maxDelay     = 60 * time.Second // longer would only look like a hang
+)
+
+// Admin API fields and error codes (400). Part of the admin API contract.
+const (
+	fieldMode    = "mode"     // the Fault mode
+	fieldDelayMs = "delay_ms" // the delay, in milliseconds
+
+	codeRequired     apperror.Code = "required"      // a required field is missing
+	codeInvalidMode  apperror.Code = "invalid_mode"  // not one of none, drop, delay, corrupt
+	codeInvalidDelay apperror.Code = "invalid_delay" // outside 1 ms–60 s, or given for a mode that doesn't delay
+	codeInvalidJSON  apperror.Code = "invalid_json"  // the body isn't a JSON object
+)
+
 // Log events.
 const (
 	eventModbusServer logger.Event = "modbus_server" // the Modbus library's own messages
+	eventAdminRequest logger.Event = "http_request"  // one record per admin API request
 )

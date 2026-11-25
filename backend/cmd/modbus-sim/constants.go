@@ -1,11 +1,26 @@
 package main
 
 import (
+	"time"
+
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
 )
 
-// sensorDeviceName labels the Sensor in log records.
+// sensorDeviceName labels the Sensor in log records and the admin API.
 const sensorDeviceName = "sensor"
+
+// The Modbus server listens only on loopback, at its Device's public port
+// plus internalPortOffset; the fault proxy owns the public port (ADR 0008).
+const (
+	loopback           = "127.0.0.1"
+	internalPortOffset = 10000 // 5020 → 15020
+)
+
+// Admin API HTTP server limits.
+const (
+	readHeaderTimeout    = 5 * time.Second // Slowloris guard
+	adminShutdownTimeout = 5 * time.Second // in-flight admin requests get this long at shutdown
+)
 
 // Log events.
 const (
