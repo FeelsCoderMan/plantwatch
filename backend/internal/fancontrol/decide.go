@@ -1,0 +1,46 @@
+// Package fancontrol is Fan control: the rule that switches the fan Channel
+// from the Sensor's temperature, with a Band between its two thresholds
+// inside which the fan is never switched (genuine hysteresis).
+package fancontrol
+
+// Band is Fan control's two thresholds, in °C: the fan turns on above Upper
+// and off below Lower.
+type Band struct {
+	Lower float64
+	Upper float64
+}
+
+// Reading is the temperature Fan control decides on, and whether it is fresh
+// (from a Poll that just succeeded); a stale value is never acted on.
+type Reading struct {
+	Temperature float64
+	Fresh       bool
+}
+
+// Action is what Fan control wants done to the fan.
+type Action int
+
+// Decide is Fan control's rule: above the Band → on, below it → off; on a
+// threshold, inside the Band, or without a fresh temperature → leave it.
+func Decide(band Band, r Reading) Action {
+	switch {
+	case !r.Fresh:
+		return Leave
+	case band.risenAbove(r.Temperature):
+		return TurnOn
+	case band.fallenBelow(r.Temperature):
+		return TurnOff
+	default:
+		return Leave
+	}
+}
+
+// risenAbove reports whether t has risen above the Band (above Upper).
+func (b Band) risenAbove(t float64) bool {
+	return t > b.Upper
+}
+
+// fallenBelow reports whether t has fallen below the Band (below Lower).
+func (b Band) fallenBelow(t float64) bool {
+	return t < b.Lower
+}

@@ -78,3 +78,16 @@ var modbusExceptions = []error{
 	modbus.ErrServerDeviceFailure, modbus.ErrAcknowledge, modbus.ErrServerDeviceBusy,
 	modbus.ErrMemoryParityError, modbus.ErrGWPathUnavailable, modbus.ErrGWTargetFailedToRespond,
 }
+
+// SwitchErrorCode names why a switch failed, as the API and the Event log
+// say it (part of the API contract).
+func SwitchErrorCode(err error) ErrorCode {
+	switch {
+	case errors.Is(err, ErrRelayRejected):
+		return codeRelayRejected
+	case errors.Is(err, ErrReadbackMismatch):
+		return codeReadbackMismatch
+	default:
+		return codeRelayUnreachable
+	}
+}

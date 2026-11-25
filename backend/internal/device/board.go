@@ -85,3 +85,13 @@ func (b *StatusBoard) announce(ctx context.Context, from Status, h Health) {
 	}
 	b.journal.StatusChanged(from, h)
 }
+
+// IsOnline reports whether d's status is Online now.
+func (b *StatusBoard) IsOnline(d measurement.Device) bool {
+	for _, h := range b.All() {
+		if h.Device == d {
+			return h.Status == StatusOnline
+		}
+	}
+	return false
+}

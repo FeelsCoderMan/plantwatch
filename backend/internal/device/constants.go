@@ -40,3 +40,10 @@ const (
 	ErrorModbusException   ErrorCode = "modbus_exception"   // the Device refused the request
 	ErrorOutOfRange        ErrorCode = "out_of_range"       // a value outside the Device's specified range
 )
+
+// Why a switch failed (part of the API contract: SwitchErrorCode).
+const (
+	codeRelayUnreachable ErrorCode = "relay_unreachable" // the relay card didn't answer (or too slowly)
+	codeRelayRejected    ErrorCode = "relay_rejected"    // the relay card refused the write
+	codeReadbackMismatch ErrorCode = "readback_mismatch" // the relay card answered, but didn't take the new state
+)

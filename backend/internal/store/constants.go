@@ -21,6 +21,8 @@ const (
 	usersTable = "users"
 	// eventsTable holds the Event log.
 	eventsTable = "events"
+	// fanControlsTable holds Fan control's saved settings, one row per rule.
+	fanControlsTable = "fan_controls"
 )
 
 // Column names of eventsTable, for GORM's query builder.

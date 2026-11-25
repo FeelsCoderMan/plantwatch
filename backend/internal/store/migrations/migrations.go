@@ -50,6 +50,7 @@ func all() []*gormigrate.Migration {
 		createMeasurements(),
 		createUsers(),
 		createEvents(),
+		createFanControls(),
 	}
 }
 

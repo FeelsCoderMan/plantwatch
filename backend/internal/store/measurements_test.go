@@ -11,6 +11,7 @@ import (
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"gorm.io/gorm"
 
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/fancontrol"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/measurement"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/store"
@@ -26,16 +27,21 @@ func TestMigrations_UpDownUp(t *testing.T) {
 	measurements := store.NewMeasurements(db)
 	users := store.NewUsers(db)
 	events := store.NewEvents(db)
+	fanControl := store.NewFanControl(db)
+	defaults := fancontrol.Settings{Mode: fancontrol.ModeAuto, Band: fancontrol.Band{Lower: 27, Upper: 30}}
 	batch := []measurement.Measurement{temp(21.5, t0)}
 
 	mustMigrate(t, migrations.Up, db)
-	if _, err := events.Recent(ctx, 1); err != nil {
-		t.Fatalf("after up: recent events: %v", err)
+	if _, err := fanControl.Load(ctx, fancontrol.RuleFan1, defaults); err != nil {
+		t.Fatalf("after up: load fan control: %v", err)
 	}
 
 	mustMigrate(t, migrations.Down, db)
-	if _, err := events.Recent(ctx, 1); err == nil {
-		t.Fatal("after down: reading events succeeded, but the events table should be gone")
+	if _, err := fanControl.Load(ctx, fancontrol.RuleFan1, defaults); err == nil {
+		t.Fatal("after down: loading fan control succeeded, but the fan_controls table should be gone")
+	}
+	if _, err := events.Recent(ctx, 1); err != nil {
+		t.Fatalf("after down: recent events: %v (older migrations must stay)", err)
 	}
 	if _, _, err := users.Find(ctx, "viewer"); err != nil {
 		t.Fatalf("after down: find user: %v (older migrations must stay)", err)
@@ -45,8 +51,8 @@ func TestMigrations_UpDownUp(t *testing.T) {
 	}
 
 	mustMigrate(t, migrations.Up, db)
-	if _, err := events.Recent(ctx, 1); err != nil {
-		t.Fatalf("after up again: recent events: %v", err)
+	if _, err := fanControl.Load(ctx, fancontrol.RuleFan1, defaults); err != nil {
+		t.Fatalf("after up again: load fan control: %v", err)
 	}
 	got, err := measurements.Latest(ctx)
 	if err != nil {
