@@ -12,6 +12,20 @@ server {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     }
 
+    # Live updates: a WebSocket, upgraded through the proxy. Host keeps its
+    # port ($http_host, not $host): the backend accepts the handshake only
+    # when the page's Origin matches the Host it sees.
+    location = /api/ws {
+        proxy_pass http://backend:${BACKEND_HTTP_PORT};
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_connect_timeout 2s;
+        proxy_read_timeout 1h; # pushes arrive every second; don't cut a quiet stream after nginx's 60 s default
+    }
+
     # Build output is content-hashed, so it can be cached forever.
     location /assets/ {
         add_header Cache-Control "public, max-age=31536000, immutable";
