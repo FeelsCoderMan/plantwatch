@@ -13,7 +13,7 @@ import (
 
 // envExampleKeys returns the variable names the repo-root .env.example (the
 // one file every service reads) declares for Go code, leaving out the
-// Compose-only ones.
+// Compose-only and identity-only ones.
 func envExampleKeys(t *testing.T) []string {
 	t.Helper()
 	data, err := os.ReadFile("../../../.env.example")
@@ -22,13 +22,13 @@ func envExampleKeys(t *testing.T) []string {
 	}
 
 	var keys []string
-	composeOnly := false // the variable below a "# COMPOSE:" line is read by Compose, not Go
+	notForGo := false // the variable below a "# COMPOSE:" or "# IDENTITY:" line isn't read by Go
 	sc := bufio.NewScanner(bytes.NewReader(data))
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
 		switch {
-		case isComposeMarker(line):
-			composeOnly = true
+		case isComposeMarker(line), isIdentityMarker(line):
+			notForGo = true
 			continue
 		case isBlankOrComment(line):
 			continue
@@ -37,10 +37,10 @@ func envExampleKeys(t *testing.T) []string {
 		if !ok {
 			t.Fatalf(".env.example: malformed line %q", line)
 		}
-		if !composeOnly {
+		if !notForGo {
 			keys = append(keys, strings.TrimSpace(key))
 		}
-		composeOnly = false
+		notForGo = false
 	}
 	if err := sc.Err(); err != nil {
 		t.Fatalf("read .env.example: %v", err)
@@ -72,4 +72,10 @@ func isBlankOrComment(line string) bool {
 // isComposeMarker reports whether line marks the next variable as Compose-only.
 func isComposeMarker(line string) bool {
 	return strings.HasPrefix(line, composeMarker)
+}
+
+// isIdentityMarker reports whether line marks the next variable as read only
+// by the identity service (identity/).
+func isIdentityMarker(line string) bool {
+	return strings.HasPrefix(line, identityMarker)
 }
