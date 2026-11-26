@@ -2,19 +2,95 @@
 
 An operator console and Go backend for simulated industrial devices on Modbus TCP: live values, relay control and automatic fan control.
 
-> **Status:** early skeleton. The Go backend starts against Postgres, migrates its schema, and serves health probes. The Simulator serves the temperature/humidity Sensor over Modbus TCP, and the backend Polls it every second and stores each Measurement. The backend pushes every Poll to the React console over a WebSocket; the console shows the latest Measurements, each with a 10-minute Trend, and each Device's status. The Simulator can inject Faults (dropped connections, delays, malformed frames) and the backend reports each Device as Online, Degraded or Offline, recovering by itself. Users sign in (a viewer and an operator), and every route checks the specific Capability it needs. An operator switches the relay card's 8 Channels, each switch confirmed by reading it back, and every control action and Device status change is kept in an Event log shown live. Metrics land in a later step. The full README (architecture, register map, API, credentials, trade-offs) comes with the Core release.
+A Go backend polls a separate Modbus Simulator (a temperature/humidity Sensor and an 8-Channel relay card) over real sockets, stores every Measurement in Postgres, and pushes it live to a React console. Fan control switches the fan from the temperature with hysteresis. Operators switch relays with read-back confirmation, every action and status change lands in an Event log, and Prometheus and Grafana watch it all. Sign-in issues a JWT, and every route checks the specific Capability it needs.
+
+**Contents:** [Run it](#run-it) · [Architecture](#architecture) · [Design decisions](#design-decisions) · [Conventions](#conventions) · [Services and ports](#services-and-ports) (API, credentials, response rules) · [Simulator](#simulator) (register map, Faults) · [Metrics and Grafana](#metrics-and-grafana) · [Fan control](#fan-control) · [Polling](#polling) · [Live updates](#live-updates) · [Console](#console-frontend) · [Running the tests](#running-the-tests) · [Known limitations](#known-limitations) · [AI usage](AI_USAGE.md)
 
 ## Run it
 
-Requirements: Docker with Compose v2, `make`, `openssl`.
+Requirements: Docker with Compose v2. `make` and `openssl` for the recommended path.
 
 ```sh
-make env              # create backend/.env and frontend/.env from their .env.example (generates secrets)
-docker compose up     # or: make up (rebuilds images first)
-# then open the console: http://localhost:13000 and sign in (see Test credentials)
+cp .env.example .env && docker compose up     # quick start: dev-only placeholder secrets
+# or, recommended:
+make env && docker compose up                 # .env with freshly generated secrets
 ```
 
-`make env` never overwrites an existing `.env`. It fills every variable marked `# REQUIRED:` with a random value and links the repo-root `.env` to `backend/.env`. That way, Docker Compose and the containers read the same file: **`backend/.env` is the single source of truth**. Every setting is required, and nothing has a built-in default. Without `make env`, Compose stops with `run make env`.
+Then open the console at http://localhost:13000 and sign in (see [Test credentials](#test-credentials-and-capabilities)). Grafana is at http://localhost:13001.
+
+**One file configures everything:** the repo-root `.env`. Docker Compose substitutes `${…}` from it and hands it to every container, so each value is defined once. Every setting is required and nothing has a built-in default: a missing one stops Compose, or the service, with a message naming it. The secrets in `.env.example` start with `dev-only-`. They are placeholders for a local demo, never real secrets. `make env` copies the file and replaces each of them with a random value (it never overwrites an existing `.env`). Use it, or replace them yourself, for anything beyond a local demo.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  browser([Browser]) -->|"HTTP, WebSocket"| frontend["frontend<br/>nginx + React console"]
+  frontend -->|"/api, /api/ws"| backend["backend (Go)<br/>polling · Fan control · Event log · REST + WebSocket"]
+  backend -->|"Modbus TCP<br/>5020 Sensor, 5021 relay card"| proxy["fault proxies"]
+  proxy --> sim["modbus-sim<br/>simulated Devices"]
+  backend --> db[("Postgres<br/>Measurements, Events,<br/>Fan control, Users")]
+  migrate["migrate (one-shot)"] --> db
+  prometheus["Prometheus"] -->|"scrapes /metrics"| backend
+  backend -->|"one fixed query:<br/>poll success"| prometheus
+  grafana["Grafana<br/>Plant overview"] --> prometheus
+  you([make fault / temp]) -->|"admin API"| sim
+```
+
+The backend and the Simulator are separate processes built from one Go module, so both read the same register map. They meet only over Modbus TCP sockets. Each Device has its own port, behind a proxy that can inject Faults on the wire.
+
+**Backend layers** (`backend/internal`). The folder says what role a package has; the package name says which part of the plant, or which technology, it covers.
+
+| Layer | Holds | Examples |
+|---|---|---|
+| `domain/` | The plant's types and rules; standard library only, no I/O | `device` (status, health, backoff), `measurement`, `registers` (the register map), `access` (Roles, Capabilities), `audit` (Events), `control` (the hysteresis rule) |
+| `service/` | Use cases: orchestration, goroutines, queues. Each declares the interfaces it needs | `polling` (one `Loop` for every Device), `ingest`, `journal`, `fancontrol`, `session` (sign-in) |
+| `infra/` | One wrapper per technology, satisfying those interfaces | `postgres` (GORM), `modbusclient`, `tokens` (JWT), `password` (bcrypt), `metrics`, `promquery` (Prometheus) |
+| `transport/` | How the outside world calls in; no business rules | `httpapi` (gin routes, middleware, WebSocket), `livehub` (fan-out to consoles) |
+| `app/` | One package per binary: builds infra, hands it to the services and transport, runs them | `server`, `modbussim`, `migrate` |
+| `pkg/` | The plant-agnostic toolkit used across the project | `logger`, `env`, `apperror`, `httperror`, `httpserver` |
+| `config/` | Environment → typed settings for each binary; imported only by `cmd` and `app` | |
+| `simulator/` | The stand-in hardware: a separate application, outside the plant's layers | the Devices' models, Modbus servers, fault proxy, admin API |
+
+`cmd/<binary>/main.go` only handles signals, loads config and calls its app. Imports point one way: `pkg ← domain ← service ← transport ← app ← cmd`, with infra beside the services and wired in by `app`. **golangci-lint (`depguard`) fails the build** on an import in any other direction. It also fails on a third-party library used outside the layer that wraps it: gin only in `transport`, GORM only in `infra/postgres`, the Modbus library only in `infra/modbusclient` and the Simulator, and so on.
+
+**Frontend layers** (`frontend/src`), enforced by ESLint the same way: `lib ← api ← live ← features ← app`.
+
+| Folder | Holds |
+|---|---|
+| `lib/` | Plain helpers and shared vocabulary: formatting, time, theme storage, labels several features show |
+| `api/` | Transport, zod schemas (everything from the network is validated here), errors, the messages table, one module per endpoint |
+| `live/` | The console's one store: `LiveFeed`, a facade over the WebSocket connection, the back-fill and the store, plus the pure reducers of the live state |
+| `components/`, `hooks/` | What two or more features share (`ThemeProvider`, `useNow`) |
+| `features/<name>` | One thing an operator sees or does: devices, measurements (with the Trend), relays, fan-control, events, session, theme. **Features never import each other** |
+| `app/` | The shell that composes the features |
+
+## Design decisions
+
+| Decision | Why |
+|---|---|
+| **One Go module** for the backend and the Simulator, as separate binaries | Both import the same register map, its single source of truth. They still talk only over real sockets |
+| **One Modbus port per Device** (instead of one port with disjoint ranges) | Faults work per connection: on a shared port, faulting the Sensor would take the relay card down too |
+| **Faults come from a TCP proxy** in front of each Device | Real bytes on the wire: dropped connections, and held-back or malformed frames, which a Modbus handler can't produce |
+| **A Modbus library** (`simonvetter/modbus`) on both sides | Hand-rolling a client hardened against malformed frames would cost 3–4 h. One library keeps encoding identical on both sides, and the proxy still works at the byte level |
+| **HTTP with gin** | Route groups make each resource and its Capability guard read as one block (`HandlerGroup`). Its middleware chain carries request logging, recovery and the Origin check. The route-table test lists every mounted route from the engine, so no route ships unguarded |
+| **PostgreSQL** (not TimescaleDB or InfluxDB) | One container holds the time series, Events, configuration and Users. At 1 Hz and a few series (about 170k rows a day), plain Postgres is enough, with an index on device, quantity and time |
+| **GORM with an explicit, append-only migration chain** (gormigrate; no AutoMigrate, no raw SQL) | Fresh and upgraded databases run the same chain, and a mistake fails loudly instead of being skipped |
+| **Configuration only from the environment**, with no defaults in code | A missing value is a startup error that names it, never a silent fallback |
+| **Polling never waits for storage** | A full queue drops that Poll's batch with a warning. A blocked poller would poll late and make a healthy Device look Degraded |
+| **Device status in memory; its changes recorded as Events** | Status is rebuilt within one Poll after a restart, and every change is in the Event log. See [Known limitations](#known-limitations) |
+| **The session in an HttpOnly cookie** (not browser storage) | Page script can never read it, and the WebSocket upgrade carries it. CSRF is handled by `SameSite=Strict` plus an `Origin` check on every state-changing request |
+| **Capabilities, not roles, in the token** | Roles are named sets of Capabilities, and every route checks the specific Capability it needs. A separate identity service would change who issues the token, not the routes |
+| **Fan control acts only on fresh data**, through the operator's path | It holds without a fresh temperature, or while the relay card isn't Online. It switches with the same coil write and read-back an operator uses |
+| **Layered packages with enforced import rules**, backend and frontend | The path says what role code has, and the linters catch a wrong turn before review does |
+| **Patterns only where they remove something**: one polling loop for every Device, one constructor per Event type, typed tables for live messages and Event sentences, the Fan control form as a state machine | Each one replaced a growing `if` chain, a structure written twice, or a long parameter list. A pattern is added only when a second variant exists or is scheduled |
+
+## Conventions
+
+- **Errors:** a failure that reaches the client is an application error with a kind (one HTTP status). Only when the status is ambiguous (a `400`) does it add error codes. It never carries messages, SQL or stack traces. The console turns statuses and codes into sentences from one table.
+- **Logging:** there is one logger. Every record carries an `event_name`, and each event is logged exactly once (an HTTP request is one `http_request` record).
+- **No raw SQL**, in code or tests: GORM's API only.
+- **Tests are table-driven** (Go: `map[string]struct` cases compared with `cmp.Diff`; TypeScript: `it.each`), and they test through each module's public interface. The console's tests fake the backend at the network with MSW.
+- **Constants:** each package keeps its constants in one file (`constants.go`, `constants.ts`), each with a comment.
 
 ## Services and ports
 
@@ -29,7 +105,7 @@ docker compose up     # or: make up (rebuilds images first)
 | `prometheus` | 9090 on `127.0.0.1` only (`PROMETHEUS_HOST_PORT`) | Scrapes the backend's `/metrics` every 5 s, keeps 2 days |
 | `grafana` | **13001** on `127.0.0.1` only (`GRAFANA_HOST_PORT`) | The Plant overview dashboard; anonymous viewing, `admin` to edit (see [Metrics and Grafana](#metrics-and-grafana)) |
 
-The backend uses host port 18080 rather than 8080, because 8080 is often already taken on development machines. Change it in `backend/.env`.
+The backend uses host port 18080 rather than 8080, because 8080 is often already taken on development machines. Change it in `.env`.
 
 | Endpoint | Needs | Meaning |
 |---|---|---|
@@ -56,7 +132,7 @@ The backend uses host port 18080 rather than 8080, because 8080 is often already
 | `viewer` | `viewer-demo` | viewer | every `read:*` Capability |
 | `operator` | `operator-demo` | operator | every `read:*` and `write:*` Capability |
 
-These are **demo credentials**, set in `backend/.env` (`SEED_VIEWER_PASSWORD`, `SEED_OPERATOR_PASSWORD`) and applied, bcrypt-hashed, every time the backend starts; change them for any real deployment. The Capability catalog: `read:sensor`, `read:relay`, `read:thermocouple`, `read:fan_speed`, `read:events`, `read:device_status`, `write:relay`, `write:fan_speed`, `write:thresholds`, `write:reset` (the write Capabilities' endpoints come later).
+These are **demo credentials**, set in `.env` (`SEED_VIEWER_PASSWORD`, `SEED_OPERATOR_PASSWORD`) and applied, bcrypt-hashed, every time the backend starts; change them for any real deployment. The Capability catalog: `read:sensor`, `read:relay`, `read:thermocouple`, `read:fan_speed`, `read:events`, `read:device_status`, `write:relay`, `write:fan_speed`, `write:thresholds`, `write:reset` (the write Capabilities' endpoints come later).
 
 **Sessions.** Signing in sets an **HttpOnly, `SameSite=Strict` cookie** (`plantwatch_session`, path `/api`) holding an HS256 JWT signed with `JWT_SIGNING_KEY` and valid for `JWT_TTL` (8 h). Script on the page can never read it, and the WebSocket sends it on its upgrade. No valid session gets a bare `401`; a session without the route's Capability gets a bare `403`. Every state-changing request (`POST`, `PUT`, `PATCH`, `DELETE`) must carry an `Origin` whose host and port match the host it was sent to, or it gets a bare `403` (CSRF); the check runs before routing, so a state-changing request to an unknown path from elsewhere also answers `403`, not `404`. A sign-in body larger than 4 KB is refused unread (`400`, `invalid_json`). The live WebSocket is closed with code `4401` when its session expires. From the command line:
 
@@ -130,7 +206,7 @@ A background ticker updates the values under a lock; the Modbus server reads the
 
 The Sensor's **specified range** is −40 to 125 °C and 0 to 100 % RH. A reading outside it can't be a real measurement: the backend counts that Poll as failed (`out_of_range`) and stores nothing from it.
 
-Channel labels come from `RELAY_LABELS` in `backend/.env` (exactly 8, separated by commas, Channel 1 first): rename there and restart, no code change. The backend Polls the relay card every second like the Sensor, so it has its own Device status and a change made elsewhere (e.g. `mbpoll`) shows within a second.
+Channel labels come from `RELAY_LABELS` in `.env` (exactly 8, separated by commas, Channel 1 first): rename there and restart, no code change. The backend Polls the relay card every second like the Sensor, so it has its own Device status and a change made elsewhere (e.g. `mbpoll`) shows within a second.
 
 Reading an address outside the map returns `illegal data address`. Asking for an object type the Device doesn't have (coils, discrete inputs, holding registers) returns `illegal function`.
 
@@ -188,13 +264,13 @@ The backend exposes Prometheus metrics at **`GET /metrics`** (unauthenticated). 
 
 Plus the client library's Go and process metrics.
 
-**Grafana** (http://localhost:13001) opens on the provisioned **Plant overview** dashboard: temperature and humidity, Device status, poll success and p95 latency, poll failures by reason, relay states, Fan control switches, live connections, dropped work, and HTTP rate and p95 per route. Anyone who can reach it may view; editing needs `admin` with `GRAFANA_ADMIN_PASSWORD` from `backend/.env` (generated by `make env`). The datasource and the dashboard come from files in `grafana/`; the dashboard's Prometheus is a variable, so `grafana/dashboards/plant-overview.json` imports into any Grafana. Prometheus's own UI is at http://localhost:9090 (2 days of data).
+**Grafana** (http://localhost:13001) opens on the provisioned **Plant overview** dashboard: temperature and humidity, Device status, poll success and p95 latency, poll failures by reason, relay states, Fan control switches, live connections, dropped work, and HTTP rate and p95 per route. Anyone who can reach it may view; editing needs `admin` with `GRAFANA_ADMIN_PASSWORD` from `.env` (generated by `make env`). The datasource and the dashboard come from files in `grafana/`; the dashboard's Prometheus is a variable, so `grafana/dashboards/plant-overview.json` imports into any Grafana. Prometheus's own UI is at http://localhost:9090 (2 days of data).
 
-**In the console**, each Device's line says how many of its Polls were answered in the last 5 minutes, e.g. "99.7 % of Polls answered in the last 5 minutes (Prometheus)". The backend asks Prometheus one fixed question for it (`GET /api/metrics/poll-success`, `read:device_status`; `PROMETHEUS_URL` in `backend/.env`), every 15 s; "Open the Grafana dashboard" in the header opens the dashboard. Until Prometheus has data the line says so, and if Prometheus can't be reached it says "Can't reach Prometheus."
+**In the console**, each Device's line says how many of its Polls were answered in the last 5 minutes, e.g. "99.7 % of Polls answered in the last 5 minutes (Prometheus)". The backend asks Prometheus one fixed question for it (`GET /api/metrics/poll-success`, `read:device_status`; `PROMETHEUS_URL` in `.env`), every 15 s; "Open the Grafana dashboard" in the header opens the dashboard. Until Prometheus has data the line says so, and if Prometheus can't be reached it says "Can't reach Prometheus."
 
 ## Fan control
 
-The backend switches the fan Channel (`AUTO_FAN_CHANNEL` in `backend/.env`, Channel 1 "Fan 1" by default) from the Sensor's temperature, with **hysteresis**: **on above the upper threshold, off below the lower one, never in between**. The thresholds (the **Band**, 27.0–30.0 °C by default) and the **Mode** are changed from the console with `write:thresholds`, saved in Postgres, and applied at once, without a restart.
+The backend switches the fan Channel (`AUTO_FAN_CHANNEL` in `.env`, Channel 1 "Fan 1" by default) from the Sensor's temperature, with **hysteresis**: **on above the upper threshold, off below the lower one, never in between**. The thresholds (the **Band**, 27.0–30.0 °C by default) and the **Mode** are changed from the console with `write:thresholds`, saved in Postgres, and applied at once, without a restart.
 
 - **When it decides:** on every fresh Sensor Poll, and at once when Auto is turned on or the Band changes. A value exactly on a threshold changes nothing. A fan already in the wanted state is left alone, and nothing is recorded.
 - **It never acts on stale data:** after a failed Sensor Poll it **holds** until a fresh value arrives (the console says "Holding: no fresh temperature."). It also holds while the relay card isn't Online. After a failed switch it waits at least 10 s before trying again, so a stuck card can't add an Event every second.
@@ -207,7 +283,11 @@ To see it, sign in as `operator`, then `make sweep`. The Events tab shows one sw
 
 ## Assumptions
 
-- **Modbus is implemented with a library** (`github.com/simonvetter/modbus`) rather than by hand. We judged that a hand-written server and client, hardened against the malformed frames that fault injection sends, would cost 3–4 hours. The same library on both sides keeps encoding identical. Raw protocol work still happens in the fault proxy, which manipulates Modbus frames byte by byte.
+The main choices the platform rests on, each explained in [Design decisions](#design-decisions):
+
+- **Modbus through a library** (`simonvetter/modbus`), not implemented by hand.
+- **One Modbus port per Device**, instead of one port with disjoint register ranges.
+- **Device status is not a table of its own**: its changes are Events (see also [Known limitations](#known-limitations)).
 
 ## Polling
 
@@ -225,7 +305,7 @@ The console opens one WebSocket per browser tab. **On every connect, including r
 
 ## Console (frontend)
 
-A React + TypeScript app built with Vite and served by nginx. The browser talks only to nginx, which forwards `/api` to the backend, so there's no CORS and no backend hostname in the app. The frontend has its own `frontend/.env`, included by Compose. The backend's port is read from `backend/.env`, its single source.
+A React + TypeScript app built with Vite and served by nginx. The browser talks only to nginx, which forwards `/api` to the backend, so there's no CORS and no backend hostname in the app. Compose passes it its ports from the same `.env`.
 
 The design follows **ISA-101**, the standard for "high-performance" control-room screens: **grey is normal, and colour appears only when something is wrong.**
 
@@ -258,7 +338,7 @@ The typeface is **B612** (designed for Airbus cockpit displays), bundled with th
 
 | Target | Does |
 |---|---|
-| `make env` | Create `.env` files and the root `.env` link (never overwrites) |
+| `make env` | Create `.env` from `.env.example` with generated secrets (never overwrites) |
 | `make up` / `make down` | Build and start / stop the stack |
 | `make test` | Every test: `backend-test` (`go test -race`, incl. database tests against a throwaway Postgres; Docker required, `go test -short` skips them) and `frontend-test` (Vitest) |
 | `make lint` | `backend-lint` (golangci-lint) and `frontend-lint` (type-check, ESLint, Prettier) |
@@ -278,3 +358,30 @@ docker compose run --rm migrate up --help     # one command's help and flags
 ## Logs
 
 Every log line is structured, and JSON by default (`LOG_FORMAT=json|text`). Each event writes exactly one record, and every record carries an `event_name` (e.g. `http_request`, `database_connect_retry`), so you can filter and count failures by event.
+
+## Running the tests
+
+```sh
+make test     # backend (go test -race ./..., incl. database tests) and frontend (Vitest)
+make lint     # golangci-lint (incl. the layer rules), and the frontend's type-check, ESLint and Prettier
+```
+
+- **Backend:** `cd backend && go test -race ./...` runs everything, including the database tests. Those start a throwaway Postgres in Docker (testcontainers), and `go test -short ./...` skips them. `make backend-test` finds Docker by itself, including Docker Desktop's own socket. To run `go test` directly with Docker Desktop, point `DOCKER_HOST` at its socket first, e.g. `export DOCKER_HOST=$(docker context inspect --format '{{.Endpoints.docker.Host}}')`.
+- **Frontend:** `make frontend-test` runs Vitest in the pinned Node image. With Node installed: `cd frontend && npm ci && npm test`.
+- **What they cover:**
+  - Control logic: the hysteresis rule as a table (including a 27/30 °C sweep), and the Fan control controller with fakes.
+  - Polling: the shared loop's schedule, backoff and commands; the Device health model; relay switching with read-back against a fake card; and every Fault mode against the real Simulator.
+  - Access: Capability checks on every route (a route-table test fails if a new route forgets its guard), sign-in, sessions, CSRF and the WebSocket's session expiry.
+  - Storage: the Postgres repositories and the migration chain (up, down, up).
+  - Metrics: what `/metrics` exposes, and that every metric the Grafana dashboard queries exists.
+  - The console: its components through the rendered UI, its live-state reducer, the Event sentences and the Fan control form's state machine.
+
+## Known limitations
+
+- **Measurements and Events are kept forever.** At 1 Hz that is about 170k Measurement rows a day. The plan: a retention job that deletes Measurements older than a configurable age (e.g. `MEASUREMENT_RETENTION=30d`, run hourly), or TimescaleDB with a retention policy if the volume grows.
+- **Device status isn't a table of its own**. The current status lives in memory, and every change is stored as a `device_status_changed` Event, so the history is in the Event log. After a restart each Device starts Unknown and settles within one Poll. Next step: a `device_states` table written on every change, and read at start.
+- **The console's first render is slow with a full Trend window.** With 10 minutes of history (about 1,200 points) the first paint takes several seconds on a slow machine, after which the console updates normally. Next step: downsample the Trend, or draw it after the first paint.
+- **Sessions:** signing out clears the cookie, but the token stays valid until it expires (8 h; no revocation before the identity service). Sign-in has no rate limiting. `SESSION_COOKIE_SECURE` is `false` because the stack serves plain HTTP.
+- **The live stream needs every read Capability.** Filtering it per message by Capability arrives with fine-grained Capabilities.
+- **One Fan control rule** (one fan, one Band). A second zone would be a second rule, and the data model already keys rules by name.
+- **The simulated room is open loop:** the fan doesn't cool it, so a temperature sweep behaves the same every time.
