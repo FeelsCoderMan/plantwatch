@@ -1,5 +1,5 @@
 import { delay, HttpResponse, type HttpResponseResolver } from "msw";
-import { BACK_FILL_DELAY_MS, FRESH, NOW } from "@/test/constants";
+import { BACK_FILL_DELAY_MS, FRESH, NOW, REQUEST_TIMEOUT_MS } from "@/test/constants";
 import { serveLive, type LiveServer } from "@/test/live";
 import {
   byTextOrLabel,
@@ -228,5 +228,28 @@ describe("live connection time limit", () => {
       ["Connecting to the server", "Can't connect to the server."],
       [],
     );
+  });
+
+  // The Trend's 10-minute back-fill is the one large answer: it gets more
+  // time than a quick request. (A download cut off by its limit is covered in
+  // api/measurements.test.ts.)
+  it.each([
+    {
+      name: "a history slower than a quick request still fills the Trend",
+      history: async () => {
+        await delay(2 * REQUEST_TIMEOUT_MS);
+        return HttpResponse.json([temperature(25, "2026-11-25T10:42:01Z"), temperature(26, FRESH)]);
+      },
+      shows: [caption("2 measurements", "10:42:01", "10:42:06", "25.0 to 26.0")],
+      hides: ["Couldn't load the last 10 minutes"],
+    },
+  ])("$name", async ({ history, shows, hides }) => {
+    startAt();
+    serveInOrder([() => HttpResponse.json([temperature(26, FRESH)])], history);
+    serveLive();
+
+    renderConsole();
+
+    await expectScreen(byTextOrLabel, shows, hides);
   });
 });

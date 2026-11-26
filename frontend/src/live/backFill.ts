@@ -4,6 +4,7 @@ import { fetchFanControl } from "@/api/fanControl";
 import { fetchLatestMeasurements, fetchMeasurementHistory } from "@/api/measurements";
 import { fetchRelays } from "@/api/relays";
 import type { Channel, DeviceHealth, FanControl, Measurement } from "@/api/schema";
+import { HISTORY_TIMEOUT_FACTOR } from "@/live/constants";
 import { withBackFill } from "@/live/devices";
 import {
   withCurrent,
@@ -34,7 +35,7 @@ export async function fetchBackFill(
   const [devices, latest, history, relays, fanControl] = await Promise.allSettled([
     fetchDevices(timeoutMs, signal),
     fetchLatestMeasurements(timeoutMs, signal),
-    fetchMeasurementHistory(from, at.now, timeoutMs, signal),
+    fetchMeasurementHistory(from, at.now, timeoutMs * HISTORY_TIMEOUT_FACTOR, signal),
     fetchRelays(timeoutMs, signal),
     fetchFanControl(timeoutMs, signal),
   ]);

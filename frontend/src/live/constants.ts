@@ -8,3 +8,8 @@ export const CLOSE_SESSION_EXPIRED = 4401;
 
 // The Event log, newest first; the console shows the newest EVENTS_SHOWN.
 export const EVENTS_SHOWN = 50;
+
+// The Trend's back-fill (up to ~1,200 Measurements, ~130 KB) gets this many
+// times a quick request's time limit: it is the one large answer, and a slow
+// first load shouldn't cost the Trend its history.
+export const HISTORY_TIMEOUT_FACTOR = 5;

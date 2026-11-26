@@ -16,6 +16,9 @@ export async function getValidated<T>(
   return validated(await answered(path, { method: "GET" }, timeoutMs, signal), schema);
 }
 
+// Answer is a successful response, with the signal that still limits reading it.
+type Answer = { response: Response; signal: AbortSignal };
+
 // postValidated sends body as JSON and validates the answer with schema,
 // with the same failure kinds as getValidated.
 export async function postValidated<T>(
@@ -58,16 +61,19 @@ export async function post(path: string, timeoutMs: number): Promise<void> {
 }
 
 // answered makes one request and turns every failure into one of the errors
-// in @/api/errors; only a successful answer comes back.
+// in @/api/errors; only a successful answer comes back. The time limit covers
+// the whole exchange: the body too, not just until it starts arriving.
 async function answered(
   path: string,
   init: RequestInit,
   timeoutMs: number,
   signal?: AbortSignal,
-): Promise<Response> {
-  const response = await request(path, init, timeoutMs, signal);
+): Promise<Answer> {
+  const deadline = AbortSignal.timeout(timeoutMs);
+  const limit = signal ? AbortSignal.any([signal, deadline]) : deadline;
+  const response = await request(path, init, limit);
   if (response.ok) {
-    return response;
+    return { response, signal: limit };
   }
   const problems = await problemsOf(response);
   if (isGatewayFailure(response, problems)) {
@@ -77,26 +83,17 @@ async function answered(
 }
 
 // validated reads a successful answer and checks it with schema.
-async function validated<T>(response: Response, schema: z.ZodType<T>): Promise<T> {
-  const parsed = schema.safeParse(await readJson(response));
+async function validated<T>(answer: Answer, schema: z.ZodType<T>): Promise<T> {
+  const parsed = schema.safeParse(await readJson(answer));
   if (!parsed.success) {
     throw new UnreadableAnswerError({ cause: parsed.error });
   }
   return parsed.data;
 }
 
-async function request(
-  path: string,
-  init: RequestInit,
-  timeoutMs: number,
-  signal?: AbortSignal,
-): Promise<Response> {
-  const deadline = AbortSignal.timeout(timeoutMs);
+async function request(path: string, init: RequestInit, signal: AbortSignal): Promise<Response> {
   try {
-    return await fetch(new URL(path, window.location.origin), {
-      ...init,
-      signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
-    });
+    return await fetch(new URL(path, window.location.origin), { ...init, signal });
   } catch (cause) {
     throw new BackendUnreachableError({ cause });
   }
@@ -118,14 +115,20 @@ function hasProblems(problems: Problem[]): boolean {
 // problemsOf reads the problems (error codes, with their fields) from an
 // error answer's body, if it has any.
 async function problemsOf(response: Response): Promise<Problem[]> {
-  const parsed = problemsJson.safeParse(await readJson(response).catch(() => undefined));
+  const body: unknown = await response.json().catch(() => undefined); // an unreadable body names no problems
+  const parsed = problemsJson.safeParse(body);
   return parsed.success ? parsed.data : [];
 }
 
-async function readJson(response: Response): Promise<unknown> {
+// readJson reads a successful answer's body. A read cut off by the time limit
+// (or a cancel) means the server was too slow, not that the answer was bad.
+async function readJson({ response, signal }: Answer): Promise<unknown> {
   try {
     return await response.json();
   } catch (cause) {
+    if (signal.aborted) {
+      throw new BackendUnreachableError({ cause });
+    }
     throw new UnreadableAnswerError({ cause });
   }
 }
