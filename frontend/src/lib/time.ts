@@ -1,4 +1,4 @@
-import { MS_PER_SECOND } from "@/constants";
+import { MS_PER_SECOND } from "@/lib/constants";
 
 // toSeconds converts a moment to Unix seconds (uPlot's time unit).
 export function toSeconds(moment: Date): number {

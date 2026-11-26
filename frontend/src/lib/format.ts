@@ -1,4 +1,4 @@
-import { DECIMALS } from "@/constants";
+import { DECIMALS } from "@/lib/constants";
 
 const clockFormat = new Intl.DateTimeFormat(undefined, {
   hour: "2-digit",

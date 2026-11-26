@@ -24,3 +24,13 @@ export const PREFERS_DARK = "(prefers-color-scheme: dark)";
 // How long the page is marked as changing theme: a little longer than the
 // colour ease (--theme-ease in tokens.css), so the ease finishes.
 export const THEME_CHANGE_MS = 250;
+
+// Milliseconds in a second, and in a minute.
+export const MS_PER_SECOND = 1_000;
+export const MS_PER_MINUTE = 60 * MS_PER_SECOND;
+
+// Devices report tenths, so values show one decimal.
+export const DECIMALS = 1;
+
+// The console's name, at the top of every screen.
+export const APP_TITLE = "Plant console";

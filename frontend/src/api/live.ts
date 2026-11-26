@@ -6,7 +6,7 @@ import {
   LIVE_TYPE_FAN_CONTROL,
   LIVE_TYPE_MEASUREMENTS,
   LIVE_TYPE_RELAY_STATES,
-} from "@/constants";
+} from "@/api/constants";
 import { UnreadableAnswerError } from "@/api/errors";
 import {
   latestMeasurementsJson,

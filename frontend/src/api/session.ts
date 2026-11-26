@@ -1,4 +1,4 @@
-import { LOGIN_PATH, LOGOUT_PATH, ME_PATH } from "@/constants";
+import { LOGIN_PATH, LOGOUT_PATH, ME_PATH } from "@/api/constants";
 import { getValidated, post, postValidated } from "@/api/http";
 import { sessionJson, type Capability, type Session } from "@/api/schema";
 

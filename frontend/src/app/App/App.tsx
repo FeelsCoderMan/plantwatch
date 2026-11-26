@@ -5,7 +5,7 @@ import {
   REFRESH_INTERVAL_MS,
   REQUEST_TIMEOUT_MS,
   STALE_AFTER_MS,
-} from "@/constants";
+} from "@/app/constants";
 import { Console } from "@/app/Console/Console";
 import { SessionGate } from "@/app/SessionGate/SessionGate";
 import { liveOptions } from "@/live/liveFeed";

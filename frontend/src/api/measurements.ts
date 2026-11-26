@@ -1,4 +1,4 @@
-import { LATEST_MEASUREMENTS_PATH, MEASUREMENT_HISTORY_PATH } from "@/constants";
+import { LATEST_MEASUREMENTS_PATH, MEASUREMENT_HISTORY_PATH } from "@/api/constants";
 import { getValidated } from "@/api/http";
 import { latestMeasurementsJson, type Measurement } from "@/api/schema";
 

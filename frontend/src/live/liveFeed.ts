@@ -1,12 +1,11 @@
 import {
-  CLOSE_SESSION_EXPIRED,
   LIVE_TYPE_DEVICE_STATUS,
   LIVE_TYPE_EVENT,
   LIVE_TYPE_FAN_CONTROL,
   LIVE_TYPE_MEASUREMENTS,
   LIVE_TYPE_RELAY_STATES,
-  EVENTS_SHOWN,
-} from "@/constants";
+} from "@/api/constants";
+import { CLOSE_SESSION_EXPIRED, EVENTS_SHOWN, TREND_WINDOW_MS } from "@/live/constants";
 import { asError, BackendUnreachableError, isSessionRefused } from "@/api/errors";
 import { fetchSession } from "@/api/session";
 import { fetchDevices } from "@/api/devices";
@@ -20,7 +19,6 @@ import { withEvents } from "@/live/events";
 import { withBackFill } from "@/live/devices";
 import { newestPerSeries } from "@/live/measurements";
 import { backoffDelay, type Backoff } from "@/live/backoff";
-import { TREND_WINDOW_MS } from "@/live/constants";
 import { uniqueSince } from "@/live/measurements";
 
 // Connection is where the console stands with the live stream.

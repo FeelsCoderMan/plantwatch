@@ -1,4 +1,4 @@
-import { RELAYS_PATH } from "@/constants";
+import { RELAYS_PATH } from "@/api/constants";
 import { getValidated, postValidated } from "@/api/http";
 import { channelJson, relaysJson, type Channel } from "@/api/schema";
 

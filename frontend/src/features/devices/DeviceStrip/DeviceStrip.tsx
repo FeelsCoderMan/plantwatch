@@ -1,8 +1,11 @@
-import { SERVICE_UNAVAILABLE_STATUS } from "@/constants";
+import {
+  POLL_SUCCESS_TEXT,
+  SERVICE_UNAVAILABLE_STATUS,
+  STATUS_WORDS,
+} from "@/features/devices/constants";
 import { BackendErrorAnswer } from "@/api/errors";
 import { deviceErrorMessage, messageFor } from "@/api/errorMessages";
 import type { DeviceHealth } from "@/api/schema";
-import { POLL_SUCCESS_TEXT, STATUS_WORDS } from "@/features/devices/constants";
 import { DEVICE_LABELS } from "@/lib/constants";
 import { usePollSuccess, type PollSuccessState } from "@/features/devices/usePollSuccess";
 import { isOnline } from "@/live/devices";

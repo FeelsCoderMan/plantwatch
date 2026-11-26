@@ -1,4 +1,4 @@
-import { QUANTITY_LABELS, QUANTITY_ORDER } from "@/constants";
+import { QUANTITY_LABELS, QUANTITY_ORDER } from "@/features/measurements/constants";
 import type { Measurement } from "@/api/schema";
 
 // quantityLabel names a Quantity for people; unknown ones are capitalised as-is.

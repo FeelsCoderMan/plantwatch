@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CAPABILITIES } from "@/constants";
+import { CAPABILITIES } from "@/api/constants";
 
 // The backend's JSON for one Measurement, checked on arrival and turned into
 // the typed Measurement the UI uses. Anything else is rejected here, so no

@@ -1,4 +1,4 @@
-import { EVENTS_PATH } from "@/constants";
+import { EVENTS_PATH } from "@/api/constants";
 import { getValidated } from "@/api/http";
 import { eventsJson, type AuditEvent } from "@/api/schema";
 

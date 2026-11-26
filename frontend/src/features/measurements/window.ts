@@ -1,4 +1,4 @@
-import { MS_PER_MINUTE } from "@/constants";
+import { MS_PER_MINUTE } from "@/lib/constants";
 
 // TrendWindow is the stretch of time every Trend shows, and how far apart two
 // Measurements may be before the line breaks.

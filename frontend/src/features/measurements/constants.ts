@@ -18,3 +18,12 @@ export const HH_MM_LENGTH = 5;
 
 // Arrow keys that step the crosshair one point back or forward.
 export const ARROW_STEPS: Readonly<Record<string, number>> = { ArrowLeft: -1, ArrowRight: 1 };
+
+// The order instrument faces appear in; Quantities not listed follow.
+export const QUANTITY_ORDER: readonly string[] = ["temperature", "humidity"];
+
+// How each known Quantity is named on screen.
+export const QUANTITY_LABELS: Readonly<Record<string, string>> = {
+  temperature: "Temperature",
+  humidity: "Humidity",
+};

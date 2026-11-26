@@ -1,4 +1,4 @@
-import { EVENTS_SHOWN } from "@/constants";
+import { EVENTS_SHOWN } from "@/live/constants";
 import type { AuditEvent } from "@/api/schema";
 
 // withEvents merges Events into the list the console holds: each once (by

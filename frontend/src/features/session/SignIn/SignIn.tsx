@@ -1,5 +1,5 @@
 import { useState, type SubmitEvent } from "react";
-import { APP_TITLE } from "@/constants";
+import { APP_TITLE } from "@/lib/constants";
 import { asError } from "@/api/errors";
 import { signInMessage } from "@/api/errorMessages";
 import type { Session } from "@/api/schema";

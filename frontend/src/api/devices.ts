@@ -1,4 +1,4 @@
-import { DEVICES_PATH } from "@/constants";
+import { DEVICES_PATH } from "@/api/constants";
 import { getValidated } from "@/api/http";
 import { devicesJson, type DeviceHealth } from "@/api/schema";
 

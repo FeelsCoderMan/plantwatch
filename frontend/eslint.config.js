@@ -9,7 +9,7 @@ import tseslint from "typescript-eslint";
 // features and app. Features never import each other: what two share moves
 // down a layer. Test files are exempt (they wire parts together), but no
 // production file imports @/test.
-const LAYER_RULE_LEVEL = "warn";
+const LAYER_RULE_LEVEL = "error";
 const tests = ["**/*.test.ts", "**/*.test.tsx", "src/test/**"];
 const features = readdirSync(new URL("./src/features", import.meta.url), { withFileTypes: true })
   .filter((entry) => entry.isDirectory())

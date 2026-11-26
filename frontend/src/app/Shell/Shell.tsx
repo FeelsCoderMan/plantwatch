@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { APP_TITLE } from "@/constants";
+import { APP_TITLE } from "@/lib/constants";
 import styles from "@/app/Shell/Shell.module.css";
 
 type Props = {

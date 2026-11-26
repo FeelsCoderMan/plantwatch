@@ -1,5 +1,4 @@
-import { GRAFANA_DASHBOARD_PATH } from "@/constants";
-import { GRAFANA_LINK_TEXT } from "@/app/constants";
+import { GRAFANA_DASHBOARD_PATH, GRAFANA_LINK_TEXT } from "@/app/constants";
 import styles from "@/app/GrafanaLink/GrafanaLink.module.css";
 
 // GrafanaLink opens the Plant overview dashboard (Grafana) in a new tab; a

@@ -1,4 +1,4 @@
-import { UNAUTHORIZED_STATUS } from "@/constants";
+import { UNAUTHORIZED_STATUS } from "@/api/constants";
 import type { Problem } from "@/api/schema";
 
 // The ways fetching from the backend can fail, kept distinct so the UI can say

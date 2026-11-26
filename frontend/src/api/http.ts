@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import { GATEWAY_STATUSES } from "@/constants";
+import { GATEWAY_STATUSES } from "@/api/constants";
 import { BackendErrorAnswer, BackendUnreachableError, UnreadableAnswerError } from "@/api/errors";
 import { problemsJson, type Problem } from "@/api/schema";
 

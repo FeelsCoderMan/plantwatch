@@ -1,4 +1,4 @@
-import { FAN_CONTROL_PATH } from "@/constants";
+import { FAN_CONTROL_PATH } from "@/api/constants";
 import { getValidated, putValidated } from "@/api/http";
 import { fanControlJson, type FanControl, type FanMode } from "@/api/schema";
 

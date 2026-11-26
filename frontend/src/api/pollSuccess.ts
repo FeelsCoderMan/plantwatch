@@ -1,4 +1,4 @@
-import { POLL_SUCCESS_PATH } from "@/constants";
+import { POLL_SUCCESS_PATH } from "@/api/constants";
 import { getValidated } from "@/api/http";
 import { pollSuccessJson, type PollSuccess } from "@/api/schema";
 
