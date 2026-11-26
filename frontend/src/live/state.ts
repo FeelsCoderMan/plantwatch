@@ -1,0 +1,126 @@
+import type { LiveMessage } from "@/api/live";
+import type { AuditEvent, Channel, DeviceHealth, FanControl, Measurement } from "@/api/schema";
+import { withEvents } from "@/live/events";
+import { newestPerSeries, uniqueSince } from "@/live/measurements";
+
+// Connection is where the console stands with the live stream.
+export type Connection = "connecting" | "live" | "lost";
+
+// LiveState is everything the console shows about the Devices. It survives
+// disconnects: values stay on screen and go Stale by age.
+export type LiveState = {
+  connection: Connection;
+  latest: Measurement[] | undefined; // newest per Device and Quantity; undefined until first known
+  devices: DeviceHealth[] | undefined; // every Device's health; undefined until first known
+  relays: Channel[] | undefined; // every relay card Channel; undefined until first known
+  fanControl: FanControl | undefined; // Fan control's settings; undefined until first known
+  events: AuditEvent[]; // the newest Events, newest first: pushed live, plus fetched once the Events tab asks
+  eventsProblem: Error | undefined; // why the latest Events fetch failed
+  recent: Measurement[]; // every Measurement in the Trend window, oldest first
+  problem: Error | undefined; // why the latest back-fill or connection attempt failed
+  historyProblem: Error | undefined; // why the Trend back-fill failed
+  updatedAt: Date | undefined; // when the backend last sent anything
+};
+
+export const initialState: LiveState = {
+  connection: "connecting",
+  latest: undefined,
+  devices: undefined,
+  relays: undefined,
+  fanControl: undefined,
+  events: [],
+  eventsProblem: undefined,
+  recent: [],
+  problem: undefined,
+  historyProblem: undefined,
+  updatedAt: undefined,
+};
+
+// Moment is when a change is applied, and how far back the Trend window reaches.
+export type Moment = { now: Date; windowMs: number };
+
+// Handler applies one kind of live message to the state.
+type Handler<T extends LiveMessage["type"]> = (
+  state: LiveState,
+  message: Extract<LiveMessage, { type: T }>,
+  at: Moment,
+) => LiveState;
+
+// ON_MESSAGE is what each live message does to the state: one entry per
+// message type (a handler table: the compiler fails if a type is missing).
+const ON_MESSAGE = {
+  measurements: (state, m, at) => withCurrent(state, m.measurements, at),
+  device_status: (state, m) => ({ ...state, devices: withDevice(state.devices ?? [], m.device) }),
+  relay_states: (state, m) => ({ ...state, relays: m.channels }),
+  event: (state, m) => ({ ...state, events: withEvents(state.events, [m.event]) }),
+  fan_control: (state, m) => withFanControl(state, m.fanControl),
+} satisfies { [T in LiveMessage["type"]]: Handler<T> };
+
+// applyMessage is the live state's reducer: the state after message arrives at.
+export function applyMessage(state: LiveState, message: LiveMessage, at: Moment): LiveState {
+  const handle = ON_MESSAGE[message.type] as Handler<LiveMessage["type"]>;
+  return handle(state, message, at);
+}
+
+// withCurrent merges current values: into the latest values (newest wins per
+// series, so an older back-fill never replaces a newer push) and into the
+// Trend window. Values are current again, so any problem is over.
+export function withCurrent(state: LiveState, measurements: Measurement[], at: Moment): LiveState {
+  return {
+    ...state,
+    problem: undefined,
+    latest: newestPerSeries([...(state.latest ?? []), ...measurements]),
+    ...withRecent(state, measurements, at),
+  };
+}
+
+// withHistory merges past values into the Trend window only; the history
+// back-fill has succeeded, so its problem is over.
+export function withHistory(state: LiveState, measurements: Measurement[], at: Moment): LiveState {
+  return { ...state, historyProblem: undefined, ...withRecent(state, measurements, at) };
+}
+
+// withFanControl shows Fan control's settings, unless newer ones are already
+// shown (a push and a save's answer may arrive either way round).
+export function withFanControl(state: LiveState, saved: FanControl): LiveState {
+  return isOlderThan(saved, state.fanControl) ? state : { ...state, fanControl: saved };
+}
+
+// withChannel shows a state the relay card just confirmed, without waiting
+// for its relay_states push.
+export function withChannel(state: LiveState, confirmed: Channel): LiveState {
+  const relays = state.relays?.map((c) => (c.number === confirmed.number ? confirmed : c));
+  return { ...state, relays };
+}
+
+// withRecent is the Trend window with measurements added, each once, and
+// everything older than the window dropped, so memory stays bounded.
+function withRecent(
+  state: LiveState,
+  measurements: Measurement[],
+  at: Moment,
+): Pick<LiveState, "recent" | "updatedAt"> {
+  const windowStart = new Date(at.now.getTime() - at.windowMs);
+  return {
+    recent: uniqueSince([...state.recent, ...measurements], windowStart),
+    updatedAt: at.now,
+  };
+}
+
+// withDevice replaces one Device's health in the list, or adds it.
+function withDevice(devices: DeviceHealth[], changed: DeviceHealth): DeviceHealth[] {
+  if (!isListed(devices, changed.device)) {
+    return [...devices, changed];
+  }
+  return devices.map((d) => (d.device === changed.device ? changed : d));
+}
+
+// isListed reports whether the list already holds device.
+function isListed(devices: DeviceHealth[], device: string): boolean {
+  return devices.some((d) => d.device === device);
+}
+
+// isOlderThan reports whether settings is an older save than the one shown.
+function isOlderThan(settings: FanControl, shown: FanControl | undefined): boolean {
+  return shown !== undefined && shown.version > settings.version;
+}

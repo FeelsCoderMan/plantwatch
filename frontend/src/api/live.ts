@@ -37,6 +37,29 @@ export type LiveMessage =
   | { type: "event"; event: AuditEvent }
   | { type: "fan_control"; fanControl: FanControl };
 
+// MESSAGES is how each live message type this console uses is read: its
+// data's schema, and the message it becomes (a parser table: the compiler
+// fails if a LiveMessage type is missing).
+const MESSAGES = {
+  [LIVE_TYPE_MEASUREMENTS]: (data) => ({
+    type: LIVE_TYPE_MEASUREMENTS,
+    measurements: validated(latestMeasurementsJson, data),
+  }),
+  [LIVE_TYPE_DEVICE_STATUS]: (data) => ({
+    type: LIVE_TYPE_DEVICE_STATUS,
+    device: validated(deviceHealthJson, data),
+  }),
+  [LIVE_TYPE_RELAY_STATES]: (data) => ({
+    type: LIVE_TYPE_RELAY_STATES,
+    channels: validated(relaysJson, data),
+  }),
+  [LIVE_TYPE_EVENT]: (data) => ({ type: LIVE_TYPE_EVENT, event: validated(auditEventJson, data) }),
+  [LIVE_TYPE_FAN_CONTROL]: (data) => ({
+    type: LIVE_TYPE_FAN_CONTROL,
+    fanControl: validated(fanControlJson, data),
+  }),
+} satisfies { [T in LiveMessage["type"]]: (data: unknown) => Extract<LiveMessage, { type: T }> };
+
 // readLiveMessage validates one live message. It returns undefined for a
 // message type this console doesn't use yet. A malformed message is an
 // UnreadableAnswerError.
@@ -46,22 +69,12 @@ export function readLiveMessage(raw: unknown): LiveMessage | undefined {
     throw new UnreadableAnswerError({ cause: message.error });
   }
   const { type, data } = message.data;
-  if (type === LIVE_TYPE_MEASUREMENTS) {
-    return { type, measurements: validated(latestMeasurementsJson, data) };
-  }
-  if (type === LIVE_TYPE_DEVICE_STATUS) {
-    return { type, device: validated(deviceHealthJson, data) };
-  }
-  if (type === LIVE_TYPE_RELAY_STATES) {
-    return { type, channels: validated(relaysJson, data) };
-  }
-  if (type === LIVE_TYPE_EVENT) {
-    return { type, event: validated(auditEventJson, data) };
-  }
-  if (type === LIVE_TYPE_FAN_CONTROL) {
-    return { type, fanControl: validated(fanControlJson, data) };
-  }
-  return undefined;
+  return isUsed(type) ? MESSAGES[type](data) : undefined;
+}
+
+// isUsed reports whether this console reads messages of type.
+function isUsed(type: string): type is LiveMessage["type"] {
+  return Object.hasOwn(MESSAGES, type);
 }
 
 // validated checks data against schema; a mismatch is unreadable.
