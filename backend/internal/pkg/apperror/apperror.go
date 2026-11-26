@@ -1,4 +1,4 @@
-// Package apperror is how the application describes a failure to its edges:
+// Package apperror is the toolkit's application error: how the app describes a failure to its edges:
 // what kind of failure it is, client-safe error codes when the kind alone is
 // ambiguous, and the real cause, kept for logs only. It knows nothing of HTTP;
 // the API layer maps each Kind to a status.

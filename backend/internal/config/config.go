@@ -1,6 +1,7 @@
-// Package config declares which environment variables each backend binary
-// needs and how each one is parsed. There are no defaults: every variable a
-// binary reads must be set.
+// Package config is each binary's start-up support: which environment
+// variables it needs and how each one is parsed (no defaults: every variable
+// a binary reads must be set), the logger built from them, and the process
+// exit codes. Only cmd/* and internal/app import it.
 package config
 
 import (
@@ -21,7 +22,7 @@ type Server struct {
 	Postgres       Postgres
 	Modbus         Modbus
 	Auth           Auth
-	RelayLabels    []string // Channel n's label at n-1 (exactly registers.RelayChannels)
+	RelayLabels    []string // Channel n's label at n-1 (exactly device.RelayChannels)
 	AutoFanChannel int      // the relay card Channel Fan control drives (1-based)
 	PrometheusURL  string   // where the backend asks Prometheus its fixed questions
 }
@@ -84,7 +85,9 @@ func (h HTTP) ListenAddr() string {
 	return net.JoinHostPort("", strconv.Itoa(h.Port))
 }
 
-// Postgres holds the device database connection settings.
+// Postgres holds the device database connection settings. Its fields match
+// postgres.Options one for one, so an app converts it with postgres.Options(pg);
+// keep the two in step (the conversion fails to compile otherwise).
 type Postgres struct {
 	Host           string
 	Port           int
@@ -95,13 +98,13 @@ type Postgres struct {
 	ConnectTimeout time.Duration // total time to keep retrying the first connection
 }
 
-// LogSettings returns the logger section; bootstrap uses it to build the logger.
+// LogSettings returns the logger section; Load uses it to build the logger.
 func (s Server) LogSettings() Log { return s.Log }
 
-// LogSettings returns the logger section; bootstrap uses it to build the logger.
+// LogSettings returns the logger section; Load uses it to build the logger.
 func (m Migrate) LogSettings() Log { return m.Log }
 
-// LogSettings returns the logger section; bootstrap uses it to build the logger.
+// LogSettings returns the logger section; Load uses it to build the logger.
 func (s Simulator) LogSettings() Log { return s.Log }
 
 // LoadServer reads the server's variables through lookup (os.LookupEnv in

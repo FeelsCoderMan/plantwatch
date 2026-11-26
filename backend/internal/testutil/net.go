@@ -1,5 +1,5 @@
-// Package testutil holds helpers shared by tests across packages. Only test
-// files import it.
+// Package testutil is test-only support shared across packages (a throwaway
+// Postgres, an in-process Simulator, free ports). Only test files import it.
 package testutil
 
 import (

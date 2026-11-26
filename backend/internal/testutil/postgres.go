@@ -8,12 +8,12 @@ import (
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
 	"github.com/testcontainers/testcontainers-go/wait"
 
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/config"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/postgres"
 )
 
 // StartPostgres runs a throwaway Postgres for the test and returns settings to
 // reach it. It skips under 'go test -short', so the quick loop needs no Docker.
-func StartPostgres(t *testing.T) config.Postgres {
+func StartPostgres(t *testing.T) postgres.Options {
 	t.Helper()
 	if testing.Short() {
 		t.Skip("needs Docker for Postgres; skipped with -short")
@@ -37,8 +37,8 @@ func StartPostgres(t *testing.T) config.Postgres {
 	if err != nil {
 		t.Fatalf("postgres port: %v", err)
 	}
-	return config.Postgres{
+	return postgres.Options{
 		Host: host, Port: int(port.Num()), User: postgresUser, Password: postgresPassword,
-		DB: postgresDB, SSLMode: config.SSLModeDisable, ConnectTimeout: postgresConnectTimeout,
+		DB: postgresDB, SSLMode: postgresSSLMode, ConnectTimeout: postgresConnectTimeout,
 	}
 }

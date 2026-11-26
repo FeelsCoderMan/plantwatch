@@ -15,4 +15,5 @@ const (
 	postgresUser           = "test"
 	postgresPassword       = "test"
 	postgresConnectTimeout = 30 * time.Second // container start-up can be slow on a cold Docker
+	postgresSSLMode        = "disable"        // the container serves plain connections
 )

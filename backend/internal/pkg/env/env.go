@@ -1,4 +1,4 @@
-// Package env reads required environment variables and collects every
+// Package env is the toolkit's environment reader: it reads required variables and collects every
 // missing or invalid one into a single error, so they can be fixed in one go.
 // There are no defaults: an empty value counts as missing.
 package env

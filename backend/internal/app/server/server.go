@@ -1,0 +1,95 @@
+// Package server is the app that assembles the device-facing backend: it
+// builds infra, hands it to the services and the HTTP API, and runs them
+// until shutdown. It is the only package that knows every layer; cmd/server
+// only calls Run.
+package server
+
+import (
+	"context"
+	"errors"
+	"net/http"
+
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/config"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/metrics"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/modbusclient"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/postgres"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/promquery"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/httpserver"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/service/fancontrol"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/service/journal"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/service/polling"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/transport/httpapi"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/transport/livehub"
+)
+
+// Run builds the server from cfg (the database, Polling, the Event log, Fan
+// control, live updates, metrics and the HTTP API) and serves until ctx is
+// cancelled; it returns the process exit code. A failure is logged here, once.
+func Run(ctx context.Context, cfg config.Server, log *logger.Logger) int {
+	db, closeDB, err := postgres.Open(ctx, postgres.Options(cfg.Postgres), log)
+	if err != nil {
+		return config.StartupFailed(ctx, log, err)
+	}
+	defer closeDB()
+
+	sessions := newSessions(db, cfg.Auth)
+	if err := seedDemoUsers(ctx, sessions, cfg.Auth); err != nil {
+		return config.StartupFailed(ctx, log, err)
+	}
+	parts, err := assemble(ctx, cfg, db, log)
+	if err != nil {
+		return config.StartupFailed(ctx, log, err)
+	}
+	stopIngest := startIngest(ctx, cfg.Modbus, parts, log)
+	defer stopIngest() // runs before closeDB, so the last writes still reach the database
+
+	if err := serve(ctx, cfg.HTTP, handlerGroups(parts, sessions), parts.hub.Shutdown, log); err != nil {
+		log.Error(ctx, eventServerFailed, "server stopped with error", err)
+		return config.ExitFailure
+	}
+	return config.ExitOK
+}
+
+// assemble builds the server's long-lived parts and wires them together:
+// live pushes and metrics, the Event log, the status board, the relay card,
+// and Fan control.
+func assemble(ctx context.Context, cfg config.Server, db *postgres.DB, log *logger.Logger) (serverParts, error) {
+	hub := livehub.NewHub(liveQueueSize)
+	live := httpapi.NewLivePublisher(hub, cfg.RelayLabels)
+	observed := metrics.New(cfg.RelayLabels, hub.Subscribers)
+	published := consolesAndMetrics{consoles: live, metrics: observed}
+	eventLog := journal.New(postgres.NewEvents(db), published, eventQueueSize, log, journal.WithDropObserver(observed))
+	board := polling.NewStatusBoard(polledDevices, live, eventLog, log, polling.WithObserver(observed))
+	relayCard := polling.NewRelayCard(modbusclient.NewRelayCard(endpoint(cfg.Modbus, cfg.Modbus.RelayCard)), cfg.Modbus.PollInterval, board, published, log)
+	fanControl, fanSettings, err := startFanControl(ctx, db, fanOf(cfg), relayCard, board, eventLog, live, log)
+	if err != nil {
+		return serverParts{}, err
+	}
+	return serverParts{
+		db: db, hub: hub, published: published, board: board, relayCard: relayCard, relayLabels: cfg.RelayLabels,
+		journal: eventLog, fanFeed: fancontrol.NewFeed(), fanControl: fanControl, fanSettings: fanSettings,
+		metrics: observed, prometheus: promquery.NewClient(cfg.PrometheusURL, prometheusTimeout),
+	}, nil
+}
+
+// serve runs the HTTP API until ctx is cancelled, then closes the live
+// connections with closeLive: http.Server.Shutdown neither closes nor waits
+// for WebSockets, so they are told to close and waited for, within the same
+// shutdown time limit.
+func serve(ctx context.Context, httpCfg config.HTTP, groups []httpapi.HandlerGroup, closeLive func(context.Context) error, log *logger.Logger) error {
+	srv := &http.Server{
+		Addr:              httpCfg.ListenAddr(),
+		Handler:           httpapi.NewRouter(log, groups...), //nolint:contextcheck // handlers use each request's own context
+		ReadHeaderTimeout: readHeaderTimeout,
+	}
+	log.Info(ctx, eventServerStarted, "http server listening", logger.Int("port", httpCfg.Port))
+	runErr := httpserver.Run(ctx, srv, httpCfg.ShutdownTimeout)
+	liveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), httpCfg.ShutdownTimeout)
+	defer cancel()
+	if err := errors.Join(runErr, closeLive(liveCtx)); err != nil {
+		return err
+	}
+	log.Info(ctx, eventServerStopped, "shut down cleanly")
+	return nil
+}

@@ -1,0 +1,53 @@
+package fancontrol
+
+import (
+	"context"
+
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/control"
+)
+
+// Feed carries Sensor temperatures to the Controller without ever making
+// the Sensor's poller wait: it holds only the newest, replacing any the
+// Controller hasn't taken yet.
+type Feed struct {
+	latest chan control.Reading
+}
+
+// NewFeed returns an empty Feed; call Run to deliver to a Controller.
+func NewFeed() *Feed {
+	return &Feed{latest: make(chan control.Reading, 1)}
+}
+
+// ObserveTemperature is a Sensor Poll's temperature (fresh after a
+// successful Poll). It never blocks: an older undelivered reading is dropped.
+func (f *Feed) ObserveTemperature(celsius float64, fresh bool) {
+	r := control.Reading{Temperature: celsius, Fresh: fresh}
+	for {
+		select {
+		case f.latest <- r:
+			return
+		default:
+			f.dropOlder()
+		}
+	}
+}
+
+// dropOlder discards the undelivered reading, if it is still there.
+func (f *Feed) dropOlder() {
+	select {
+	case <-f.latest:
+	default:
+	}
+}
+
+// Run delivers each reading to c until ctx is cancelled.
+func (f *Feed) Run(ctx context.Context, c *Controller) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case r := <-f.latest:
+			c.Observe(ctx, r)
+		}
+	}
+}

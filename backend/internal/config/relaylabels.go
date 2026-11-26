@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/registers"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/device"
 )
 
 // parseRelayLabels accepts one label per relay card Channel, separated by
@@ -13,7 +13,7 @@ import (
 func parseRelayLabels(s string) ([]string, error) {
 	labels := strings.Split(s, ",")
 	if !isOnePerChannel(labels) {
-		return nil, fmt.Errorf("must name exactly %d Channels, separated by commas", registers.RelayChannels)
+		return nil, fmt.Errorf("must name exactly %d Channels, separated by commas", device.RelayChannels)
 	}
 	for i, l := range labels {
 		labels[i] = strings.TrimSpace(l)
@@ -26,5 +26,5 @@ func parseRelayLabels(s string) ([]string, error) {
 
 // isOnePerChannel reports whether there is one label per Channel.
 func isOnePerChannel(labels []string) bool {
-	return len(labels) == registers.RelayChannels
+	return len(labels) == device.RelayChannels
 }

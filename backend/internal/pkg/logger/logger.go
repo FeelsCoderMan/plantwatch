@@ -1,4 +1,4 @@
-// Package logger is the application's only logging entry point. It is the
+// Package logger is the toolkit's logger, the application's only logging entry point. It is the
 // only package that imports log/slog; everything else logs through *Logger
 // and builds fields with the helpers in fields.go.
 package logger
