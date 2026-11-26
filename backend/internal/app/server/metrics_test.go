@@ -94,7 +94,7 @@ type wired struct {
 	router  http.Handler
 	board   *polling.StatusBoard
 	journal *journal.Journal
-	out     consolesAndMetrics
+	out     fanOut
 }
 
 func wire(t *testing.T) wired {
@@ -102,10 +102,10 @@ func wire(t *testing.T) wired {
 	labels := []string{"Fan 1", "Heater", "Lighting", "Aux Power", "Pump", "Alarm", "Spare 7", "Spare 8"}
 	hub := livehub.NewHub(1)
 	live := httpapi.NewLivePublisher(hub, labels)
-	observed := metrics.New(labels, hub.Subscribers)
-	out := consolesAndMetrics{consoles: live, metrics: observed}
+	observed := metrics.New(polledDevices, labels, hub.Subscribers)
+	out := fanOut{live, observed}
 	journal := journal.New(discardEvents{}, out, 0, logger.Discard(), journal.WithDropObserver(observed)) // no room: every status Event drops
-	board := polling.NewStatusBoard(polledDevices, live, journal, logger.Discard(), polling.WithObserver(observed))
+	board := polling.NewStatusBoard(polledDevices, out, journal, logger.Discard(), polling.WithObserver(observed))
 	return wired{
 		router:  httpapi.NewRouter(logger.Discard(), httpapi.NewMetrics(observed)),
 		board:   board,

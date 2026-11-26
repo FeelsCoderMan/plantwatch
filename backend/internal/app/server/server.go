@@ -57,10 +57,10 @@ func Run(ctx context.Context, cfg config.Server, log *logger.Logger) int {
 func assemble(ctx context.Context, cfg config.Server, db *postgres.DB, log *logger.Logger) (serverParts, error) {
 	hub := livehub.NewHub(liveQueueSize)
 	live := httpapi.NewLivePublisher(hub, cfg.RelayLabels)
-	observed := metrics.New(cfg.RelayLabels, hub.Subscribers)
-	published := consolesAndMetrics{consoles: live, metrics: observed}
+	observed := metrics.New(polledDevices, cfg.RelayLabels, hub.Subscribers)
+	published := fanOut{live, observed} // who hears every publication
 	eventLog := journal.New(postgres.NewEvents(db), published, eventQueueSize, log, journal.WithDropObserver(observed))
-	board := polling.NewStatusBoard(polledDevices, live, eventLog, log, polling.WithObserver(observed))
+	board := polling.NewStatusBoard(polledDevices, published, eventLog, log, polling.WithObserver(observed))
 	relayCard := polling.NewRelayCard(polling.RelayCardDeps{
 		Client:    modbusclient.NewRelayCard(endpoint(cfg.Modbus, cfg.Modbus.RelayCard)),
 		Interval:  cfg.Modbus.PollInterval,

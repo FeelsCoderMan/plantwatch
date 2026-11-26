@@ -37,9 +37,10 @@ type Metrics struct {
 	statusEventsDropped prometheus.Counter
 }
 
-// New returns the metrics, with relayLabels naming the relay card's Channels
-// and liveConnections counting open live connections when scraped.
-func New(relayLabels []string, liveConnections func() int) *Metrics {
+// New returns the metrics, with every one of devices Unknown until its first
+// status is published, relayLabels naming the relay card's Channels, and
+// liveConnections counting open live connections when scraped.
+func New(devices []device.Device, relayLabels []string, liveConnections func() int) *Metrics {
 	m := &Metrics{
 		registry:    prometheus.NewRegistry(),
 		relayLabels: relayLabels,
@@ -88,6 +89,9 @@ func New(relayLabels []string, liveConnections func() int) *Metrics {
 	for _, on := range []bool{true, false} { // 0 each way before any switch: a count, not an absence
 		m.fanSwitches.WithLabelValues(strconv.FormatBool(on))
 	}
+	for _, d := range devices {
+		_ = m.PublishStatus(device.NewHealth(d)) // never fails
+	}
 	return m
 }
 
@@ -103,11 +107,12 @@ func (m *Metrics) ObservePoll(d device.Device, failure device.ErrorCode, took ti
 	m.pollDuration.WithLabelValues(string(d)).Observe(took.Seconds())
 }
 
-// ObserveStatus sets d's current status (1) and every other status (0).
-func (m *Metrics) ObserveStatus(d device.Device, s device.Status) {
+// PublishStatus sets h's Device's current status (1) and every other status (0).
+func (m *Metrics) PublishStatus(h device.Health) error {
 	for _, each := range device.Statuses() {
-		m.deviceStatus.WithLabelValues(string(d), string(each)).Set(boolValue(each == s))
+		m.deviceStatus.WithLabelValues(string(h.Device), string(each)).Set(boolValue(each == h.Status))
 	}
+	return nil
 }
 
 // Publish keeps each Measurement's value as its Quantity's latest.

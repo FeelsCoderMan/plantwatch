@@ -44,16 +44,13 @@ func NewStatusBoard(devices []device.Device, publisher StatusPublisher, journal 
 	for _, o := range options {
 		o(b)
 	}
-	for _, d := range devices {
-		b.observer.ObserveStatus(d, device.StatusUnknown)
-	}
 	return b
 }
 
-// Observer sees every Poll, status change and dropped batch (the metrics).
+// Observer sees every Poll and dropped batch (the metrics). Device status is
+// a publication: it goes to the StatusPublisher.
 type Observer interface {
 	ObservePoll(d device.Device, failure device.ErrorCode, took time.Duration)
-	ObserveStatus(d device.Device, s device.Status)
 	MeasurementsDropped()
 }
 
@@ -69,7 +66,6 @@ func WithObserver(o Observer) BoardOption {
 type noObserver struct{}
 
 func (noObserver) ObservePoll(device.Device, device.ErrorCode, time.Duration) {}
-func (noObserver) ObserveStatus(device.Device, device.Status)                 {}
 func (noObserver) MeasurementsDropped()                                       {}
 
 // batchDropped reports a Poll batch dropped because storage fell behind.
@@ -116,12 +112,16 @@ func (b *StatusBoard) announce(ctx context.Context, from device.Status, h device
 	} else {
 		b.log.Warn(ctx, eventDeviceStatusChanged, "device status changed", append(fields, logger.Err(h.LastCause()))...)
 	}
+	b.publish(ctx, h)
+	b.journal.StatusChanged(from, h)
+}
+
+// publish hands h to the StatusPublisher; a failure is logged.
+func (b *StatusBoard) publish(ctx context.Context, h device.Health) {
 	if err := b.publisher.PublishStatus(h); err != nil {
 		b.log.Error(ctx, eventStatusPublishFailed, "publishing device status failed", err,
 			logger.String("device", string(h.Device)))
 	}
-	b.observer.ObserveStatus(h.Device, h.Status)
-	b.journal.StatusChanged(from, h)
 }
 
 // IsOnline reports whether d's status is Online now.

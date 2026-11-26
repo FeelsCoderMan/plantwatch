@@ -40,7 +40,7 @@ func TestExposition(t *testing.T) {
 		},
 		"a Device's status is 1 for the current one, 0 for the others": {
 			act: func(m *metrics.Metrics) {
-				m.ObserveStatus(device.Sensor, device.StatusDegraded)
+				_ = m.PublishStatus(device.Health{Device: device.Sensor, Status: device.StatusDegraded})
 			},
 			want: []string{
 				`plantwatch_device_status{device="sensor",status="degraded"} 1`,
@@ -127,7 +127,7 @@ func TestExposition(t *testing.T) {
 
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			m := metrics.New(labels, func() int { return 3 })
+			m := metrics.New(nil, labels, func() int { return 3 })
 
 			tc.act(m)
 

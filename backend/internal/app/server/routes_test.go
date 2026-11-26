@@ -87,11 +87,11 @@ func TestEveryRouteIsGuarded(t *testing.T) {
 // testRouter mounts the server's real handler groups; their stores are never
 // reached, because every probe here is refused before its handler runs.
 func testRouter(tokens *tokens.HS256) *gin.Engine {
-	board := polling.NewStatusBoard([]device.Device{device.Sensor}, nil, nil, logger.Discard())
+	board := polling.NewStatusBoard([]device.Device{device.Sensor}, fanOut{}, nil, logger.Discard())
 	hub := livehub.NewHub(1)
 	parts := serverParts{
 		hub: hub, board: board, relayLabels: make([]string, device.RelayChannels),
-		metrics: metrics.New(make([]string, device.RelayChannels), hub.Subscribers),
+		metrics: metrics.New(polledDevices, make([]string, device.RelayChannels), hub.Subscribers),
 	}
 	return httpapi.NewRouter(logger.Discard(), handlerGroups(parts, sessions{tokens: tokens})...)
 }

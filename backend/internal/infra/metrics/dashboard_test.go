@@ -90,9 +90,9 @@ func hasDatasourceVariable(d dashboard) bool {
 // once something has been observed for each (a labelled metric appears only then).
 func exposedNames(t *testing.T) []string {
 	t.Helper()
-	m := metrics.New(labels, func() int { return 0 })
+	m := metrics.New(nil, labels, func() int { return 0 })
 	m.ObservePoll(device.Sensor, "", time.Millisecond)
-	m.ObserveStatus(device.Sensor, device.StatusOnline)
+	_ = m.PublishStatus(device.Health{Device: device.Sensor, Status: device.StatusOnline})
 	_ = m.Publish([]measurement.Measurement{{Device: device.Sensor, Quantity: measurement.QuantityTemperature, Value: 20}})
 	_ = m.PublishRelayStates([]bool{true})
 	_ = m.PublishEvent(fanSwitched(true))

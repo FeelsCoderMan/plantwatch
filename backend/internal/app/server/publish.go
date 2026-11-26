@@ -4,27 +4,46 @@ import (
 	"errors"
 
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/audit"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/device"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/measurement"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/metrics"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/transport/httpapi"
 )
 
-// consolesAndMetrics hands each Poll batch, relay-state change and Event both
-// to the consoles (live pushes) and to the metrics. Device status reaches the
-// metrics through the status board's observer instead.
-type consolesAndMetrics struct {
-	consoles *httpapi.LivePublisher
-	metrics  *metrics.Metrics
+// publicationTarget is anyone who hears every publication: each Poll batch,
+// relay-state change, Event and Device status (the consoles, the metrics).
+type publicationTarget interface {
+	Publish(batch []measurement.Measurement) error
+	PublishRelayStates(states []bool) error
+	PublishEvent(e audit.Event) error
+	PublishStatus(h device.Health) error
 }
 
-func (o consolesAndMetrics) Publish(batch []measurement.Measurement) error {
-	return errors.Join(o.consoles.Publish(batch), o.metrics.Publish(batch))
+// fanOut is the composite publisher: it hands each publication to every
+// target in order, and reports every target's failure together, so one
+// failing target never stops the rest. Who hears what is this list, built
+// once in assemble; another listener is one more entry.
+type fanOut []publicationTarget
+
+func (f fanOut) Publish(batch []measurement.Measurement) error {
+	return f.each(func(t publicationTarget) error { return t.Publish(batch) })
 }
 
-func (o consolesAndMetrics) PublishRelayStates(states []bool) error {
-	return errors.Join(o.consoles.PublishRelayStates(states), o.metrics.PublishRelayStates(states))
+func (f fanOut) PublishRelayStates(states []bool) error {
+	return f.each(func(t publicationTarget) error { return t.PublishRelayStates(states) })
 }
 
-func (o consolesAndMetrics) PublishEvent(e audit.Event) error {
-	return errors.Join(o.consoles.PublishEvent(e), o.metrics.PublishEvent(e))
+func (f fanOut) PublishEvent(e audit.Event) error {
+	return f.each(func(t publicationTarget) error { return t.PublishEvent(e) })
+}
+
+func (f fanOut) PublishStatus(h device.Health) error {
+	return f.each(func(t publicationTarget) error { return t.PublishStatus(h) })
+}
+
+// each publishes to every target and joins their failures.
+func (f fanOut) each(publish func(publicationTarget) error) error {
+	errs := make([]error, len(f))
+	for i, t := range f {
+		errs[i] = publish(t)
+	}
+	return errors.Join(errs...)
 }

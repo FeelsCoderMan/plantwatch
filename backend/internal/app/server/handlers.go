@@ -26,7 +26,7 @@ type sessions struct {
 type serverParts struct {
 	db          *postgres.DB
 	hub         *livehub.Hub
-	published   consolesAndMetrics // each batch, relay-state change and Event, to the consoles and the metrics
+	published   fanOut // every publication, to the consoles and the metrics
 	board       *polling.StatusBoard
 	relayCard   *polling.RelayCard
 	relayLabels []string
