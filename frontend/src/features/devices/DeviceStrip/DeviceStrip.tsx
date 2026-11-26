@@ -1,8 +1,11 @@
 import {
+  DEVICE_STATES,
+  DEVICES_TEXT,
   POLL_SUCCESS_TEXT,
   SERVICE_UNAVAILABLE_STATUS,
-  STATUS_WORDS,
 } from "@/features/devices/constants";
+import { StateBadge } from "@/components/StateBadge/StateBadge";
+import { StateLegend } from "@/components/StateLegend/StateLegend";
 import { BackendErrorAnswer } from "@/api/errors";
 import { deviceErrorMessage, messageFor } from "@/api/errorMessages";
 import type { DeviceHealth } from "@/api/schema";
@@ -19,8 +22,8 @@ type Props = {
 
 // DeviceStrip says, one line per Device, whether the backend is reaching it:
 // its status, when it last answered and, when it isn't Online, why; and how
-// many of its Polls were answered lately, as Prometheus says. Grey is
-// normal; colour appears only when something is wrong (ISA-101).
+// many of its Polls were answered lately, as Prometheus says. Each status
+// has its colour and word; the heading's "ⓘ" explains them all.
 export function DeviceStrip({ requestTimeoutMs, pollSuccessRefreshMs }: Props) {
   const { devices } = useLive();
   const pollSuccess = usePollSuccess(requestTimeoutMs, pollSuccessRefreshMs);
@@ -28,11 +31,21 @@ export function DeviceStrip({ requestTimeoutMs, pollSuccessRefreshMs }: Props) {
     return null;
   }
   return (
-    <ul aria-label="Devices" className={styles.strip}>
-      {devices.map((d) => (
-        <DeviceLine key={d.device} health={d} pollSuccess={pollSuccess} />
-      ))}
-    </ul>
+    <section aria-label={DEVICES_TEXT.heading} className={styles.section}>
+      <div className={styles.head}>
+        <h2 className={styles.heading}>{DEVICES_TEXT.heading}</h2>
+        <StateLegend
+          name={DEVICES_TEXT.legendName}
+          title={DEVICES_TEXT.legendTitle}
+          entries={Object.values(DEVICE_STATES)}
+        />
+      </div>
+      <ul aria-label={DEVICES_TEXT.heading} className={styles.strip}>
+        {devices.map((d) => (
+          <DeviceLine key={d.device} health={d} pollSuccess={pollSuccess} />
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -48,7 +61,7 @@ function DeviceLine({
   return (
     <li className={styles.device} data-status={health.status}>
       <span className={styles.name}>{deviceLabel(health.device)}</span>
-      <span className={styles.status}>{STATUS_WORDS[health.status]}</span>
+      <StateBadge state={DEVICE_STATES[health.status]} />
       {health.lastSeen && (
         <span className={styles.seen}>Last seen {formatClock(health.lastSeen)}</span>
       )}

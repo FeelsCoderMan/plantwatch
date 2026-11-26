@@ -1,16 +1,29 @@
+@import "../../styles/sizes.css"; /* relative: Lightning CSS resolves @import itself, without the @/ alias */
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .status {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 var(--gap);
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem var(--gap);
   font-size: var(--size-small);
   color: var(--graphite);
 }
 
-.status[data-state="lost"] {
-  color: var(--fault-ink);
-  font-weight: 700;
-}
-
 .updated {
   font-variant-numeric: tabular-nums;
+}
+
+/* Phones: the status wraps, so its "ⓘ" sits centred beneath it, not adrift at the edge. */
+@media (--below-phone) {
+  .line {
+    flex-direction: column;
+    gap: 0.25rem;
+  }
 }

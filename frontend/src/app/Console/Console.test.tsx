@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { http, HttpResponse, type HttpResponseResolver } from "msw";
 import { FRESH, OPERATOR_PERMS, TEST_GRAFANA_URL } from "@/test/constants";
 import { serveLive } from "@/test/live";
@@ -199,5 +199,45 @@ describe("Console tabs", () => {
 
     await expectScreen(byTextOrLabel, ["Temperature"], []);
     expect(screen.queryByRole("tab", { name: "Events" })).toBeNull();
+  });
+});
+
+// Each section's "ⓘ" explains, in place, every state that section can show.
+describe("State explanations", () => {
+  it.each([
+    {
+      button: "What the connection states mean",
+      title: "Live connection",
+      words: [
+        "Receiving live updates",
+        "Connecting to the server",
+        "Live updates lost, reconnecting",
+      ],
+    },
+    {
+      button: "What the device states mean",
+      title: "Device states",
+      words: ["Online", "Degraded", "Offline", "Waiting for the first poll"],
+    },
+    {
+      button: "What Fan control's modes mean",
+      title: "Fan control modes",
+      words: ["Auto", "Manual", "Holding"],
+    },
+    {
+      button: "What the relay states mean",
+      title: "Relay states",
+      words: ["On", "Off", "Unknown", "Auto"],
+    },
+  ])("$button: opens $title with every state", async ({ button, title, words }) => {
+    startConsole(OPERATOR_PERMS);
+    renderApp();
+
+    fireEvent.click(await screen.findByRole("button", { name: button }));
+
+    const dialog = screen.getByRole("dialog", { name: title });
+    for (const word of words) {
+      expect(within(dialog).getByText(word, { exact: true })).toBeInTheDocument();
+    }
   });
 });

@@ -199,6 +199,34 @@ describe("Changing Fan control", () => {
     expect(sent()).toEqual([{ mode: "auto", lower: 27, upper: null, version: 0 }]);
   });
 
+  it("Change settings opens the settings in a dialog, focused on its first field", async () => {
+    startConsole(OPERATOR_PERMS);
+    await openForm();
+
+    const dialog = screen.getByRole("dialog", { name: "Fan control settings" });
+    expect(dialog).toHaveAttribute("aria-modal", "true");
+    expect(within(dialog).getByRole("radio", { name: "Auto" })).toHaveFocus();
+  });
+
+  it.each([
+    {
+      name: "Esc",
+      close: () => fireEvent.keyDown(screen.getByLabelText("Turn on above"), { key: "Escape" }),
+    },
+    {
+      name: "Cancel",
+      close: () => fireEvent.click(screen.getByRole("button", { name: "Cancel" })),
+    },
+  ])("$name closes the dialog and hands focus back to Change settings", async ({ close }) => {
+    startConsole(OPERATOR_PERMS);
+    await openForm();
+
+    close();
+
+    expect(screen.queryByRole("dialog", { name: "Fan control settings" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Change settings" })).toHaveFocus();
+  });
+
   it("Cancel closes the form and sends nothing", async () => {
     startConsole(OPERATOR_PERMS);
     const sent = servePut(() => HttpResponse.json(fanControl()));
@@ -238,8 +266,12 @@ function servePut(answer: HttpResponseResolver): () => unknown[] {
   return () => bodies;
 }
 
+// openForm presses Change settings as a person does: focusing it, then
+// clicking (jsdom's click alone doesn't move focus).
 async function openForm() {
-  fireEvent.click(await screen.findByRole("button", { name: "Change settings" }));
+  const change = await screen.findByRole("button", { name: "Change settings" });
+  change.focus();
+  fireEvent.click(change);
   await screen.findByRole("button", { name: "Save changes" });
 }
 
@@ -336,6 +368,7 @@ describe("Saving over someone else's change", () => {
     const dialog = await screen.findByRole("alertdialog", {
       name: "Fan control was changed while you were editing",
     });
+    expect(screen.getByRole("dialog", { name: "Fan control settings" })).toContainElement(dialog); // asked inside the settings
     for (const text of [
       "operator2 changed it at 10:42:06. It is now:",
       "Auto, on above 29.0 °C, off below 26.0 °C",
@@ -355,6 +388,7 @@ describe("Saving over someone else's change", () => {
     await expectScreen(inSection, shows, []);
     expect(sent()).toEqual(wantSent);
     if (formOpen) {
+      expect(screen.getByRole("dialog", { name: "Fan control settings" })).toBeInTheDocument();
       expect(screen.getByLabelText("Turn on above")).toHaveValue("31");
       expect(screen.getByLabelText("Turn off below")).toHaveValue("28");
     } else {

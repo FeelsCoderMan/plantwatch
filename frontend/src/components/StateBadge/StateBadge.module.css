@@ -1,0 +1,53 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  padding: 0.05em 0.55em 0.05em 0.45em;
+  font-size: var(--size-small);
+  font-weight: 700;
+  color: var(--ink);
+  border-radius: 1em;
+}
+
+.dot {
+  width: 0.6em;
+  height: 0.6em;
+  border-radius: 50%;
+  background: var(--graphite);
+}
+
+.badge[data-tone="ok"] .dot {
+  background: var(--ok);
+}
+
+.badge[data-tone="auto"] {
+  color: var(--on-auto);
+  background: var(--auto);
+}
+
+.badge[data-tone="auto"] .dot {
+  background: var(--on-auto);
+}
+
+.badge[data-tone="caution"] {
+  color: var(--on-caution);
+  background: var(--caution);
+}
+
+.badge[data-tone="caution"] .dot {
+  background: var(--on-caution);
+}
+
+.badge[data-tone="fault"] {
+  color: var(--on-fault);
+  background: var(--fault);
+}
+
+.badge[data-tone="fault"] .dot {
+  background: var(--on-fault);
+}
+
+.badge[data-outline] .dot {
+  background: none;
+  border: 2px solid var(--graphite);
+}

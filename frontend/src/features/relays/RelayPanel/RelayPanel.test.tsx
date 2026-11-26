@@ -85,7 +85,7 @@ const relayCases: RelayCase[] = [
     fanMode: "auto",
     relays: allOff,
     steps: [
-      { tile: "Fan 1", shows: ["Off", "Auto"], hides: ["Turn on"] },
+      { tile: "Fan 1", shows: ["Off", "Auto", "Fan control switches it"], hides: ["Turn on"] },
       { tile: "Heater", shows: ["Off", "Turn on"], hides: ["Auto"] },
     ],
   },
@@ -161,6 +161,34 @@ describe("Relays", () => {
     },
   );
 
+  it.each([
+    { name: "a Channel that is on shows it in colour", tile: "Fan 1", state: "on" },
+    { name: "a Channel that is off shows it in grey", tile: "Heater", state: "off" },
+    {
+      name: "a Channel the card can't confirm shows it hatched",
+      tile: "Lighting",
+      state: "unknown",
+    },
+  ])("$name", async ({ tile, state }) => {
+    startAt();
+    serveInOrder([() => HttpResponse.json([temperature(26, FRESH)])]);
+    serveSession([sessionAs("operator", OPERATOR_PERMS)]);
+    server.use(
+      http.get("/api/relays", () =>
+        HttpResponse.json(channels([true, false, null, false, false, false, false, false])),
+      ),
+      http.get("/api/fan-control", () => HttpResponse.json(fanControl({ mode: "manual" }))),
+    );
+    serveLive();
+
+    renderApp();
+
+    const t = await screen.findByRole("group", { name: tile });
+    await waitFor(() => {
+      expect(t).toHaveAttribute("data-state", state);
+    });
+  });
+
   it("without write:relay the tiles show states only: no buttons, no explanation", async () => {
     startAt();
     serveInOrder([() => HttpResponse.json([temperature(26, FRESH)])]);
@@ -171,7 +199,9 @@ describe("Relays", () => {
 
     await expectScreen(byText, ["Fan 1"], ["Your account can view relays but not switch them."]);
     const relays = await screen.findByRole("region", { name: "Relays" });
-    expect(within(relays).queryAllByRole("button")).toHaveLength(0);
+    for (const tile of within(relays).getAllByRole("group")) {
+      expect(within(tile).queryAllByRole("button")).toHaveLength(0); // only the section's "ⓘ" remains
+    }
   });
 });
 

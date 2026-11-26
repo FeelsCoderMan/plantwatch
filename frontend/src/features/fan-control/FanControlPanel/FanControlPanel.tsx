@@ -1,9 +1,18 @@
 import { useState, type CSSProperties } from "react";
 import type { Band, Channel, FanControl, Measurement } from "@/api/schema";
-import { FAN_CONTROL_TEXT, SCALE_MAX, SCALE_MIN } from "@/features/fan-control/constants";
+import { Dialog } from "@/components/Dialog/Dialog";
+import { StateBadge } from "@/components/StateBadge/StateBadge";
+import { StateLegend } from "@/components/StateLegend/StateLegend";
+import {
+  FAN_CONTROL_TEXT,
+  FAN_STATE_LOOKS,
+  MODE_LEGEND_TEXT,
+  modeStates,
+  SCALE_MAX,
+  SCALE_MIN,
+} from "@/features/fan-control/constants";
 import { FanControlForm } from "@/features/fan-control/FanControlForm/FanControlForm";
 import { bandSentence, fanSentence, gaugeLabel } from "@/features/fan-control/describe";
-import { FAN_MODE_NAMES } from "@/lib/constants";
 import { celsius } from "@/lib/format";
 import { formatValue } from "@/lib/format";
 import { useLive } from "@/live/LiveProvider/LiveProvider";
@@ -22,7 +31,7 @@ type Props = {
 // FanControlPanel shows why the fan is in its state: the Band on a gauge,
 // with the live temperature against it, the Mode, and the fan's confirmed
 // state. Without a fresh temperature it says Fan control is holding. With
-// write:thresholds, "Change settings" opens a form in place of the sentence.
+// write:thresholds, "Change settings" opens the settings in a dialog.
 export function FanControlPanel({
   canChange,
   refreshIntervalMs,
@@ -38,12 +47,21 @@ export function FanControlPanel({
   }
   const reading = temperatureOf(live.latest);
   const holding = isHolding(live, reading, now, staleAfterMs);
+  const modes = modeStates(settings.fan.label);
+  const fanOn = fanState(live.relays, settings);
+  const fan = stateName(fanOn);
   return (
     <section aria-label={FAN_CONTROL_TEXT.heading} className={styles.panel}>
       <div className={styles.head}>
         <h2 className={styles.heading}>{FAN_CONTROL_TEXT.heading}</h2>
-        <span className={styles.mode}>{FAN_MODE_NAMES[settings.mode]}</span>
-        {canChange && !editing && (
+        <StateBadge state={modes[settings.mode]} />
+        {holding && <StateBadge state={modes.holding} />}
+        <StateLegend
+          name={MODE_LEGEND_TEXT.name}
+          title={MODE_LEGEND_TEXT.title}
+          entries={Object.values(modes)}
+        />
+        {canChange && (
           <button
             type="button"
             className={styles.change}
@@ -55,21 +73,29 @@ export function FanControlPanel({
           </button>
         )}
       </div>
-      {editing ? (
-        <FanControlForm
-          current={settings}
-          requestTimeoutMs={requestTimeoutMs}
-          onDone={() => {
+      <p className={styles.sentence}>{bandSentence(settings)}</p>
+      {editing && (
+        <Dialog
+          title={FAN_CONTROL_TEXT.dialogTitle}
+          narrow
+          onClose={() => {
             setEditing(false);
           }}
-        />
-      ) : (
-        <p className={styles.sentence}>{bandSentence(settings)}</p>
+        >
+          <FanControlForm
+            current={settings}
+            requestTimeoutMs={requestTimeoutMs}
+            onDone={() => {
+              setEditing(false);
+            }}
+          />
+        </Dialog>
       )}
       <Gauge band={settings.band} temperature={reading?.value} holding={holding} />
-      <p className={styles.fan} data-state={stateName(fanState(live.relays, settings))}>
-        <span className={styles.marker} aria-hidden="true" />
-        {fanSentence(settings.fan.label, fanState(live.relays, settings))}
+      <p className={styles.fan} data-state={fan}>
+        <StateBadge
+          state={{ ...FAN_STATE_LOOKS[fan], label: fanSentence(settings.fan.label, fanOn) }}
+        />
       </p>
       {holding && <p className={styles.holding}>{FAN_CONTROL_TEXT.holding}</p>}
     </section>
@@ -157,7 +183,8 @@ function fanState(relays: Channel[] | undefined, f: FanControl): boolean | null 
   return relays?.find((c) => c.number === f.fan.number)?.on;
 }
 
-function stateName(on: boolean | null | undefined): string {
+// stateName names the fan's state for its look and styling.
+function stateName(on: boolean | null | undefined): "on" | "off" | "unknown" {
   if (on === null || on === undefined) {
     return "unknown";
   }

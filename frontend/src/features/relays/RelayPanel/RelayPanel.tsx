@@ -3,7 +3,9 @@ import { asError } from "@/api/errors";
 import { switchMessage } from "@/api/errorMessages";
 import type { Channel, FanControl } from "@/api/schema";
 import { switchRelay } from "@/api/relays";
-import { RELAY_TEXT } from "@/features/relays/constants";
+import { StateBadge } from "@/components/StateBadge/StateBadge";
+import { StateLegend } from "@/components/StateLegend/StateLegend";
+import { RELAY_LEGEND_TEXT, RELAY_STATES, RELAY_TEXT } from "@/features/relays/constants";
 import { useLive, useLiveFeed } from "@/live/LiveProvider/LiveProvider";
 import styles from "@/features/relays/RelayPanel/RelayPanel.module.css";
 
@@ -23,7 +25,14 @@ export function RelayPanel({ canSwitch, requestTimeoutMs }: Props) {
   }
   return (
     <section aria-label="Relays" className={styles.panel}>
-      <h2 className={styles.heading}>Relays</h2>
+      <div className={styles.head}>
+        <h2 className={styles.heading}>Relays</h2>
+        <StateLegend
+          name={RELAY_LEGEND_TEXT.name}
+          title={RELAY_LEGEND_TEXT.title}
+          entries={Object.values(RELAY_STATES)}
+        />
+      </div>
       <div className={styles.grid}>
         {relays.map((c) => (
           <ChannelTile
@@ -70,13 +79,14 @@ function ChannelTile({ channel, canSwitch, auto, requestTimeoutMs }: TileProps) 
       aria-label={channel.label}
       className={styles.tile}
       data-state={stateName(channel)}
+      data-auto={auto || undefined}
     >
       <h3 className={styles.label}>{channel.label}</h3>
       <p className={styles.state}>
-        <span className={styles.marker} aria-hidden="true" />
-        {RELAY_TEXT[stateName(channel)]}
+        <StateBadge state={RELAY_STATES[stateName(channel)]} />
+        {auto && <StateBadge state={RELAY_STATES.auto} />}
       </p>
-      {auto && <p className={styles.auto}>{RELAY_TEXT.auto}</p>}
+      {auto && <p className={styles.auto}>{RELAY_TEXT.autoNote}</p>}
       {canSwitch && !auto && (
         <button
           type="button"

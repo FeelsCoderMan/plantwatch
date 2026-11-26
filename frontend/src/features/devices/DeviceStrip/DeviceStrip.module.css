@@ -1,8 +1,24 @@
+.section {
+  margin: 0 0 var(--gap);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: calc(var(--gap) / 2);
+}
+
+.heading {
+  font-size: var(--size-label);
+  font-weight: 700;
+}
+
 .strip {
   display: flex;
   flex-direction: column;
   gap: calc(var(--gap) / 2);
-  margin: 0 0 var(--gap);
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -27,10 +43,6 @@
   color: var(--ink);
 }
 
-.status {
-  padding: 0 0.4em;
-}
-
 .seen {
   font-variant-numeric: tabular-nums;
 }
@@ -43,20 +55,12 @@
   border-left-color: var(--caution);
 }
 
-.device[data-status="degraded"] .status {
-  background: var(--caution);
-  color: var(--on-caution);
-  font-weight: 700;
-}
-
 .device[data-status="offline"] {
   border-left-color: var(--fault);
 }
 
-.device[data-status="offline"] .status {
-  background: var(--fault);
-  color: var(--on-fault);
-  font-weight: 700;
+.device[data-status="online"] {
+  border-left-color: var(--ok);
 }
 
 /* Poll success from Prometheus: its own line, quiet like the other details. */

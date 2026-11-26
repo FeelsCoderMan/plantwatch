@@ -1,0 +1,54 @@
+/* A small round "i" beside a section's heading. */
+.button {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  font: inherit;
+  font-size: var(--size-small);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--graphite);
+  background: none;
+  border: 1.5px solid var(--graphite);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.button:hover {
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  margin: 0;
+}
+
+/* The state's chip, then what it means beneath it. */
+.entry {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+}
+
+.meaning {
+  margin: 0;
+  color: var(--graphite);
+}
+
+.close {
+  align-self: flex-end;
+  padding: 0.4rem 1rem;
+  font: inherit;
+  font-weight: 700;
+  color: var(--face);
+  background: var(--ink);
+  border: 1px solid var(--ink);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}

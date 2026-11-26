@@ -1,14 +1,16 @@
+/* Centred in its dialog, like the sign-in card. */
 .form {
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: var(--gap);
-  margin-top: var(--gap);
-  max-width: 24rem;
+  text-align: center;
 }
 
 .modes {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 0.25rem var(--gap);
   margin: 0;
   padding: 0;
@@ -31,6 +33,7 @@
 .field {
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 0.25rem;
 }
 
@@ -43,6 +46,12 @@
   align-items: center;
   gap: 0.4rem;
   color: var(--graphite);
+}
+
+/* An invisible copy of the unit on the left, so the field itself sits centred. */
+.input::before {
+  visibility: hidden;
+  content: "°C";
 }
 
 .input input {
@@ -66,10 +75,13 @@
   color: var(--fault-ink);
 }
 
+/* The buttons stand apart from the last field. */
 .actions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: var(--gap);
+  margin-top: var(--gap);
 }
 
 .primary,

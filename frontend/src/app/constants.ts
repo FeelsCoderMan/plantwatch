@@ -1,13 +1,34 @@
 import { MS_PER_SECOND } from "@/lib/constants";
 import type { Connection } from "@/live/liveFeed";
 import type { Tab } from "@/app/Tabs/Tabs";
+import type { LegendEntry } from "@/components/StateLegend/StateLegend";
 
-// What the status line says in each state of the live connection.
-export const STATUS_TEXT: Readonly<Record<Connection, string>> = {
-  connecting: "Connecting to the server",
-  live: "Receiving live updates",
-  lost: "Live updates lost, reconnecting",
-};
+// Every state of the live connection: what the status line says, its colour,
+// and what it means (shown in its explanation, in this order).
+export const CONNECTION_STATES = {
+  live: {
+    label: "Receiving live updates",
+    tone: "ok",
+    meaning: "New values appear as soon as the server reads them.",
+  },
+  connecting: {
+    label: "Connecting to the server",
+    tone: "caution",
+    meaning: "The console is opening its live connection to the server.",
+  },
+  lost: {
+    label: "Live updates lost, reconnecting",
+    tone: "fault",
+    meaning:
+      "The live connection dropped. The console reconnects by itself; the last values stay and turn Stale.",
+  },
+} as const satisfies Record<Connection, LegendEntry>;
+
+// The live status's explanation button.
+export const STATUS_LEGEND_TEXT = {
+  name: "What the connection states mean",
+  title: "Live connection",
+} as const;
 
 // What the sign-in screen says when the operator lands there.
 export const SESSION_TEXT = {

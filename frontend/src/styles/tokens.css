@@ -2,7 +2,9 @@
 
 /*
  * Design tokens: the only place colours and type sizes are defined.
- * ISA-101 rule: grey is normal; colour appears only when something is wrong.
+ * Colour is state, never decoration: green is running/Online, amber is
+ * abnormal, red is failed, blue is the system acting on its own (Auto),
+ * grey is neutral. Every colour is paired with a word, never alone.
  */
 :root {
   /* Palette */
@@ -17,6 +19,10 @@
   --on-fault: #ffffff; /* text on a fault fill */
   --grid: #c3c8cb; /* faint horizontal grid lines on Trends */
   --wallpaper: #c6cacd; /* the wiring-drawing wallpaper: barely darker than the page */
+  --ok: #2e7d32; /* Online, relay on, live updates arriving — fills and dots */
+  --on-ok: #ffffff; /* text on an ok fill */
+  --auto: #2f6db3; /* the system acting on its own (Auto) — fills and dots */
+  --on-auto: #ffffff; /* text on an auto fill */
   color-scheme: light;
 
   /* Type: one family, a classical scale (14 / 16 / 21 / 72) */
@@ -62,7 +68,7 @@
 }
 
 /*
- * Dark theme: the same ISA-101 rules on a dark cabinet. Caution stays a
+ * Dark theme: the same state colours on a dark cabinet. Caution stays a
  * fill; fault text gets its own lighter red to stay readable.
  */
 :root[data-theme="dark"] {
@@ -77,5 +83,9 @@
   --fault: #c8413a; /* agreed #d8473f, darkened a step so white text on it reaches 4.5:1 */
   --fault-ink: #ff8a80;
   --on-fault: #ffffff;
+  --ok: #4caf6a;
+  --on-ok: #1f2428;
+  --auto: #6ea8e8;
+  --on-auto: #1f2428;
   color-scheme: dark;
 }

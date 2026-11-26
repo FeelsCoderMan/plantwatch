@@ -26,6 +26,7 @@ export function ConfirmOverwrite({ theirs, mine, onSaveMine, onKeepTheirs, onBac
   function onKeyDown(e: KeyboardEvent) {
     if (e.key === "Escape") {
       e.preventDefault();
+      e.stopPropagation(); // back to the form; the settings dialog stays open
       onBack();
       return;
     }
