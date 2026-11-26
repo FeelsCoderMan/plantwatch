@@ -60,8 +60,8 @@ func TestController(t *testing.T) {
 			},
 			wantFanOn: false,
 			wantEvents: []wantEvent{
-				{audit.FanAutoSwitched, `{"channel":1,"label":"Fan 1","on":true,"temperature":30.4,"threshold":30}`},
-				{audit.FanAutoSwitched, `{"channel":1,"label":"Fan 1","on":false,"temperature":26.9,"threshold":27}`},
+				{audit.TypeFanAutoSwitched, `{"channel":1,"label":"Fan 1","on":true,"temperature":30.4,"threshold":30}`},
+				{audit.TypeFanAutoSwitched, `{"channel":1,"label":"Fan 1","on":false,"temperature":26.9,"threshold":27}`},
 			},
 		},
 		"a fan already in the wanted state is left alone, and nothing is recorded": {
@@ -75,7 +75,7 @@ func TestController(t *testing.T) {
 			steps:     []step{reading(31), {stale: true}, apply(control.Settings{Mode: control.ModeAuto, Band: control.Band{Lower: 20, Upper: 25}})},
 			wantFanOn: true, // switched on by the fresh 31; the stale value afterwards changed nothing
 			wantEvents: []wantEvent{
-				{audit.FanAutoSwitched, `{"channel":1,"label":"Fan 1","on":true,"temperature":31,"threshold":30}`},
+				{audit.TypeFanAutoSwitched, `{"channel":1,"label":"Fan 1","on":true,"temperature":31,"threshold":30}`},
 			},
 		},
 		"a stale reading after a failed Poll is not acted on, even far outside the Band": {
@@ -84,7 +84,7 @@ func TestController(t *testing.T) {
 			steps:     []step{{stale: true}, reading(26), {stale: true}},
 			wantFanOn: false,
 			wantEvents: []wantEvent{
-				{audit.FanAutoSwitched, `{"channel":1,"label":"Fan 1","on":false,"temperature":26,"threshold":27}`},
+				{audit.TypeFanAutoSwitched, `{"channel":1,"label":"Fan 1","on":false,"temperature":26,"threshold":27}`},
 			},
 		},
 		"in Manual nothing is switched": {
@@ -97,7 +97,7 @@ func TestController(t *testing.T) {
 			steps:     []step{reading(31), apply(auto)},
 			wantFanOn: true,
 			wantEvents: []wantEvent{
-				{audit.FanAutoSwitched, `{"channel":1,"label":"Fan 1","on":true,"temperature":31,"threshold":30}`},
+				{audit.TypeFanAutoSwitched, `{"channel":1,"label":"Fan 1","on":true,"temperature":31,"threshold":30}`},
 			},
 		},
 		"turning Auto off leaves the fan as it is": {
@@ -105,7 +105,7 @@ func TestController(t *testing.T) {
 			steps:     []step{reading(31), apply(control.Settings{Mode: control.ModeManual, Band: defaultBand}), reading(20)},
 			wantFanOn: true,
 			wantEvents: []wantEvent{
-				{audit.FanAutoSwitched, `{"channel":1,"label":"Fan 1","on":true,"temperature":31,"threshold":30}`},
+				{audit.TypeFanAutoSwitched, `{"channel":1,"label":"Fan 1","on":true,"temperature":31,"threshold":30}`},
 			},
 		},
 		"a new Band in Auto decides at once": {
@@ -113,7 +113,7 @@ func TestController(t *testing.T) {
 			steps:     []step{reading(28.5), apply(control.Settings{Mode: control.ModeAuto, Band: control.Band{Lower: 25, Upper: 28}})},
 			wantFanOn: true,
 			wantEvents: []wantEvent{
-				{audit.FanAutoSwitched, `{"channel":1,"label":"Fan 1","on":true,"temperature":28.5,"threshold":28}`},
+				{audit.TypeFanAutoSwitched, `{"channel":1,"label":"Fan 1","on":true,"temperature":28.5,"threshold":28}`},
 			},
 		},
 		"while the relay card isn't answering the controller holds, then acts once it is back": {
@@ -121,7 +121,7 @@ func TestController(t *testing.T) {
 			steps:     []step{cardOnline(false), reading(31), reading(32), cardOnline(true), reading(31.5)},
 			wantFanOn: true,
 			wantEvents: []wantEvent{
-				{audit.FanAutoSwitched, `{"channel":1,"label":"Fan 1","on":true,"temperature":31.5,"threshold":30}`},
+				{audit.TypeFanAutoSwitched, `{"channel":1,"label":"Fan 1","on":true,"temperature":31.5,"threshold":30}`},
 			},
 		},
 		"while the relay card isn't Online the controller holds, even with its states known": {
@@ -129,7 +129,7 @@ func TestController(t *testing.T) {
 			steps:     []step{cardDegraded(true), reading(31), reading(32), cardDegraded(false), reading(31.5)},
 			wantFanOn: true,
 			wantEvents: []wantEvent{
-				{audit.FanAutoSwitched, `{"channel":1,"label":"Fan 1","on":true,"temperature":31.5,"threshold":30}`},
+				{audit.TypeFanAutoSwitched, `{"channel":1,"label":"Fan 1","on":true,"temperature":31.5,"threshold":30}`},
 			},
 		},
 		"a failed switch is recorded, and not tried again for 10 s": {
@@ -138,8 +138,8 @@ func TestController(t *testing.T) {
 			steps:      []step{reading(31), reading(31.2), {wait: 9 * time.Second}, reading(31.3), {wait: time.Second}, reading(31.4)},
 			wantFanOn:  false,
 			wantEvents: []wantEvent{
-				{audit.RelaySwitchFailed, `{"channel":1,"label":"Fan 1","wanted":true,"error_code":"readback_mismatch"}`},
-				{audit.RelaySwitchFailed, `{"channel":1,"label":"Fan 1","wanted":true,"error_code":"readback_mismatch"}`},
+				{audit.TypeRelaySwitchFailed, `{"channel":1,"label":"Fan 1","wanted":true,"error_code":"readback_mismatch"}`},
+				{audit.TypeRelaySwitchFailed, `{"channel":1,"label":"Fan 1","wanted":true,"error_code":"readback_mismatch"}`},
 			},
 		},
 	}
@@ -181,7 +181,7 @@ func TestASwitchOutlivesItsCaller(t *testing.T) {
 	if diff := cmp.Diff(true, card.states[0]); diff != "" {
 		t.Fatalf("fan state mismatch (-want +got):\n%s", diff)
 	}
-	if diff := cmp.Diff(normalised(t, []wantEvent{{audit.FanAutoSwitched, `{"channel":1,"label":"Fan 1","on":true,"temperature":31,"threshold":30}`}}), events.recorded(t)); diff != "" {
+	if diff := cmp.Diff(normalised(t, []wantEvent{{audit.TypeFanAutoSwitched, `{"channel":1,"label":"Fan 1","on":true,"temperature":31,"threshold":30}`}}), events.recorded(t)); diff != "" {
 		t.Fatalf("events mismatch (-want +got):\n%s", diff)
 	}
 }

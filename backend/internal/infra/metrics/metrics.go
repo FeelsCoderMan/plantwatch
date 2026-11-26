@@ -131,7 +131,7 @@ func (m *Metrics) PublishRelayStates(states []bool) error {
 
 // PublishEvent counts Fan control's switches; other Events aren't metrics.
 func (m *Metrics) PublishEvent(e audit.Event) error {
-	if e.Type != audit.FanAutoSwitched {
+	if e.Type != audit.TypeFanAutoSwitched {
 		return nil
 	}
 	var d audit.FanAutoSwitchedDetails

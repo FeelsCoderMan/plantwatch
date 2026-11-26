@@ -63,7 +63,7 @@ func TestStatusChangesBecomeEvents(t *testing.T) {
 			store.release()
 
 			want := audit.Event{
-				Type: audit.DeviceStatusChanged, Actor: audit.ActorSystem, Device: tc.health.Device,
+				Type: audit.TypeDeviceStatusChanged, Actor: audit.ActorSystem, Device: tc.health.Device,
 				Details: json.RawMessage(tc.wantDetails),
 			}
 			got := store.waitForOne(t)

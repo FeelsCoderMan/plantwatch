@@ -84,7 +84,7 @@ func TestExposition(t *testing.T) {
 				_ = m.PublishEvent(fanSwitched(true))
 				_ = m.PublishEvent(fanSwitched(false))
 				_ = m.PublishEvent(fanSwitched(true))
-				_ = m.PublishEvent(audit.Event{Type: audit.RelaySwitched, Details: json.RawMessage(`{"channel":2,"label":"Heater","on":true}`)})
+				_ = m.PublishEvent(audit.Event{Type: audit.TypeRelaySwitched, Details: json.RawMessage(`{"channel":2,"label":"Heater","on":true}`)})
 			},
 			want: []string{
 				`plantwatch_fan_auto_switches_total{on="false"} 1`,
@@ -148,7 +148,7 @@ func TestExposition(t *testing.T) {
 
 func fanSwitched(on bool) audit.Event {
 	details, _ := json.Marshal(audit.FanAutoSwitchedDetails{Channel: 1, Label: "Fan 1", On: on, Temperature: 30.5, Threshold: 30})
-	return audit.Event{Type: audit.FanAutoSwitched, Actor: audit.ActorSystem, Details: details}
+	return audit.Event{Type: audit.TypeFanAutoSwitched, Actor: audit.ActorSystem, Details: details}
 }
 
 // scrape reads the exposition as Prometheus would.

@@ -18,7 +18,7 @@ import (
 )
 
 var switchedFan = audit.Event{
-	ID: 7, At: time.Date(2026, 11, 25, 10, 42, 7, 0, time.UTC), Type: audit.RelaySwitched,
+	ID: 7, At: time.Date(2026, 11, 25, 10, 42, 7, 0, time.UTC), Type: audit.TypeRelaySwitched,
 	Actor: "operator", Device: device.RelayCard,
 	Details: json.RawMessage(`{"channel":1,"label":"Fan 1","on":true}`),
 }

@@ -8,7 +8,6 @@ import (
 
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/audit"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/control"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/device"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
 )
 
@@ -29,7 +28,7 @@ type Publisher interface {
 type Service struct {
 	store      Store
 	controller *Controller
-	events     audit.Recorder
+	events     Recorder
 	live       Publisher
 	defaults   control.Settings
 	now        func() time.Time
@@ -39,7 +38,7 @@ type Service struct {
 }
 
 // NewService returns Fan control's settings service.
-func NewService(store Store, controller *Controller, events audit.Recorder, live Publisher, defaults control.Settings, now func() time.Time, log *logger.Logger) *Service {
+func NewService(store Store, controller *Controller, events Recorder, live Publisher, defaults control.Settings, now func() time.Time, log *logger.Logger) *Service {
 	return &Service{store: store, controller: controller, events: events, live: live, defaults: defaults, now: now, log: log}
 }
 
@@ -92,25 +91,6 @@ func (s *Service) Change(ctx context.Context, actor string, want control.Setting
 
 // record stores a fan_control_changed Event: who changed what, from → to.
 func (s *Service) record(ctx context.Context, actor string, from, to control.Settings) error {
-	return audit.Record(ctx, s.events, audit.Draft{
-		At: s.now().UTC(), Type: audit.FanControlChanged, Actor: actor, Device: device.RelayCard,
-		Details: changedDetails{Rule: control.RuleFan1, From: toSettingsJSON(from), To: toSettingsJSON(to)},
-	})
-}
-
-// changedDetails is a fan_control_changed Event's details.
-type changedDetails struct {
-	Rule string       `json:"rule"`
-	From settingsJSON `json:"from"`
-	To   settingsJSON `json:"to"`
-}
-
-type settingsJSON struct {
-	Mode  control.Mode `json:"mode"`
-	Lower float64      `json:"lower"`
-	Upper float64      `json:"upper"`
-}
-
-func toSettingsJSON(s control.Settings) settingsJSON {
-	return settingsJSON{Mode: s.Mode, Lower: s.Band.Lower, Upper: s.Band.Upper}
+	_, err := s.events.Record(ctx, audit.FanControlChanged(s.now().UTC(), audit.User(actor), from, to))
+	return err
 }

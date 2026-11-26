@@ -5,7 +5,6 @@ package journal
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"time"
 
@@ -81,13 +80,7 @@ func (j *Journal) Record(ctx context.Context, e audit.Event) (audit.Event, error
 // StatusChanged queues a device_status_changed Event by the system, without
 // waiting. It satisfies polling.StatusJournal.
 func (j *Journal) StatusChanged(from device.Status, h device.Health) {
-	details, err := json.Marshal(audit.StatusChangedDetails{From: from, To: h.Status, LastError: lastErrorOrNull(h.LastError)})
-	if err != nil {
-		j.log.Error(context.Background(), eventRecordFailed, "encoding a status event failed", err,
-			logger.String("device", string(h.Device)))
-		return
-	}
-	e := audit.Event{At: time.Now().UTC(), Type: audit.DeviceStatusChanged, Actor: audit.ActorSystem, Device: h.Device, Details: details}
+	e := audit.DeviceStatusChanged(time.Now().UTC(), from, h)
 	select {
 	case j.queue <- e:
 	default:
@@ -130,12 +123,4 @@ func (j *Journal) write(ctx context.Context, e audit.Event) {
 	if _, err := j.Record(ctx, e); err != nil {
 		j.log.Error(ctx, eventRecordFailed, "recording an event failed", err, logger.String("type", string(e.Type)))
 	}
-}
-
-// lastErrorOrNull is nil ("null") when the Device has never failed.
-func lastErrorOrNull(code device.ErrorCode) *device.ErrorCode {
-	if code == "" {
-		return nil
-	}
-	return &code
 }

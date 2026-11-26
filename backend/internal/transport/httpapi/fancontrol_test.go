@@ -257,7 +257,7 @@ func (h *fanControlHarness) assertChange(t *testing.T, details string) {
 	var want []audit.Event
 	wantPushes := 0
 	if details != "" {
-		want = []audit.Event{{At: changedAt, Type: audit.FanControlChanged, Actor: "someone", Device: device.RelayCard, Details: json.RawMessage(details)}}
+		want = []audit.Event{{At: changedAt, Type: audit.TypeFanControlChanged, Actor: "someone", Device: device.RelayCard, Details: json.RawMessage(details)}}
 		wantPushes = 1
 	}
 	if diff := cmp.Diff(want, h.journal.recorded(), sameJSON, cmpopts.EquateEmpty()); diff != "" {

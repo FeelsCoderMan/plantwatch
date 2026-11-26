@@ -75,7 +75,7 @@ type eventResponse struct {
 	ID      int64           `json:"id"`
 	At      time.Time       `json:"at"`
 	Type    audit.Type      `json:"type"`
-	Actor   string          `json:"actor"`
+	Actor   audit.Actor     `json:"actor"`
 	Device  string          `json:"device"`
 	Details json.RawMessage `json:"details"`
 }

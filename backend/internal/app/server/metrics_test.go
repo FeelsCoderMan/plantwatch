@@ -63,7 +63,7 @@ func TestTheServersPartsReportToMetrics(t *testing.T) {
 				_ = w.out.Publish([]measurement.Measurement{{Device: device.Sensor, Quantity: measurement.QuantityTemperature, Value: 30.4}})
 				_ = w.out.PublishRelayStates([]bool{true, false, false, false, false, false, false, false})
 				details, _ := json.Marshal(audit.FanAutoSwitchedDetails{Channel: 1, Label: "Fan 1", On: true, Temperature: 30.4, Threshold: 30})
-				_ = w.out.PublishEvent(audit.Event{Type: audit.FanAutoSwitched, Actor: audit.ActorSystem, Details: details})
+				_ = w.out.PublishEvent(audit.Event{Type: audit.TypeFanAutoSwitched, Actor: audit.ActorSystem, Details: details})
 			},
 			want: []string{
 				`plantwatch_measurement_value{device="sensor",quantity="temperature"} 30.4`,

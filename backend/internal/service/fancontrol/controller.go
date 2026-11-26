@@ -22,6 +22,11 @@ type Card interface {
 	Switch(ctx context.Context, channel int, on bool) (bool, error)
 }
 
+// Recorder stores an Event in the Event log now.
+type Recorder interface {
+	Record(ctx context.Context, e audit.Event) (audit.Event, error)
+}
+
 // CardStatus says whether the relay card is Online (its Device status).
 type CardStatus interface {
 	IsOnline() bool
@@ -37,7 +42,7 @@ type Controller struct {
 	fan    control.Fan
 	card   Card
 	status CardStatus
-	events audit.Recorder
+	events Recorder
 	now    func() time.Time
 	log    *logger.Logger
 
@@ -48,7 +53,7 @@ type Controller struct {
 }
 
 // NewController returns Fan control for fan, starting with settings.
-func NewController(fan control.Fan, card Card, status CardStatus, events audit.Recorder, settings control.Settings, now func() time.Time, log *logger.Logger) *Controller {
+func NewController(fan control.Fan, card Card, status CardStatus, events Recorder, settings control.Settings, now func() time.Time, log *logger.Logger) *Controller {
 	return &Controller{fan: fan, card: card, status: status, events: events, settings: settings, now: now, log: log}
 }
 
@@ -103,16 +108,11 @@ func (c *Controller) decide(ctx context.Context) {
 	}
 	if _, err := c.card.Switch(ctx, c.fan.Channel, want); err != nil {
 		c.failedAt = c.now()
-		c.record(ctx, audit.RelaySwitchFailed, audit.SwitchFailedDetails{
-			Channel: c.fan.Channel, Label: c.fan.Label, Wanted: want, ErrorCode: string(device.SwitchErrorCode(err)),
-		})
+		c.record(ctx, audit.RelaySwitchFailed(c.now().UTC(), audit.ActorSystem, c.fan.Channel, c.fan.Label, want, string(device.SwitchErrorCode(err))))
 		return
 	}
 	c.failedAt = time.Time{}
-	c.record(ctx, audit.FanAutoSwitched, audit.FanAutoSwitchedDetails{
-		Channel: c.fan.Channel, Label: c.fan.Label, On: want,
-		Temperature: c.latest.Temperature, Threshold: c.settings.Band.Crossed(want),
-	})
+	c.record(ctx, audit.FanAutoSwitched(c.now().UTC(), c.fan, want, c.latest.Temperature, c.settings.Band.Crossed(want)))
 }
 
 // needsSwitching reports whether the card is Online, with its states known,
@@ -133,16 +133,10 @@ func (c *Controller) mayTry() bool {
 
 // record stores one of Fan control's Events; a failure is logged, never
 // stops Fan control.
-func (c *Controller) record(ctx context.Context, typ audit.Type, details any) {
-	if err := c.store(ctx, typ, details); err != nil {
+func (c *Controller) record(ctx context.Context, e audit.Event) {
+	if _, err := c.events.Record(ctx, e); err != nil {
 		c.log.Error(ctx, eventRecordFailed, "fan control event not recorded", err)
 	}
-}
-
-func (c *Controller) store(ctx context.Context, typ audit.Type, details any) error {
-	return audit.Record(ctx, c.events, audit.Draft{
-		At: c.now().UTC(), Type: typ, Actor: audit.ActorSystem, Device: device.RelayCard, Details: details,
-	})
 }
 
 // detached is ctx's values without its cancellation, bounded by actTimeout:

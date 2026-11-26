@@ -18,7 +18,7 @@ func TestEvents(t *testing.T) {
 	at := func(s int) time.Time { return t0.Add(time.Duration(s) * time.Second) }
 	switched := func(s int, channel int) audit.Event {
 		return audit.Event{
-			At: at(s), Type: audit.RelaySwitched, Actor: "operator", Device: device.RelayCard,
+			At: at(s), Type: audit.TypeRelaySwitched, Actor: "operator", Device: device.RelayCard,
 			Details: json.RawMessage(`{"channel":` + itoa(channel) + `,"label":"Fan 1","on":true}`),
 		}
 	}
@@ -44,12 +44,12 @@ func TestEvents(t *testing.T) {
 		},
 		"details of another shape round-trip": {
 			appended: []audit.Event{{
-				At: at(5), Type: audit.DeviceStatusChanged, Actor: audit.ActorSystem, Device: device.Sensor,
+				At: at(5), Type: audit.TypeDeviceStatusChanged, Actor: audit.ActorSystem, Device: device.Sensor,
 				Details: json.RawMessage(`{"from":"online","to":"degraded","last_error":"timeout"}`),
 			}},
 			limit: 50,
 			want: []audit.Event{{
-				At: at(5), Type: audit.DeviceStatusChanged, Actor: audit.ActorSystem, Device: device.Sensor,
+				At: at(5), Type: audit.TypeDeviceStatusChanged, Actor: audit.ActorSystem, Device: device.Sensor,
 				Details: json.RawMessage(`{"from":"online","to":"degraded","last_error":"timeout"}`),
 			}},
 		},

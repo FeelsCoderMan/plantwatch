@@ -13,13 +13,21 @@ import (
 // Type names what kind of Event happened. Part of the API contract.
 type Type string
 
+// Actor is who caused an Event: a User (by username), or ActorSystem.
+type Actor string
+
+// User is the Actor for the User signed in as username.
+func User(username string) Actor {
+	return Actor(username)
+}
+
 // Event is one recorded happening worth auditing. Details' shape depends on
 // Type (see the README's Event types).
 type Event struct {
 	ID      int64
 	At      time.Time
 	Type    Type
-	Actor   string // a User's username, or ActorSystem
+	Actor   Actor
 	Device  device.Device
 	Details json.RawMessage
 }

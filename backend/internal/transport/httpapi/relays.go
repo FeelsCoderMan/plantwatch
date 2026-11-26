@@ -89,9 +89,9 @@ func (r relays) switchChannel(c *gin.Context) {
 	ctx := c.Request.Context()
 	auditCtx, cancel := auditContext(ctx) // the Event is stored even if the caller gives up
 	defer cancel()
-	actor := identityOf(c).Username
+	actor := audit.User(identityOf(c).Username)
 	if r.auto.Controls(channel) {
-		recordErr := r.record(auditCtx, actor, audit.RelaySwitchFailed, audit.SwitchFailedDetails{Channel: channel, Label: label, Wanted: wanted, ErrorCode: string(codeAutoControlActive)})
+		recordErr := r.record(auditCtx, audit.RelaySwitchFailed(time.Now().UTC(), actor, channel, label, wanted, string(codeAutoControlActive)))
 		respondErr(c, apperror.Conflict(apperror.Problem{Code: codeAutoControlActive}, recordErr))
 		return
 	}
@@ -102,14 +102,14 @@ func (r relays) switchChannel(c *gin.Context) {
 	}
 	if err != nil {
 		code := apperror.Code(device.SwitchErrorCode(err))
-		recordErr := r.record(auditCtx, actor, audit.RelaySwitchFailed, audit.SwitchFailedDetails{Channel: channel, Label: label, Wanted: wanted, ErrorCode: string(code)})
+		recordErr := r.record(auditCtx, audit.RelaySwitchFailed(time.Now().UTC(), actor, channel, label, wanted, string(code)))
 		respondErr(c, apperror.DeviceFailed(apperror.Problem{Code: code}, errors.Join(err, recordErr)))
 		return
 	}
 	// The relay has switched whatever happens to its audit record: answer the
 	// confirmed state, and let the request's log record carry a storing failure.
 	confirmed := channelResponse{Channel: channel, Label: label, On: &on}
-	recordErr := r.record(auditCtx, actor, audit.RelaySwitched, confirmed)
+	recordErr := r.record(auditCtx, audit.RelaySwitched(time.Now().UTC(), actor, channel, label, on))
 	respond(c, http.StatusOK, confirmed, recordErr)
 }
 
@@ -134,11 +134,10 @@ func (r relays) hasChannel(n int) bool {
 	return n >= 1 && n <= len(r.labels)
 }
 
-// record stores one relay Event by actor.
-func (r relays) record(ctx context.Context, actor string, typ audit.Type, details any) error {
-	return audit.Record(ctx, r.events, audit.Draft{
-		At: time.Now().UTC(), Type: typ, Actor: actor, Device: device.RelayCard, Details: details,
-	})
+// record stores one relay Event; the request's log record carries a failure.
+func (r relays) record(ctx context.Context, e audit.Event) error {
+	_, err := r.events.Record(ctx, e)
+	return err
 }
 
 // channelResponse is one Channel as the API shows it; On is null when unknown.

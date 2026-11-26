@@ -64,12 +64,12 @@ type eventRow struct {
 func (eventRow) TableName() string { return eventsTable }
 
 func toEventRow(e audit.Event) eventRow {
-	return eventRow{ID: e.ID, At: e.At, Type: string(e.Type), Actor: e.Actor, Device: string(e.Device), Details: datatypes.JSON(e.Details)}
+	return eventRow{ID: e.ID, At: e.At, Type: string(e.Type), Actor: string(e.Actor), Device: string(e.Device), Details: datatypes.JSON(e.Details)}
 }
 
 func (r eventRow) toEvent() audit.Event {
 	return audit.Event{
-		ID: r.ID, At: r.At, Type: audit.Type(r.Type), Actor: r.Actor,
+		ID: r.ID, At: r.At, Type: audit.Type(r.Type), Actor: audit.Actor(r.Actor),
 		Device: device.Device(r.Device), Details: []byte(r.Details),
 	}
 }
