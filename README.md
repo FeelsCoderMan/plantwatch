@@ -21,11 +21,13 @@ docker compose up     # or: make up (rebuilds images first)
 | Service | Host port | What it is |
 |---|---|---|
 | `frontend` | **13000** (`FRONTEND_HOST_PORT`) | The operator console (React, served by nginx, which proxies `/api` to the backend) |
-| `backend` | **18080** (`BACKEND_HOST_PORT`) | Go HTTP server |
+| `backend` | **18080** on `127.0.0.1` only (`BACKEND_HOST_PORT`) | Go HTTP server, and `/metrics` for Prometheus |
 | `postgres` | 5432 on `127.0.0.1` only (`POSTGRES_HOST_PORT`) | Device database, published for local inspection |
 | `modbus-sim` | 5020 and 5021 on `127.0.0.1` only (`MODBUS_SENSOR_HOST_PORT`, `MODBUS_RELAY_HOST_PORT`) | The Simulator: the Sensor and the relay card over Modbus TCP, each through its own fault proxy |
 | `modbus-sim` admin API | 8081 on `127.0.0.1` only (`SIM_ADMIN_HOST_PORT`) | Fault injection, a test and demo tool (see [Faults](#faults)); not behind nginx, unauthenticated |
 | `migrate` | — | One-shot: applies migrations, then exits; `backend` starts only if it succeeds |
+| `prometheus` | 9090 on `127.0.0.1` only (`PROMETHEUS_HOST_PORT`) | Scrapes the backend's `/metrics` every 5 s, keeps 2 days |
+| `grafana` | **13001** on `127.0.0.1` only (`GRAFANA_HOST_PORT`) | The Plant overview dashboard; anonymous viewing, `admin` to edit (see [Metrics and Grafana](#metrics-and-grafana)) |
 
 The backend uses host port 18080 rather than 8080, because 8080 is often already taken on development machines. Change it in `backend/.env`.
 
@@ -41,6 +43,7 @@ The backend uses host port 18080 rather than 8080, because 8080 is often already
 | `GET /api/devices` | `read:device_status` | Every Device's health: `[{"device":"sensor","status":"offline","last_seen":"…","last_error":"timeout","last_error_at":"…"}]`. `status` is `unknown`, `online`, `degraded` or `offline`; `last_seen` is null until the first successful Poll; `last_error`/`last_error_at` are null until the first failure and kept after recovery |
 | `GET /api/relays` | `read:relay` | Every Channel's last read state: `[{"channel":1,"label":"Fan 1","on":true},…]`; `on` is null while the relay card isn't Online |
 | `POST /api/relays/{channel}` | `write:relay` | Switch Channel 1–8: `{"on":true}`. The backend writes the coil, reads it back, and answers only the confirmed `{"channel","label","on"}`. Failures: `502` with `relay_unreachable`, `relay_rejected` or `readback_mismatch`; `404` for no such Channel; `409` `auto_control_active` for the fan Channel while [Fan control](#fan-control) is in Auto. Each attempt is recorded as an Event |
+| `GET /api/metrics/poll-success` | `read:device_status` | Each Device's share of Polls answered over the last 5 minutes, which the backend asks Prometheus for: `[{"device":"sensor","ratio":0.997}]`; `ratio` is null while Prometheus has no number; `503` if Prometheus can't be reached within 2 s |
 | `GET /api/fan-control` | `read:relay` | Fan control's settings and the fan they drive: `{"channel":1,"label":"Fan 1","mode":"auto","lower":27,"upper":30,"version":0,"updated_by":null,"updated_at":null}`; who saved them and when are null until the first save |
 | `PUT /api/fan-control` | `write:thresholds` | Change them: `{"mode":"auto"\|"manual","lower":27,"upper":30,"version":0}`, where `version` is the one the editor started from. Answers the saved settings (an unchanged save records nothing). `409` `settings_changed` if someone saved since: nothing changes; read them again and decide. `400` field errors: `band_too_narrow` (`upper`: less than 0.5 °C above `lower`), `out_of_range` (outside 18–35 °C), `too_precise` (more than one decimal), `invalid_mode`, `required` |
 | `GET /api/events?limit=` | `read:events` | The newest Events (default 50, 1–200), newest first: `[{"id","at","type","actor","device","details":{…}}]` |
@@ -166,6 +169,28 @@ curl -s 127.0.0.1:8081/devices/sensor/temperature               # how it's drive
 `make sweep` first settles at 25 °C, so a fan left on turns off before the sweep starts; from its "the sweep starts now" line on, the Events tab shows exactly one switch on and one off. `PUT /devices/sensor/temperature` takes `{"mode":"hold","value":31}`, `{"mode":"ramp","to":25,"per_second":0.5}` or `{"mode":"walk"}`. Temperatures must lie in 18–35 °C (`out_of_range`), a rate in (0, 5] °C/s (`invalid_rate`).
 
 The admin API follows the same response rules as the backend: the Fault as `{"mode":"delay","delay_ms":2000}` on success; on a `400`, error codes `required` / `invalid_mode` (field `mode`), `invalid_delay` (field `delay_ms`: out of range, or given for a mode that doesn't delay) or `invalid_json`; `404` for an unknown Device.
+
+## Metrics and Grafana
+
+The backend exposes Prometheus metrics at **`GET /metrics`** (unauthenticated). Prometheus scrapes it over the compose network every 5 s; nginx doesn't forward it, and the backend's own port is bound to 127.0.0.1. Every metric starts with `plantwatch_`, and labels only take bounded values:
+
+| Metric | What it counts |
+|---|---|
+| `plantwatch_polls_total{device,outcome}` | Polls, `outcome` = `ok` or the error code (`timeout`, `connection_failed`, …) |
+| `plantwatch_poll_duration_seconds{device}` | How long each Poll took (histogram) |
+| `plantwatch_device_status{device,status}` | 1 for each Device's current status, 0 for the others |
+| `plantwatch_measurement_value{device,quantity}` | The latest temperature and humidity |
+| `plantwatch_relay_on{channel,label}` | 1 on, 0 off; absent while the relay card isn't answering |
+| `plantwatch_fan_auto_switches_total{on}` | Fan control's switches, by the state switched to |
+| `plantwatch_http_requests_total{method,route,status}`, `plantwatch_http_request_duration_seconds{method,route}` | Requests by route template (never the raw path; `unmatched` for none) |
+| `plantwatch_measurements_dropped_total`, `plantwatch_status_events_dropped_total` | Work dropped because storage fell behind (should stay 0) |
+| `plantwatch_live_connections` | Consoles connected to the live stream |
+
+Plus the client library's Go and process metrics.
+
+**Grafana** (http://localhost:13001) opens on the provisioned **Plant overview** dashboard: temperature and humidity, Device status, poll success and p95 latency, poll failures by reason, relay states, Fan control switches, live connections, dropped work, and HTTP rate and p95 per route. Anyone who can reach it may view; editing needs `admin` with `GRAFANA_ADMIN_PASSWORD` from `backend/.env` (generated by `make env`). The datasource and the dashboard come from files in `grafana/`; the dashboard's Prometheus is a variable, so `grafana/dashboards/plant-overview.json` imports into any Grafana. Prometheus's own UI is at http://localhost:9090 (2 days of data).
+
+**In the console**, each Device's line says how many of its Polls were answered in the last 5 minutes, e.g. "99.7 % of Polls answered in the last 5 minutes (Prometheus)". The backend asks Prometheus one fixed question for it (`GET /api/metrics/poll-success`, `read:device_status`; `PROMETHEUS_URL` in `backend/.env`), every 15 s; "Open the Grafana dashboard" in the header opens the dashboard. Until Prometheus has data the line says so, and if Prometheus can't be reached it says "Can't reach Prometheus."
 
 ## Fan control
 
