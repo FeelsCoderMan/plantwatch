@@ -23,13 +23,13 @@ func RelaySwitched(at time.Time, actor Actor, channel int, label string, on bool
 // (a device.ErrorCode, or an API refusal such as auto_control_active).
 func RelaySwitchFailed(at time.Time, actor Actor, channel int, label string, wanted bool, errorCode string) Event {
 	return newEvent(at, TypeRelaySwitchFailed, actor, device.RelayCard,
-		SwitchFailedDetails{Channel: channel, Label: label, Wanted: wanted, ErrorCode: errorCode})
+		RelaySwitchFailedDetails{Channel: channel, Label: label, Wanted: wanted, ErrorCode: errorCode})
 }
 
 // DeviceStatusChanged is a Device leaving from for its health h, by the system.
 func DeviceStatusChanged(at time.Time, from device.Status, h device.Health) Event {
 	return newEvent(at, TypeDeviceStatusChanged, ActorSystem, h.Device,
-		StatusChangedDetails{From: from, To: h.Status, LastError: lastErrorOrNull(h.LastError)})
+		DeviceStatusChangedDetails{From: from, To: h.Status, LastError: lastErrorOrNull(h.LastError)})
 }
 
 // FanAutoSwitched is Fan control switching fan on or off because temperature

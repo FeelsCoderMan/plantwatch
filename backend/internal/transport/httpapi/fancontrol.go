@@ -11,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/access"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/audit"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/control"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/apperror"
 )
@@ -18,7 +19,7 @@ import (
 // FanControlService reads and changes Fan control's settings.
 type FanControlService interface {
 	Current(ctx context.Context) (control.Saved, error)
-	Change(ctx context.Context, actor string, want control.Settings, basedOn int) (control.Saved, error)
+	Change(ctx context.Context, actor audit.Actor, want control.Settings, basedOn int) (control.Saved, error)
 	Fan() control.Fan
 }
 
@@ -57,7 +58,7 @@ func (f fanControl) change(c *gin.Context) {
 		respondErr(c, err)
 		return
 	}
-	saved, err := f.service.Change(c.Request.Context(), identityOf(c).Username, req.settings(), *req.Version)
+	saved, err := f.service.Change(c.Request.Context(), audit.User(identityOf(c).Username), req.settings(), *req.Version)
 	if errors.Is(err, control.ErrSettingsChanged) {
 		respondErr(c, apperror.Conflict(apperror.Problem{Code: codeSettingsChanged}, err))
 		return

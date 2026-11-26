@@ -90,7 +90,7 @@ func New(devices []device.Device, relayLabels []string, liveConnections func() i
 		m.fanSwitches.WithLabelValues(strconv.FormatBool(on))
 	}
 	for _, d := range devices {
-		_ = m.PublishStatus(device.NewHealth(d)) // never fails
+		m.setStatus(d, device.StatusUnknown)
 	}
 	return m
 }
@@ -109,10 +109,15 @@ func (m *Metrics) ObservePoll(d device.Device, failure device.ErrorCode, took ti
 
 // PublishStatus sets h's Device's current status (1) and every other status (0).
 func (m *Metrics) PublishStatus(h device.Health) error {
-	for _, each := range device.Statuses() {
-		m.deviceStatus.WithLabelValues(string(h.Device), string(each)).Set(boolValue(each == h.Status))
-	}
+	m.setStatus(h.Device, h.Status)
 	return nil
+}
+
+// setStatus sets d's current status s (1) and every other status (0).
+func (m *Metrics) setStatus(d device.Device, s device.Status) {
+	for _, each := range device.Statuses() {
+		m.deviceStatus.WithLabelValues(string(d), string(each)).Set(boolValue(each == s))
+	}
 }
 
 // Publish keeps each Measurement's value as its Quantity's latest.

@@ -61,23 +61,21 @@ func TestEventConstructors(t *testing.T) {
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			want := struct {
-				At      time.Time
-				Type    audit.Type
-				Actor   audit.Actor
-				Device  device.Device
-				Details string
-			}{at, tc.wantType, tc.wantActor, tc.wantDevice, tc.wantDetails}
-			got := struct {
-				At      time.Time
-				Type    audit.Type
-				Actor   audit.Actor
-				Device  device.Device
-				Details string
-			}{tc.got.At, tc.got.Type, tc.got.Actor, tc.got.Device, string(tc.got.Details)}
+			want := eventView{At: at, Type: tc.wantType, Actor: tc.wantActor, Device: tc.wantDevice, Details: tc.wantDetails}
+			got := eventView{At: tc.got.At, Type: tc.got.Type, Actor: tc.got.Actor, Device: tc.got.Device, Details: string(tc.got.Details)}
 			if diff := cmp.Diff(want, got); diff != "" {
 				t.Fatalf("event mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}
+}
+
+// eventView is an Event without its ID, its details as text, so a mismatch
+// shows the JSON itself.
+type eventView struct {
+	At      time.Time
+	Type    audit.Type
+	Actor   audit.Actor
+	Device  device.Device
+	Details string
 }

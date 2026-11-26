@@ -100,9 +100,9 @@ func (r relays) switchChannel(c *gin.Context) {
 	ctx := c.Request.Context()
 	auditCtx, cancel := auditContext(ctx) // the Event is stored even if the caller gives up
 	defer cancel()
-	actor := audit.User(identityOf(c).Username)
+	actor, at := audit.User(identityOf(c).Username), time.Now().UTC()
 	if r.auto.Controls(channel) {
-		recordErr := r.record(auditCtx, audit.RelaySwitchFailed(time.Now().UTC(), actor, channel, label, wanted, string(codeAutoControlActive)))
+		recordErr := r.record(auditCtx, audit.RelaySwitchFailed(at, actor, channel, label, wanted, string(codeAutoControlActive)))
 		respondErr(c, apperror.Conflict(apperror.Problem{Code: codeAutoControlActive}, recordErr))
 		return
 	}
@@ -113,14 +113,14 @@ func (r relays) switchChannel(c *gin.Context) {
 	}
 	if err != nil {
 		code := apperror.Code(device.SwitchErrorCode(err))
-		recordErr := r.record(auditCtx, audit.RelaySwitchFailed(time.Now().UTC(), actor, channel, label, wanted, string(code)))
+		recordErr := r.record(auditCtx, audit.RelaySwitchFailed(at, actor, channel, label, wanted, string(code)))
 		respondErr(c, apperror.DeviceFailed(apperror.Problem{Code: code}, errors.Join(err, recordErr)))
 		return
 	}
 	// The relay has switched whatever happens to its audit record: answer the
 	// confirmed state, and let the request's log record carry a storing failure.
 	confirmed := channelResponse{Channel: channel, Label: label, On: &on}
-	recordErr := r.record(auditCtx, audit.RelaySwitched(time.Now().UTC(), actor, channel, label, on))
+	recordErr := r.record(auditCtx, audit.RelaySwitched(at, actor, channel, label, on))
 	respond(c, http.StatusOK, confirmed, recordErr)
 }
 

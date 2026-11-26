@@ -75,7 +75,7 @@ func (s *Service) Current(ctx context.Context) (control.Saved, error) {
 // and records nothing. An
 // error means nothing was saved; once saved, a failure to record or push the
 // change is logged and the change stands.
-func (s *Service) Change(ctx context.Context, actor string, want control.Settings, basedOn int) (control.Saved, error) {
+func (s *Service) Change(ctx context.Context, actor audit.Actor, want control.Settings, basedOn int) (control.Saved, error) {
 	s.changing.Lock()
 	defer s.changing.Unlock()
 	current, err := s.Current(ctx)
@@ -85,7 +85,7 @@ func (s *Service) Change(ctx context.Context, actor string, want control.Setting
 	if current.Settings == want {
 		return current, nil
 	}
-	saved, err := s.store.Save(ctx, control.RuleFan1, want, basedOn, actor, s.now().UTC())
+	saved, err := s.store.Save(ctx, control.RuleFan1, want, basedOn, string(actor), s.now().UTC())
 	if err != nil {
 		return control.Saved{}, fmt.Errorf("change fan control: %w", err)
 	}
@@ -102,7 +102,7 @@ func (s *Service) Change(ctx context.Context, actor string, want control.Setting
 }
 
 // record stores a fan_control_changed Event: who changed what, from → to.
-func (s *Service) record(ctx context.Context, actor string, from, to control.Settings) error {
-	_, err := s.events.Record(ctx, audit.FanControlChanged(s.now().UTC(), audit.User(actor), from, to))
+func (s *Service) record(ctx context.Context, actor audit.Actor, from, to control.Settings) error {
+	_, err := s.events.Record(ctx, audit.FanControlChanged(s.now().UTC(), actor, from, to))
 	return err
 }

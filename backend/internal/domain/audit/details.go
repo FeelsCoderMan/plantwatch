@@ -17,16 +17,16 @@ type RelaySwitchedDetails struct {
 	On      bool   `json:"on"`
 }
 
-// SwitchFailedDetails is a relay_switch_failed Event's details.
-type SwitchFailedDetails struct {
+// RelaySwitchFailedDetails is a relay_switch_failed Event's details.
+type RelaySwitchFailedDetails struct {
 	Channel   int    `json:"channel"`
 	Label     string `json:"label"`
 	Wanted    bool   `json:"wanted"`
 	ErrorCode string `json:"error_code"` // a device.ErrorCode, or an API refusal such as auto_control_active
 }
 
-// StatusChangedDetails is a device_status_changed Event's details.
-type StatusChangedDetails struct {
+// DeviceStatusChangedDetails is a device_status_changed Event's details.
+type DeviceStatusChangedDetails struct {
 	From      device.Status     `json:"from"`
 	To        device.Status     `json:"to"`
 	LastError *device.ErrorCode `json:"last_error"` // null until the Device has failed once

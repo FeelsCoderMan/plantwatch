@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/audit"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/control"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/device"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/measurement"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/metrics"
@@ -146,9 +147,9 @@ func TestExposition(t *testing.T) {
 	}
 }
 
+// fanSwitched is a fan_auto_switched Event switching Fan 1 to on.
 func fanSwitched(on bool) audit.Event {
-	details, _ := json.Marshal(audit.FanAutoSwitchedDetails{Channel: 1, Label: "Fan 1", On: on, Temperature: 30.5, Threshold: 30})
-	return audit.Event{Type: audit.TypeFanAutoSwitched, Actor: audit.ActorSystem, Details: details}
+	return audit.FanAutoSwitched(time.Now().UTC(), control.Fan{Channel: 1, Label: "Fan 1"}, on, 30.5, 30)
 }
 
 // scrape reads the exposition as Prometheus would.

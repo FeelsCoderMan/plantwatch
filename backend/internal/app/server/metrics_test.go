@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +10,7 @@ import (
 	"time"
 
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/audit"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/control"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/device"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/measurement"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/metrics"
@@ -38,7 +38,7 @@ func TestTheServersPartsReportToMetrics(t *testing.T) {
 				`plantwatch_http_requests_total{method="other",route="unmatched",`,
 			},
 		},
-		"the status board reports every Device's initial Unknown, each Poll and each status change": {
+		"every Device starts Unknown, and each Poll and status change is reported": {
 			act: func(t *testing.T, w wired) {
 				w.board.Record(t.Context(), device.Sensor, device.PollOutcome{At: time.Now(), Took: 20 * time.Millisecond})
 				w.board.Record(t.Context(), device.RelayCard, device.PollOutcome{At: time.Now(), Took: time.Second, Err: device.ErrorTimeout})
@@ -62,8 +62,7 @@ func TestTheServersPartsReportToMetrics(t *testing.T) {
 			act: func(_ *testing.T, w wired) {
 				_ = w.out.Publish([]measurement.Measurement{{Device: device.Sensor, Quantity: measurement.QuantityTemperature, Value: 30.4}})
 				_ = w.out.PublishRelayStates([]bool{true, false, false, false, false, false, false, false})
-				details, _ := json.Marshal(audit.FanAutoSwitchedDetails{Channel: 1, Label: "Fan 1", On: true, Temperature: 30.4, Threshold: 30})
-				_ = w.out.PublishEvent(audit.Event{Type: audit.TypeFanAutoSwitched, Actor: audit.ActorSystem, Details: details})
+				_ = w.out.PublishEvent(audit.FanAutoSwitched(time.Now().UTC(), control.Fan{Channel: 1, Label: "Fan 1"}, true, 30.4, 30))
 			},
 			want: []string{
 				`plantwatch_measurement_value{device="sensor",quantity="temperature"} 30.4`,
