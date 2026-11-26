@@ -4,6 +4,8 @@ import { formatClock, formatValue } from "@/lib/format";
 import {
   CURSOR_POINT_SIZE_PX,
   HH_MM_LENGTH,
+  MIN_DRAG_PX,
+  SECONDS_LABELS_BELOW_S,
   OFFSCREEN_CURSOR_PX,
   TREND_HEIGHT_PX,
   TREND_MIN_WIDTH_PX,
@@ -20,8 +22,17 @@ export type Readout = { value: string; at: string };
 // x-axis on the window, redraws when data changes (no animation), and reports
 // what the crosshair points at. step(±1) moves the crosshair to the previous
 // or next real point (skipping line breaks), for keyboard use.
-export function useUplot(data: uPlot.AlignedData, window: TrendWindow, unit: string) {
+export function useUplot(
+  data: uPlot.AlignedData,
+  window: TrendWindow,
+  unit: string,
+  onSelect: (from: Date, to: Date) => void, // a drag across the plot
+) {
   const container = useRef<HTMLDivElement>(null);
+  const latestOnSelect = useRef(onSelect);
+  useEffect(() => {
+    latestOnSelect.current = onSelect; // the latest handler, without recreating the chart
+  });
   const plot = useRef<uPlot | null>(null);
   const [readout, setReadout] = useState<Readout | undefined>(undefined);
   const { theme } = useTheme(); // a canvas keeps its colours: redraw on a theme change
@@ -33,7 +44,13 @@ export function useUplot(data: uPlot.AlignedData, window: TrendWindow, unit: str
     if (!host) {
       return;
     }
-    const chart = new uPlot(trendOptions(widthOf(host), unit, setReadout), data, host);
+    const chart = new uPlot(
+      trendOptions(widthOf(host), unit, setReadout, (from, to) => {
+        latestOnSelect.current(from, to);
+      }),
+      data,
+      host,
+    );
     chart.setScale("x", { min: xMin, max: xMax });
     plot.current = chart;
     const resize = new ResizeObserver(() => {
@@ -144,6 +161,7 @@ function trendOptions(
   width: number,
   unit: string,
   onReadout: (r: Readout | undefined) => void,
+  onSelect: (from: Date, to: Date) => void,
 ): uPlot.Options {
   const ink = token("--ink");
   const graphite = token("--graphite");
@@ -153,7 +171,14 @@ function trendOptions(
     width,
     height: TREND_HEIGHT_PX,
     legend: { show: false },
-    cursor: { y: false, points: { show: true, size: CURSOR_POINT_SIZE_PX, fill: ink } },
+    cursor: {
+      y: false,
+      points: { show: true, size: CURSOR_POINT_SIZE_PX, fill: ink },
+      // A drag selects a time range (the overview narrows to it); uPlot
+      // itself never zooms, and double-click is the overview's (back to live).
+      drag: { x: true, y: false, setScale: false },
+      bind: { dblclick: () => () => null },
+    },
     scales: { x: { time: true } },
     series: [{}, { stroke: ink, width: 2, spanGaps: false, points: { show: false } }],
     axes: [
@@ -162,7 +187,7 @@ function trendOptions(
         font,
         grid: { show: false },
         ticks: { show: false },
-        values: (_u, splits) => splits.map((s) => hoursMinutes(s)),
+        values: (u, splits) => splits.map((s) => axisClock(s, spanOf(u))),
       },
       {
         stroke: graphite,
@@ -176,6 +201,16 @@ function trendOptions(
       setCursor: [
         (u) => {
           onReadout(readoutAt(u.data, u.cursor.idx, unit));
+        },
+      ],
+      setSelect: [
+        (u) => {
+          if (u.select.width >= MIN_DRAG_PX) {
+            const left = u.posToVal(u.select.left, "x");
+            const right = u.posToVal(u.select.left + u.select.width, "x");
+            onSelect(fromSeconds(left), fromSeconds(right));
+          }
+          u.setSelect({ left: 0, top: 0, width: 0, height: 0 }, false); // the overview shows the range
         },
       ],
     },
@@ -200,7 +235,15 @@ function token(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
-// hoursMinutes labels the time axis in 24-hour HH:MM, like the rest of the console.
-function hoursMinutes(seconds: number): string {
-  return formatClock(fromSeconds(seconds)).slice(0, HH_MM_LENGTH);
+// axisClock labels the time axis in 24-hour HH:MM, like the rest of the
+// console, or HH:MM:SS when the Trend shows only a few minutes.
+function axisClock(seconds: number, span: number): string {
+  const clock = formatClock(fromSeconds(seconds));
+  return span < SECONDS_LABELS_BELOW_S ? clock : clock.slice(0, HH_MM_LENGTH);
+}
+
+// spanOf is how many seconds the plot's x-axis shows.
+function spanOf(u: uPlot): number {
+  const { min, max } = u.scales.x ?? {};
+  return min === undefined || max === undefined ? Infinity : max - min;
 }

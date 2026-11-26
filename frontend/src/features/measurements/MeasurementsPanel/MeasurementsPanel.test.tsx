@@ -1,5 +1,7 @@
+import { fireEvent, screen } from "@testing-library/react";
 import { delay, HttpResponse, type HttpResponseResolver } from "msw";
-import { FRESH, OLD } from "@/test/constants";
+import { MS_PER_MINUTE } from "@/lib/constants";
+import { FRESH, NOW, OLD } from "@/test/constants";
 import { serveLive } from "@/test/live";
 import {
   byText,
@@ -96,5 +98,22 @@ describe("MeasurementsPanel", () => {
     renderConsole();
 
     await expectScreen(byText, shows, hides, transient);
+  });
+});
+
+describe("Time range", () => {
+  it("a selection the 10-minute window has slid past ends: the console is live again", async () => {
+    startAt();
+    serveInOrder([() => HttpResponse.json([temperature(26, FRESH)])]);
+    serveLive();
+    renderConsole();
+
+    const strip = await screen.findByRole("group", { name: /Time range/ });
+    fireEvent.keyDown(strip, { key: "ArrowLeft" }); // selects the last minute
+    await expectScreen(byText, ["Paused: 10:41:07 to 10:42:07"], []);
+
+    vi.setSystemTime(new Date(NOW.getTime() + 11 * MS_PER_MINUTE));
+
+    await expectScreen(byText, ["Live: the last 10 minutes"], ["Paused", "Back to live"]);
   });
 });

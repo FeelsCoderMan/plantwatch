@@ -17,14 +17,25 @@ type Props = {
   window: TrendWindow;
   stoppedAt: Date | undefined; // set when updates have stopped
   historyProblem: Error | undefined; // why the back-fill failed, if it did
+  onSelect: (from: Date, to: Date) => void; // a drag across the plot
+  onBackToLive: () => void; // a double-click on the plot
 };
 
 // Trend draws a Quantity over the recent window: one plain line that breaks
 // across gaps, with a Caution mark at the right edge when updates stop. Its
 // caption says the same in words for screen readers.
-export function Trend({ label, unit, points, window, stoppedAt, historyProblem }: Props) {
+export function Trend({
+  label,
+  unit,
+  points,
+  window,
+  stoppedAt,
+  historyProblem,
+  onSelect,
+  onBackToLive,
+}: Props) {
   const data = useMemo(() => plotData(points, window.maxStepMs), [points, window.maxStepMs]);
-  const { container, readout, step, clear } = useUplot(data, window, unit);
+  const { container, readout, step, clear } = useUplot(data, window, unit, onSelect);
   return (
     <figure className={styles.trend}>
       <div
@@ -40,6 +51,7 @@ export function Trend({ label, unit, points, window, stoppedAt, historyProblem }
           }
         }}
         onBlur={clear}
+        onDoubleClick={onBackToLive}
       />
       <p className={styles.readout} aria-live="polite">
         {readout ? `${readout.value} at ${readout.at}` : ""}
