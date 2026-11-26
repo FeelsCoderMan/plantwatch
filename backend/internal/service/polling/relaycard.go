@@ -42,11 +42,20 @@ type RelayCard struct {
 	states []bool // the last read Channel states; nil until the first read
 }
 
-// NewRelayCard returns the relay card's poller over client, Polling every
-// interval; call Run.
-func NewRelayCard(client RelayClient, interval time.Duration, board *StatusBoard, publisher RelayStatesPublisher, log *logger.Logger) *RelayCard {
+// RelayCardDeps is what a RelayCard is built from (a parameter object: every
+// field is required).
+type RelayCardDeps struct {
+	Client    RelayClient          // reads and switches the card
+	Interval  time.Duration        // how often to Poll while healthy
+	Board     *StatusBoard         // where each Poll's outcome is recorded
+	Publisher RelayStatesPublisher // who hears of changed states
+	Log       *logger.Logger
+}
+
+// NewRelayCard returns the relay card's poller; call Run.
+func NewRelayCard(d RelayCardDeps) *RelayCard {
 	return &RelayCard{
-		client: client, interval: interval, board: board, publisher: publisher, log: log,
+		client: d.Client, interval: d.Interval, board: d.Board, publisher: d.Publisher, log: d.Log,
 		commands: make(chan Command),
 	}
 }

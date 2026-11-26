@@ -141,7 +141,7 @@ func (stuckRelays) HandleInputRegisters(*modbus.InputRegistersRequest) ([]uint16
 func runRelayCardAt(t *testing.T, ep modbusclient.Endpoint) *polling.RelayCard {
 	t.Helper()
 	board := polling.NewStatusBoard([]device.Device{device.RelayCard}, nopStatusPublisher{}, nopJournal{}, logger.Discard())
-	poller := polling.NewRelayCard(modbusclient.NewRelayCard(ep), pollInterval, board, nopRelayPublisher{}, logger.Discard())
+	poller := polling.NewRelayCard(polling.RelayCardDeps{Client: modbusclient.NewRelayCard(ep), Interval: pollInterval, Board: board, Publisher: nopRelayPublisher{}, Log: logger.Discard()})
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { poller.Run(ctx); close(done) }()
@@ -162,7 +162,7 @@ func TestRelayStatesBecomeUnknownWhileTheCardIsDown(t *testing.T) {
 	addr, proxy := testutil.StartFaultyRelayCardSimulator(t, relayUnitID)
 	published := &recordingRelayPublisher{}
 	board := polling.NewStatusBoard([]device.Device{device.RelayCard}, nopStatusPublisher{}, nopJournal{}, logger.Discard())
-	poller := polling.NewRelayCard(modbusclient.NewRelayCard(modbusclient.Endpoint{Host: "127.0.0.1", Port: testutil.SplitPort(t, addr), UnitID: relayUnitID, Timeout: requestTimeout}), pollInterval, board, published, logger.Discard())
+	poller := polling.NewRelayCard(polling.RelayCardDeps{Client: modbusclient.NewRelayCard(modbusclient.Endpoint{Host: "127.0.0.1", Port: testutil.SplitPort(t, addr), UnitID: relayUnitID, Timeout: requestTimeout}), Interval: pollInterval, Board: board, Publisher: published, Log: logger.Discard()})
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { poller.Run(ctx); close(done) }()

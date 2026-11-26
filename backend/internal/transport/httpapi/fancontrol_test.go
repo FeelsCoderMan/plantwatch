@@ -238,8 +238,8 @@ func newFanControlHarness(t *testing.T, stored *control.Saved) *fanControlHarnes
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
-	h.controller = fancontrol.NewController(control.Fan{Channel: 1, Label: "Fan 1"}, h.card, onlineCard{}, h.journal, saved.Settings, now, logger.Discard())
-	service := fancontrol.NewService(h.store, h.controller, h.journal, h.live, fanDefaults, now, logger.Discard())
+	h.controller = fancontrol.NewController(fancontrol.ControllerDeps{Fan: control.Fan{Channel: 1, Label: "Fan 1"}, Card: h.card, Status: onlineCard{}, Events: h.journal, Settings: saved.Settings, Now: now, Log: logger.Discard()})
+	service := fancontrol.NewService(fancontrol.ServiceDeps{Store: h.store, Controller: h.controller, Events: h.journal, Live: h.live, Defaults: fanDefaults, Now: now, Log: logger.Discard()})
 	h.router = httpapi.NewRouter(logger.Discard(), httpapi.NewFanControl(service, testAccess()))
 	return h
 }
@@ -350,8 +350,8 @@ func (f *fakeFanPush) count() int {
 func TestConcurrentChangesApplyInTheOrderTheyWereStored(t *testing.T) {
 	h := newFanControlHarness(t, nil)
 	gate := &gatedJournal{inner: h.journal, release: make(chan struct{}), holding: make(chan struct{})}
-	controller := fancontrol.NewController(control.Fan{Channel: 1, Label: "Fan 1"}, h.card, onlineCard{}, gate, fanDefaults, func() time.Time { return changedAt }, logger.Discard())
-	service := fancontrol.NewService(h.store, controller, gate, h.live, fanDefaults, func() time.Time { return changedAt }, logger.Discard())
+	controller := fancontrol.NewController(fancontrol.ControllerDeps{Fan: control.Fan{Channel: 1, Label: "Fan 1"}, Card: h.card, Status: onlineCard{}, Events: gate, Settings: fanDefaults, Now: func() time.Time { return changedAt }, Log: logger.Discard()})
+	service := fancontrol.NewService(fancontrol.ServiceDeps{Store: h.store, Controller: controller, Events: gate, Live: h.live, Defaults: fanDefaults, Now: func() time.Time { return changedAt }, Log: logger.Discard()})
 	router := httpapi.NewRouter(logger.Discard(), httpapi.NewFanControl(service, testAccess()))
 	put := func(body string) *httptest.ResponseRecorder {
 		req := sameOrigin(httptest.NewRequestWithContext(context.Background(), http.MethodPut, "/api/fan-control", strings.NewReader(body)))

@@ -52,9 +52,21 @@ type Controller struct {
 	failedAt time.Time // the last failed switch; zero when none
 }
 
-// NewController returns Fan control for fan, starting with settings.
-func NewController(fan control.Fan, card Card, status CardStatus, events Recorder, settings control.Settings, now func() time.Time, log *logger.Logger) *Controller {
-	return &Controller{fan: fan, card: card, status: status, events: events, settings: settings, now: now, log: log}
+// ControllerDeps is what a Controller is built from (a parameter object:
+// every field is required).
+type ControllerDeps struct {
+	Fan      control.Fan      // the Channel it drives
+	Card     Card             // the relay card it switches
+	Status   CardStatus       // whether the card is Online
+	Events   Recorder         // where its switches are recorded
+	Settings control.Settings // the Settings it starts with
+	Now      func() time.Time // the clock
+	Log      *logger.Logger
+}
+
+// NewController returns Fan control for d.Fan, starting with d.Settings.
+func NewController(d ControllerDeps) *Controller {
+	return &Controller{fan: d.Fan, card: d.Card, status: d.Status, events: d.Events, settings: d.Settings, now: d.Now, log: d.Log}
 }
 
 // Observe takes one Sensor Poll's outcome (a fresh temperature, or not fresh

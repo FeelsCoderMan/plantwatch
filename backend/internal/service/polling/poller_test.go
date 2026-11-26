@@ -65,7 +65,7 @@ func runPoller(t *testing.T, ep modbusclient.Endpoint, out chan<- []measurement.
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	poller := polling.NewSensor(modbusclient.NewSensor(ep), pollInterval, out, polling.DiscardTemperatures, board, logger.Discard())
+	poller := polling.NewSensor(polling.SensorDeps{Client: modbusclient.NewSensor(ep), Interval: pollInterval, Out: out, Temperatures: polling.DiscardTemperatures, Board: board, Log: logger.Discard()})
 	go func() { poller.Run(ctx); close(done) }()
 	t.Cleanup(func() { cancel(); <-done })
 }

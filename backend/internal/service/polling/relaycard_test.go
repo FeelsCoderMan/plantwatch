@@ -85,7 +85,7 @@ func TestRelayCardPublishesStatusBeforeStates(t *testing.T) {
 	client := &fakeRelayClient{states: channelOn(1)}
 	pushes := &steps{}
 	board := polling.NewStatusBoard([]device.Device{device.RelayCard}, tracingPublisher{pushes}, nopJournal{}, logger.Discard())
-	card := polling.NewRelayCard(client, pollInterval, board, tracingPublisher{pushes}, logger.Discard())
+	card := polling.NewRelayCard(polling.RelayCardDeps{Client: client, Interval: pollInterval, Board: board, Publisher: tracingPublisher{pushes}, Log: logger.Discard()})
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { card.Run(ctx); close(done) }()
@@ -124,7 +124,7 @@ func (p tracingPublisher) PublishRelayStates(states []bool) error {
 func runRelayCard(t *testing.T, client *fakeRelayClient) *polling.RelayCard {
 	t.Helper()
 	board := polling.NewStatusBoard([]device.Device{device.RelayCard}, nopStatusPublisher{}, nopJournal{}, logger.Discard())
-	card := polling.NewRelayCard(client, pollInterval, board, nopRelayPublisher{}, logger.Discard())
+	card := polling.NewRelayCard(polling.RelayCardDeps{Client: client, Interval: pollInterval, Board: board, Publisher: nopRelayPublisher{}, Log: logger.Discard()})
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { card.Run(ctx); close(done) }()

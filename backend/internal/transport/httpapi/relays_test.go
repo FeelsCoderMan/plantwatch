@@ -166,7 +166,7 @@ func TestSwitchingRelays(t *testing.T) {
 // card's status and a journal.
 func relaysRouter(switcher *fakeSwitcher, cardStatus device.Status, journal *recordingJournal) http.Handler {
 	devices := fakeDevices{{Device: device.RelayCard, Status: cardStatus}}
-	return httpapi.NewRouter(logger.Discard(), httpapi.NewRelays(switcher, devices, testLabels, journal, noFanControl{}, testAccess()))
+	return httpapi.NewRouter(logger.Discard(), httpapi.NewRelays(httpapi.RelaysDeps{Switcher: switcher, Devices: devices, Labels: testLabels, Events: journal, Auto: noFanControl{}, Access: testAccess()}))
 }
 
 // allUnknown is GET /api/relays with every state unknown.
@@ -288,10 +288,9 @@ func TestTheFanChannelBelongsToFanControlInAuto(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			switcher := &fakeSwitcher{on: true, states: make([]bool, len(testLabels))}
 			journal := &recordingJournal{}
-			control := fancontrol.NewController(control.Fan{Channel: 1, Label: "Fan 1"}, switcher, onlineCard{}, journal,
-				control.Settings{Mode: tc.mode, Band: control.Band{Lower: 27, Upper: 30}}, time.Now, logger.Discard())
+			control := fancontrol.NewController(fancontrol.ControllerDeps{Fan: control.Fan{Channel: 1, Label: "Fan 1"}, Card: switcher, Status: onlineCard{}, Events: journal, Settings: control.Settings{Mode: tc.mode, Band: control.Band{Lower: 27, Upper: 30}}, Now: time.Now, Log: logger.Discard()})
 			devices := fakeDevices{{Device: device.RelayCard, Status: device.StatusOnline}}
-			router := httpapi.NewRouter(logger.Discard(), httpapi.NewRelays(switcher, devices, testLabels, journal, control, testAccess()))
+			router := httpapi.NewRouter(logger.Discard(), httpapi.NewRelays(httpapi.RelaysDeps{Switcher: switcher, Devices: devices, Labels: testLabels, Events: journal, Auto: control, Access: testAccess()}))
 			req := asOperator(t, sameOrigin(httptest.NewRequestWithContext(t.Context(), http.MethodPost, tc.path, strings.NewReader(`{"on":true}`))))
 			rec := httptest.NewRecorder()
 

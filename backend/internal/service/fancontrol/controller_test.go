@@ -150,7 +150,7 @@ func TestController(t *testing.T) {
 			card.states[0] = tc.fanOn
 			events := &fakeEvents{}
 			clock := t0
-			c := fancontrol.NewController(fan, card, card, events, tc.settings, func() time.Time { return clock }, logger.Discard())
+			c := fancontrol.NewController(fancontrol.ControllerDeps{Fan: fan, Card: card, Status: card, Events: events, Settings: tc.settings, Now: func() time.Time { return clock }, Log: logger.Discard()})
 
 			for _, s := range tc.steps {
 				run(t.Context(), c, card, &clock, s)
@@ -172,7 +172,7 @@ func TestController(t *testing.T) {
 func TestASwitchOutlivesItsCaller(t *testing.T) {
 	card := &fakeCard{states: make([]bool, 8), online: true}
 	events := &fakeEvents{}
-	c := fancontrol.NewController(fan, card, card, events, auto, func() time.Time { return t0 }, logger.Discard())
+	c := fancontrol.NewController(fancontrol.ControllerDeps{Fan: fan, Card: card, Status: card, Events: events, Settings: auto, Now: func() time.Time { return t0 }, Log: logger.Discard()})
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
@@ -190,7 +190,7 @@ func TestASwitchOutlivesItsCaller(t *testing.T) {
 func TestControllerEventsAreTheSystems(t *testing.T) {
 	card := &fakeCard{states: make([]bool, 8), online: true}
 	events := &fakeEvents{}
-	c := fancontrol.NewController(fan, card, card, events, auto, func() time.Time { return t0 }, logger.Discard())
+	c := fancontrol.NewController(fancontrol.ControllerDeps{Fan: fan, Card: card, Status: card, Events: events, Settings: auto, Now: func() time.Time { return t0 }, Log: logger.Discard()})
 
 	c.Observe(t.Context(), control.Reading{Temperature: 31, Fresh: true})
 

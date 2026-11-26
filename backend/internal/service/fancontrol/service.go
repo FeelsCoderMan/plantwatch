@@ -37,9 +37,21 @@ type Service struct {
 	changing sync.Mutex // one change at a time: saves are applied in the order they were stored
 }
 
+// ServiceDeps is what a Service is built from (a parameter object: every
+// field is required).
+type ServiceDeps struct {
+	Store      Store            // where the Settings are saved
+	Controller *Controller      // what applies them
+	Events     Recorder         // where changes are recorded
+	Live       Publisher        // where changes are pushed
+	Defaults   control.Settings // the Settings until first saved
+	Now        func() time.Time // the clock
+	Log        *logger.Logger
+}
+
 // NewService returns Fan control's settings service.
-func NewService(store Store, controller *Controller, events Recorder, live Publisher, defaults control.Settings, now func() time.Time, log *logger.Logger) *Service {
-	return &Service{store: store, controller: controller, events: events, live: live, defaults: defaults, now: now, log: log}
+func NewService(d ServiceDeps) *Service {
+	return &Service{store: d.Store, controller: d.Controller, events: d.Events, live: d.Live, defaults: d.Defaults, now: d.Now, log: d.Log}
 }
 
 // Fan is the Channel Fan control drives (the API names it alongside the

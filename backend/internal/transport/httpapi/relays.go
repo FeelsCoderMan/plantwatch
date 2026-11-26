@@ -42,11 +42,22 @@ type relays struct {
 	access   Access
 }
 
+// RelaysDeps is what the relay endpoints are built from (a parameter object:
+// every field is required).
+type RelaysDeps struct {
+	Switcher RelaySwitcher // switches Channels and knows their last states
+	Devices  DeviceReader  // whether the card is Online
+	Labels   []string      // Channel n's label at n-1
+	Events   EventRecorder // where each switch is recorded
+	Auto     AutoControl   // which Channel Fan control drives, if any
+	Access   Access
+}
+
 // NewRelays returns the relay endpoints: reading every Channel, and
 // switching one with read-back, each switch recorded as an Event. A Channel
-// auto drives can't be switched by hand.
-func NewRelays(switcher RelaySwitcher, devices DeviceReader, labels []string, journal EventRecorder, auto AutoControl, access Access) HandlerGroup {
-	return relays{switcher: switcher, auto: auto, devices: devices, labels: labels, events: journal, access: access}
+// Fan control drives can't be switched by hand.
+func NewRelays(d RelaysDeps) HandlerGroup {
+	return relays{switcher: d.Switcher, auto: d.Auto, devices: d.Devices, labels: d.Labels, events: d.Events, access: d.Access}
 }
 
 // RegisterHandler mounts GET /api/relays (read:relay) and

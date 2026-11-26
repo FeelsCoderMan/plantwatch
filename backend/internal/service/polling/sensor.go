@@ -45,9 +45,20 @@ type Sensor struct {
 	log          *logger.Logger
 }
 
-// NewSensor returns the Sensor's poller over client, Polling every interval; call Run.
-func NewSensor(client SensorClient, interval time.Duration, out chan<- []measurement.Measurement, temperatures TemperatureSink, board *StatusBoard, log *logger.Logger) *Sensor {
-	return &Sensor{client: client, interval: interval, out: out, temperatures: temperatures, board: board, log: log}
+// SensorDeps is what a Sensor is built from (a parameter object: every field
+// is required).
+type SensorDeps struct {
+	Client       SensorClient                     // reads the Sensor
+	Interval     time.Duration                    // how often to Poll while healthy
+	Out          chan<- []measurement.Measurement // where each Poll's batch goes, never waited on
+	Temperatures TemperatureSink                  // who acts on each temperature
+	Board        *StatusBoard                     // where each Poll's outcome is recorded
+	Log          *logger.Logger
+}
+
+// NewSensor returns the Sensor's poller; call Run.
+func NewSensor(d SensorDeps) *Sensor {
+	return &Sensor{client: d.Client, interval: d.Interval, out: d.Out, temperatures: d.Temperatures, board: d.Board, log: d.Log}
 }
 
 // Run Polls the Sensor on the shared Loop until ctx is cancelled; then it

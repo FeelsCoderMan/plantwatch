@@ -27,8 +27,24 @@ func startFanControl(ctx context.Context, db *postgres.DB, fan control.Fan, rela
 	if err != nil {
 		return nil, nil, fmt.Errorf("load fan control: %w", err)
 	}
-	controller := fancontrol.NewController(fan, relayCard, relayCardStatus{board}, journal, saved.Settings, time.Now, log)
-	service := fancontrol.NewService(settings, controller, journal, live, control.DefaultSettings, time.Now, log)
+	controller := fancontrol.NewController(fancontrol.ControllerDeps{
+		Fan:      fan,
+		Card:     relayCard,
+		Status:   relayCardStatus{board},
+		Events:   journal,
+		Settings: saved.Settings,
+		Now:      time.Now,
+		Log:      log,
+	})
+	service := fancontrol.NewService(fancontrol.ServiceDeps{
+		Store:      settings,
+		Controller: controller,
+		Events:     journal,
+		Live:       live,
+		Defaults:   control.DefaultSettings,
+		Now:        time.Now,
+		Log:        log,
+	})
 	return controller, service, nil
 }
 

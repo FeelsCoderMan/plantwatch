@@ -21,7 +21,7 @@ func TestSensor_StopsAndClosesItsConnectionOnCancel(t *testing.T) {
 	proxyAddr, openConns := startCountingProxy(t, simAddr)
 	out := make(chan []measurement.Measurement, 1)
 	ctx, cancel := context.WithCancel(context.Background())
-	poller := polling.NewSensor(modbusclient.NewSensor(modbusclient.Endpoint{Host: "127.0.0.1", Port: testutil.SplitPort(t, proxyAddr), UnitID: simUnitID, Timeout: requestTimeout}), pollInterval, out, polling.DiscardTemperatures, sensorBoard(), logger.Discard())
+	poller := polling.NewSensor(polling.SensorDeps{Client: modbusclient.NewSensor(modbusclient.Endpoint{Host: "127.0.0.1", Port: testutil.SplitPort(t, proxyAddr), UnitID: simUnitID, Timeout: requestTimeout}), Interval: pollInterval, Out: out, Temperatures: polling.DiscardTemperatures, Board: sensorBoard(), Log: logger.Discard()})
 	done := make(chan struct{})
 	go func() { poller.Run(ctx); close(done) }()
 	t.Cleanup(func() { cancel(); <-done }) // even if the test fails early; before the proxy's cleanup

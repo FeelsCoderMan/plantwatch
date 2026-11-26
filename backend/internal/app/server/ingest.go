@@ -25,7 +25,14 @@ func startIngest(ctx context.Context, modbus config.Modbus, p serverParts, log *
 
 	var pollers sync.WaitGroup
 	pollers.Go(func() {
-		polling.NewSensor(modbusclient.NewSensor(endpoint(modbus, modbus.Sensor)), modbus.PollInterval, batches, p.fanFeed, p.board, log).Run(ctx)
+		polling.NewSensor(polling.SensorDeps{
+			Client:       modbusclient.NewSensor(endpoint(modbus, modbus.Sensor)),
+			Interval:     modbus.PollInterval,
+			Out:          batches,
+			Temperatures: p.fanFeed,
+			Board:        p.board,
+			Log:          log,
+		}).Run(ctx)
 	})
 	pollers.Go(func() { p.relayCard.Run(ctx) })
 	pollers.Go(func() { p.fanFeed.Run(ctx, p.fanControl) })

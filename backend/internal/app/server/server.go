@@ -61,7 +61,13 @@ func assemble(ctx context.Context, cfg config.Server, db *postgres.DB, log *logg
 	published := consolesAndMetrics{consoles: live, metrics: observed}
 	eventLog := journal.New(postgres.NewEvents(db), published, eventQueueSize, log, journal.WithDropObserver(observed))
 	board := polling.NewStatusBoard(polledDevices, live, eventLog, log, polling.WithObserver(observed))
-	relayCard := polling.NewRelayCard(modbusclient.NewRelayCard(endpoint(cfg.Modbus, cfg.Modbus.RelayCard)), cfg.Modbus.PollInterval, board, published, log)
+	relayCard := polling.NewRelayCard(polling.RelayCardDeps{
+		Client:    modbusclient.NewRelayCard(endpoint(cfg.Modbus, cfg.Modbus.RelayCard)),
+		Interval:  cfg.Modbus.PollInterval,
+		Board:     board,
+		Publisher: published,
+		Log:       log,
+	})
 	fanControl, fanSettings, err := startFanControl(ctx, db, fanOf(cfg), relayCard, board, eventLog, live, log)
 	if err != nil {
 		return serverParts{}, err
