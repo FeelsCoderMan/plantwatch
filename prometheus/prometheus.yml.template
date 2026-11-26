@@ -1,0 +1,11 @@
+# Filled at container start (see docker-compose.yml): BACKEND_HTTP_PORT comes
+# from backend/.env, its single source. Prometheus can't read the environment itself.
+global:
+  scrape_interval: 5s     # Polls run every second; a dashboard should look live
+  evaluation_interval: 5s
+
+scrape_configs:
+  - job_name: backend
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["backend:${BACKEND_HTTP_PORT}"]

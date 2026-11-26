@@ -1,0 +1,11 @@
+# The stack's Prometheus, provisioned so the dashboard works right after
+# `docker compose up`. The dashboard picks it through its datasource variable.
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    editable: false
