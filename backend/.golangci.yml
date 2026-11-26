@@ -5,6 +5,7 @@ linters:
   enable:
     - bodyclose
     - contextcheck
+    - depguard
     - errorlint
     - gosec
     - misspell
@@ -12,6 +13,193 @@ linters:
     - revive
     - sloglint
     - unconvert
+  settings:
+    # The layer rules (CODING_STANDARDS §1, ADR 0010). Imports point one way:
+    # pkg ← domain ← service ← transport ← app ← cmd, with infra beside
+    # service, wired by app. Tests may wire real parts, so only production
+    # files are checked ("!$test").
+    depguard:
+      rules:
+        domain:
+          list-mode: strict
+          files: ["**/internal/domain/**", "!$test"]
+          allow:
+            - $gostd
+            - github.com/FeelsCoderMan/plantwatch/backend/internal/domain
+            - github.com/FeelsCoderMan/plantwatch/backend/internal/pkg
+        service:
+          list-mode: strict
+          files: ["**/internal/service/**", "!$test"]
+          allow:
+            - $gostd
+            - github.com/FeelsCoderMan/plantwatch/backend/internal/domain
+            - github.com/FeelsCoderMan/plantwatch/backend/internal/pkg
+        infra:
+          list-mode: lax
+          files: ["**/internal/infra/**", "!$test"]
+          deny:
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/service"
+              desc: "infra implements the interfaces services declare; it never calls a service"
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/transport"
+              desc: "infra never reaches the transport layer"
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/app"
+              desc: "only cmd imports app"
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/config"
+              desc: "infra takes its own small options; app translates config into them"
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/simulator"
+              desc: "the Simulator is a separate application"
+        transport:
+          list-mode: lax
+          files: ["**/internal/transport/**", "!$test"]
+          deny:
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/infra"
+              desc: "transport reaches infra only through interfaces it declares"
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/app"
+              desc: "only cmd imports app"
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/config"
+              desc: "transport takes plain values, not config"
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/simulator"
+              desc: "the Simulator is a separate application"
+        pkg:
+          list-mode: lax
+          files: ["**/internal/pkg/**", "!$test"]
+          deny:
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/domain"
+              desc: "the toolkit knows nothing about the plant"
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/service"
+              desc: "the toolkit knows nothing about the plant"
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/infra"
+              desc: "the toolkit knows nothing about the plant"
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/transport"
+              desc: "the toolkit knows nothing about the plant"
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/app"
+              desc: "the toolkit knows nothing about the plant"
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/config"
+              desc: "the toolkit knows nothing about the plant"
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/simulator"
+              desc: "the toolkit knows nothing about the plant"
+        config:
+          list-mode: lax
+          files: ["**/internal/config/**", "!$test"]
+          deny:
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/service"
+              desc: "config only parses settings"
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/infra"
+              desc: "app translates config into infra options"
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/transport"
+              desc: "config only parses settings"
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/app"
+              desc: "only cmd imports app"
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/simulator"
+              desc: "config only parses settings"
+        simulator:
+          list-mode: lax
+          files: ["**/internal/simulator/**", "!$test"]
+          deny:
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/service"
+              desc: "the Simulator is stand-in hardware: domain and pkg only"
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/infra"
+              desc: "the Simulator is stand-in hardware: domain and pkg only"
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/transport"
+              desc: "the Simulator is stand-in hardware: domain and pkg only"
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/app"
+              desc: "only cmd imports app"
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/config"
+              desc: "the modbussim app hands the Simulator plain values"
+        cmd-server:
+          list-mode: strict
+          files: ["**/cmd/server/**", "!$test"]
+          allow:
+            - $gostd
+            - github.com/FeelsCoderMan/plantwatch/backend/internal/app/server
+            - github.com/FeelsCoderMan/plantwatch/backend/internal/config
+        cmd-modbus-sim:
+          list-mode: strict
+          files: ["**/cmd/modbus-sim/**", "!$test"]
+          allow:
+            - $gostd
+            - github.com/FeelsCoderMan/plantwatch/backend/internal/app/modbussim
+            - github.com/FeelsCoderMan/plantwatch/backend/internal/config
+        cmd-migrate:
+          list-mode: strict
+          files: ["**/cmd/migrate/**", "!$test"]
+          allow:
+            - $gostd
+            - github.com/FeelsCoderMan/plantwatch/backend/internal/app/migrate
+            - github.com/FeelsCoderMan/plantwatch/backend/internal/config
+        app-server:
+          list-mode: lax
+          files: ["**/internal/app/server/**", "!$test"]
+          deny:
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/app/modbussim"
+              desc: "an app never imports another app; shared wiring belongs in a lower layer"
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/app/migrate"
+              desc: "an app never imports another app; shared wiring belongs in a lower layer"
+        app-modbussim:
+          list-mode: lax
+          files: ["**/internal/app/modbussim/**", "!$test"]
+          deny:
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/app/server"
+              desc: "an app never imports another app; shared wiring belongs in a lower layer"
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/app/migrate"
+              desc: "an app never imports another app; shared wiring belongs in a lower layer"
+        app-migrate:
+          list-mode: lax
+          files: ["**/internal/app/migrate/**", "!$test"]
+          deny:
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/app/server"
+              desc: "an app never imports another app; shared wiring belongs in a lower layer"
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/app/modbussim"
+              desc: "an app never imports another app; shared wiring belongs in a lower layer"
+        production-never-imports-tests:
+          list-mode: lax
+          files: ["$all", "!$test", "!**/internal/testutil/**"]
+          deny:
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/testutil"
+              desc: "test helpers are for tests only"
+        # Each third-party library belongs to the one layer that wraps it.
+        gin-and-websocket-only-in-transport:
+          list-mode: lax
+          files: ["$all", "!$test", "!**/internal/transport/**"]
+          deny:
+            - pkg: "github.com/gin-gonic/gin"
+              desc: "HTTP routing is the transport layer's"
+            - pkg: "github.com/coder/websocket"
+              desc: "WebSockets are the transport layer's"
+        gorm-only-in-postgres:
+          list-mode: lax
+          files: ["$all", "!$test", "!**/internal/infra/postgres/**"]
+          deny:
+            - pkg: "gorm.io"
+              desc: "the database is infra/postgres's"
+            - pkg: "github.com/jackc/pgx"
+              desc: "the database is infra/postgres's"
+            - pkg: "github.com/go-gormigrate"
+              desc: "migrations are infra/postgres/migrations'"
+        modbus-only-in-modbusclient-and-simulator:
+          list-mode: lax
+          files: ["$all", "!$test", "!**/internal/infra/modbusclient/**", "!**/internal/simulator/**"]
+          deny:
+            - pkg: "github.com/simonvetter/modbus"
+              desc: "Modbus is infra/modbusclient's (and the Simulator's)"
+        jwt-only-in-tokens:
+          list-mode: lax
+          files: ["$all", "!$test", "!**/internal/infra/tokens/**"]
+          deny:
+            - pkg: "github.com/golang-jwt/jwt"
+              desc: "session tokens are infra/tokens'"
+        bcrypt-only-in-password:
+          list-mode: lax
+          files: ["$all", "!$test", "!**/internal/infra/password/**"]
+          deny:
+            - pkg: "golang.org/x/crypto/bcrypt"
+              desc: "password hashing is infra/password's"
+        prometheus-only-in-metrics:
+          list-mode: lax
+          files: ["$all", "!$test", "!**/internal/infra/metrics/**"]
+          deny:
+            - pkg: "github.com/prometheus/client_golang"
+              desc: "the Prometheus client is infra/metrics'"
 
 formatters:
   enable:
