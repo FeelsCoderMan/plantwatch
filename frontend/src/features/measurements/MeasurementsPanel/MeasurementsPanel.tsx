@@ -1,12 +1,14 @@
 import { messageFor } from "@/api/errorMessages";
 import type { Measurement } from "@/api/schema";
-import { formatClock, formatValue, inDisplayOrder, quantityLabel } from "@/lib/format";
-import { isStale, newestMeasuredAt } from "@/features/measurements/stale";
+import { inDisplayOrder, quantityLabel } from "@/features/measurements/quantities";
+import { formatClock, formatValue } from "@/lib/format";
+import { isStale, newestMeasuredAt } from "@/live/stale";
 import { useNow } from "@/features/measurements/useNow";
-import { useLive } from "@/features/live/LiveProvider/LiveProvider";
-import { TREND_WINDOW_MS } from "@/features/trends/constants";
+import { useLive } from "@/live/LiveProvider/LiveProvider";
+import { TREND_WINDOW_MS } from "@/live/constants";
 import { Trend } from "@/features/trends/Trend/Trend";
-import { pointsBySeries, seriesKey, type TrendPoint } from "@/features/trends/points";
+import { pointsBySeries, type TrendPoint } from "@/features/trends/points";
+import { seriesKey } from "@/live/measurements";
 import { trendWindow, type TrendWindow } from "@/features/trends/window";
 import styles from "@/features/measurements/MeasurementsPanel/MeasurementsPanel.module.css";
 

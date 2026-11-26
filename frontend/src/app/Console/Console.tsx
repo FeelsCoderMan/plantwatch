@@ -11,8 +11,8 @@ import { DeviceStrip } from "@/features/devices/DeviceStrip/DeviceStrip";
 import { EventLog } from "@/features/events/EventLog/EventLog";
 import { FanControlPanel } from "@/features/fancontrol/FanControlPanel/FanControlPanel";
 import { RelayPanel } from "@/features/relays/RelayPanel/RelayPanel";
-import { LiveProvider } from "@/features/live/LiveProvider/LiveProvider";
-import type { LiveOptions } from "@/features/live/liveFeed";
+import { LiveProvider } from "@/live/LiveProvider/LiveProvider";
+import type { LiveOptions } from "@/live/liveFeed";
 import { MeasurementsPanel } from "@/features/measurements/MeasurementsPanel/MeasurementsPanel";
 import { SignedInAs } from "@/features/session/SignedInAs/SignedInAs";
 

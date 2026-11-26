@@ -1,5 +1,5 @@
 import type { DeviceHealth, Measurement } from "@/api/schema";
-import { isDeviceOnline } from "@/features/devices/health";
+import { isDeviceOnline } from "@/live/devices";
 
 // isStale reports whether m can't be trusted to describe its Device's
 // current state (GLOSSARY: Stale): it is too old, or its Device isn't Online.

@@ -1,4 +1,4 @@
-import type { Connection } from "@/features/live/liveFeed";
+import type { Connection } from "@/live/liveFeed";
 import type { Tab } from "@/app/Tabs/Tabs";
 
 // What the status line says in each state of the live connection.

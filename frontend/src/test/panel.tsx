@@ -6,8 +6,8 @@ import { ThemeSwitch } from "@/features/theme/ThemeSwitch/ThemeSwitch";
 import { SessionGate } from "@/app/SessionGate/SessionGate";
 import { StatusLine } from "@/app/StatusLine/StatusLine";
 import { DeviceStrip } from "@/features/devices/DeviceStrip/DeviceStrip";
-import { LiveProvider } from "@/features/live/LiveProvider/LiveProvider";
-import { liveOptions } from "@/features/live/liveFeed";
+import { LiveProvider } from "@/live/LiveProvider/LiveProvider";
+import { liveOptions } from "@/live/liveFeed";
 import { MeasurementsPanel } from "@/features/measurements/MeasurementsPanel/MeasurementsPanel";
 import {
   FRESH,

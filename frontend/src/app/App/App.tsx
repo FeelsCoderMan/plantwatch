@@ -8,7 +8,7 @@ import {
 } from "@/constants";
 import { Console } from "@/app/Console/Console";
 import { SessionGate } from "@/app/SessionGate/SessionGate";
-import { liveOptions } from "@/features/live/liveFeed";
+import { liveOptions } from "@/live/liveFeed";
 import { ThemeProvider } from "@/features/theme/ThemeProvider/ThemeProvider";
 import { ThemeSwitch } from "@/features/theme/ThemeSwitch/ThemeSwitch";
 

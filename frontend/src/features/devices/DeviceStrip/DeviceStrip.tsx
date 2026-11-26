@@ -5,8 +5,8 @@ import type { DeviceHealth } from "@/api/schema";
 import { POLL_SUCCESS_TEXT, STATUS_WORDS } from "@/features/devices/constants";
 import { DEVICE_LABELS } from "@/lib/constants";
 import { usePollSuccess, type PollSuccessState } from "@/features/devices/usePollSuccess";
-import { isOnline } from "@/features/devices/health";
-import { useLive } from "@/features/live/LiveProvider/LiveProvider";
+import { isOnline } from "@/live/devices";
+import { useLive } from "@/live/LiveProvider/LiveProvider";
 import { formatClock } from "@/lib/format";
 import styles from "@/features/devices/DeviceStrip/DeviceStrip.module.css";
 

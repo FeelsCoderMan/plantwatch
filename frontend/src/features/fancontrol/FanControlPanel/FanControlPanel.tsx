@@ -6,9 +6,9 @@ import { bandSentence, fanSentence, gaugeLabel } from "@/features/fancontrol/des
 import { FAN_MODE_NAMES } from "@/lib/constants";
 import { celsius } from "@/lib/format";
 import { formatValue } from "@/lib/format";
-import { useLive } from "@/features/live/LiveProvider/LiveProvider";
-import type { LiveState } from "@/features/live/liveFeed";
-import { isStale } from "@/features/measurements/stale";
+import { useLive } from "@/live/LiveProvider/LiveProvider";
+import type { LiveState } from "@/live/liveFeed";
+import { isStale } from "@/live/stale";
 import { useNow } from "@/features/measurements/useNow";
 import styles from "@/features/fancontrol/FanControlPanel/FanControlPanel.module.css";
 

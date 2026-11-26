@@ -6,7 +6,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { LiveFeed, type LiveOptions, type LiveState } from "@/features/live/liveFeed";
+import { LiveFeed, type LiveOptions, type LiveState } from "@/live/liveFeed";
 
 const LiveContext = createContext<LiveFeed | undefined>(undefined);
 

@@ -1,8 +1,3 @@
-import { MS_PER_MINUTE } from "@/constants";
-
-// How far back each Trend reaches.
-export const TREND_WINDOW_MS = 10 * MS_PER_MINUTE;
-
 // Height of a Trend's plot area in CSS pixels.
 export const TREND_HEIGHT_PX = 160;
 

@@ -4,7 +4,7 @@ import { switchMessage } from "@/api/errorMessages";
 import type { Channel, FanControl } from "@/api/schema";
 import { switchRelay } from "@/api/relays";
 import { RELAY_TEXT } from "@/features/relays/constants";
-import { useLive, useLiveFeed } from "@/features/live/LiveProvider/LiveProvider";
+import { useLive, useLiveFeed } from "@/live/LiveProvider/LiveProvider";
 import styles from "@/features/relays/RelayPanel/RelayPanel.module.css";
 
 type Props = {

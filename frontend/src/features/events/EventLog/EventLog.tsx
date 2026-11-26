@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { messageFor } from "@/api/errorMessages";
 import { describeEvent } from "@/features/events/describe";
-import { useLive, useLiveFeed } from "@/features/live/LiveProvider/LiveProvider";
+import { useLive, useLiveFeed } from "@/live/LiveProvider/LiveProvider";
 import { formatClock } from "@/lib/format";
 import styles from "@/features/events/EventLog/EventLog.module.css";
 

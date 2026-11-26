@@ -16,12 +16,12 @@ import { fetchRelays } from "@/api/relays";
 import { readLiveMessage, liveUrl, type LiveMessage } from "@/api/live";
 import { fetchLatestMeasurements, fetchMeasurementHistory } from "@/api/measurements";
 import type { AuditEvent, Channel, DeviceHealth, FanControl, Measurement } from "@/api/schema";
-import { withEvents } from "@/features/events/log";
-import { withBackFill } from "@/features/devices/health";
-import { newestPerSeries } from "@/features/live/latest";
-import { backoffDelay, type Backoff } from "@/features/live/backoff";
-import { TREND_WINDOW_MS } from "@/features/trends/constants";
-import { uniqueSince } from "@/features/trends/points";
+import { withEvents } from "@/live/events";
+import { withBackFill } from "@/live/devices";
+import { newestPerSeries } from "@/live/measurements";
+import { backoffDelay, type Backoff } from "@/live/backoff";
+import { TREND_WINDOW_MS } from "@/live/constants";
+import { uniqueSince } from "@/live/measurements";
 
 // Connection is where the console stands with the live stream.
 export type Connection = "connecting" | "live" | "lost";
