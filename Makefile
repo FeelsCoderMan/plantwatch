@@ -1,4 +1,4 @@
-.PHONY: env up down fault temp sweep test backend-test frontend-test lint backend-lint frontend-lint fmt migrate-up migrate-down
+.PHONY: env up down fault temp sweep test backend-test frontend-test identity-test lint backend-lint frontend-lint identity-lint fmt migrate-up migrate-down
 
 GOLANGCI_LINT_IMAGE := golangci/golangci-lint:v2.15.0-alpine
 NODE_IMAGE          := node:22.23.1-alpine3.24
@@ -45,8 +45,8 @@ temp:
 sweep:
 	@SIM_TEMPERATURE=$(SIM_TEMPERATURE) ./scripts/sweep.sh
 
-## test: run every test, backend and frontend
-test: backend-test frontend-test
+## test: run every test: backend, frontend and identity
+test: backend-test frontend-test identity-test
 
 # The Docker the database tests start Postgres in: DOCKER_HOST if set, else
 # the active Docker context's endpoint (e.g. Docker Desktop's own socket).
@@ -56,12 +56,26 @@ DOCKER_HOST ?= $(shell docker context inspect --format '{{.Endpoints.docker.Host
 backend-test:
 	cd backend && DOCKER_HOST="$(DOCKER_HOST)" go test -race ./...
 
+## identity-test: the identity service's tests against a throwaway Postgres (needs Docker and uv)
+identity-test:
+	cd identity && DOCKER_HOST="$(DOCKER_HOST)" TESTCONTAINERS_RYUK_DISABLED=true uv run python -m pytest
+
 ## frontend-test: Vitest in the pinned Node image
 frontend-test:
 	$(FRONTEND_RUN) "npm ci --no-audit --no-fund --loglevel=error && npm test"
 
-## lint: lint and type-check backend and frontend
-lint: backend-lint frontend-lint
+## lint: lint and type-check backend, frontend and identity
+lint: backend-lint frontend-lint identity-lint
+
+## identity-lint: ruff (lint and format), mypy --strict and the import layers (needs uv)
+# mypy loads Django's settings, which read the environment and the signing
+# key: it gets the test values and a throwaway key kept in identity/.lint-keys/
+# (gitignored; made once, never a real key).
+identity-lint:
+	cd identity && uv run ruff check . && uv run ruff format --check . && uv run lint-imports
+	cd identity && export IDENTITY_PRIVATE_KEY_PATH=.lint-keys/private.pem IDENTITY_PUBLIC_KEY_PATH=.lint-keys/public.pem && \
+		uv run python -m config.keygen && \
+		env $$(uv run --quiet python -c "from testsupport.constants import LINT_ENV; print(' '.join(f'{k}={v}' for k, v in LINT_ENV.items()))") uv run mypy .
 
 ## backend-lint: golangci-lint from its pinned Docker image
 backend-lint:

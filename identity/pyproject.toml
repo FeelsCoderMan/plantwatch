@@ -1,0 +1,79 @@
+[project]
+name = "plantwatch-identity"
+version = "0.1.0"
+description = "Identity service: users, capability grants and RS256 tokens for the hardware monitoring console."
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "django>=5.2,<5.3",
+    "djangorestframework>=3.16,<3.17",
+    "djangorestframework-simplejwt[crypto]>=5.5,<5.6",
+    "psycopg[binary]>=3.2,<3.3",
+    "gunicorn>=23,<24",
+    "whitenoise>=6.9,<7",
+    "django-stubs-ext>=5.2,<5.3",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.4,<9",
+    "pytest-django>=4.11,<5",
+    "testcontainers[postgres]>=4.10,<5",
+    "ruff>=0.12,<0.13",
+    "mypy>=1.17,<2",
+    "django-stubs[compatible-mypy]>=5.2,<5.3",
+    "djangorestframework-stubs[compatible-mypy]>=3.16,<3.17",
+    "import-linter>=2.3,<3",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings"
+addopts = "-p testsupport.plugin --strict-markers"
+python_files = ["test_*.py"]
+# whitenoise looks for the collected admin files, which exist only in the
+# image (collectstatic runs at build), never in a test run.
+filterwarnings = ["ignore:No directory at:UserWarning"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+extend-exclude = ["access/migrations"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "DJ", "PT", "N", "C4", "PL", "S"]
+ignore = [
+    "PLR2004", # magic values in comparisons: tests compare against literals from the spec
+    "N818",    # exceptions are named for what happened (GrantExists, Refused), per CODING_STANDARDS §12
+]
+
+[tool.ruff.lint.per-file-ignores]
+"*/tests/*" = ["S101", "S105", "S106", "PLR0913"] # asserts and test passwords are the point of a test
+"manage.py" = ["PLC0415"] # Django's own entry point imports late, after setting the settings module
+
+[tool.mypy]
+strict = true
+plugins = ["mypy_django_plugin.main", "mypy_drf_plugin.main"]
+exclude = ["access/migrations/"]
+
+[[tool.mypy.overrides]]
+module = ["testcontainers.*"]
+ignore_missing_imports = true
+
+[tool.django-stubs]
+django_settings_module = "config.settings"
+
+[tool.importlinter]
+root_packages = ["access", "api", "config", "testsupport"]
+
+[[tool.importlinter.contracts]]
+name = "Layers: config composes, api is HTTP, access is the domain"
+type = "layers"
+layers = ["config", "api", "access"]
+
+[[tool.importlinter.contracts]]
+name = "Tests' support never reaches production code"
+type = "forbidden"
+source_modules = ["access", "api", "config"]
+forbidden_modules = ["testsupport"]
