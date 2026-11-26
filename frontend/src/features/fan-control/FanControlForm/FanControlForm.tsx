@@ -1,11 +1,12 @@
-import { useId, useState, type SubmitEvent } from "react";
+import { useId, useReducer, useState, type SubmitEvent } from "react";
 import { asError, BackendErrorAnswer } from "@/api/errors";
 import { fieldMessage, messageFor } from "@/api/errorMessages";
 import { fetchFanControl, saveFanControl, type BandInput } from "@/api/fanControl";
-import { fanModeJson, type Band, type FanControl, type FanMode } from "@/api/schema";
+import { fanModeJson, type Band, type FanControl } from "@/api/schema";
 import { FAN_CONTROL_TEXT, FIELDS, SETTINGS_CHANGED } from "@/features/fan-control/constants";
 import { FAN_MODE_NAMES } from "@/lib/constants";
 import { ConfirmOverwrite } from "@/features/fan-control/ConfirmOverwrite/ConfirmOverwrite";
+import { formReducer, openForm, type Refusal } from "@/features/fan-control/formState";
 import { useLiveFeed } from "@/live/LiveProvider/LiveProvider";
 import styles from "@/features/fan-control/FanControlForm/FanControlForm.module.css";
 
@@ -21,41 +22,40 @@ type Props = {
 export function FanControlForm({ current, requestTimeoutMs, onDone }: Props) {
   const feed = useLiveFeed();
   const [openedWith] = useState(current.version); // pushes while open never move it
-  const [mode, setMode] = useState<FanMode>(current.mode);
-  const [upper, setUpper] = useState(String(current.band.upper));
-  const [lower, setLower] = useState(String(current.band.lower));
-  const [saving, setSaving] = useState(false);
-  const [refusal, setRefusal] = useState<Refusal>({ fields: {} });
-  const [theirs, setTheirs] = useState<FanControl | undefined>(undefined);
-  const mine = { mode, band: { lower: temperatureIn(lower), upper: temperatureIn(upper) } };
+  const [form, dispatch] = useReducer(formReducer, current, openForm);
+  const { draft, refusal, status } = form;
+  const saving = status.kind === "saving";
+  const theirs = status.kind === "conflict" ? status.theirs : undefined;
+  const mine = {
+    mode: draft.mode,
+    band: { lower: temperatureIn(draft.lower), upper: temperatureIn(draft.upper) },
+  };
   const mineInFull = completeBand(mine.band); // the backend checks values before versions, so a 409 means both are given
 
   // save saves mine as the version after basedOn; a 409 settings_changed
   // reads theirs and asks.
   async function save(basedOn: number) {
-    setSaving(true);
-    setTheirs(undefined);
+    dispatch({ type: "saveStarted" });
     try {
       feed.confirmFanControl(await saveFanControl(mine.mode, mine.band, basedOn, requestTimeoutMs));
+      dispatch({ type: "saved" });
       onDone();
     } catch (error) {
       await explain(asError(error));
-    } finally {
-      setSaving(false);
     }
   }
 
   async function explain(error: Error) {
     if (!isSettingsChanged(error)) {
-      setRefusal(refusalOf(error));
+      dispatch({ type: "refused", refusal: refusalOf(error) });
       return;
     }
     try {
       const now = await fetchFanControl(requestTimeoutMs);
       feed.confirmFanControl(now);
-      setTheirs(now);
+      dispatch({ type: "conflicted", theirs: now });
     } catch (readError) {
-      setRefusal(refusalOf(asError(readError)));
+      dispatch({ type: "refused", refusal: refusalOf(asError(readError)) });
     }
   }
 
@@ -69,11 +69,11 @@ export function FanControlForm({ current, requestTimeoutMs, onDone }: Props) {
       {theirs && mineInFull && (
         <ConfirmOverwrite
           theirs={theirs}
-          mine={{ mode, band: mineInFull }}
+          mine={{ mode: draft.mode, band: mineInFull }}
           onSaveMine={() => void save(theirs.version)}
           onKeepTheirs={onDone}
           onBack={() => {
-            setTheirs(undefined);
+            dispatch({ type: "back" });
           }}
         />
       )}
@@ -85,9 +85,9 @@ export function FanControlForm({ current, requestTimeoutMs, onDone }: Props) {
               type="radio"
               name="mode"
               value={m}
-              checked={mode === m}
+              checked={draft.mode === m}
               onChange={() => {
-                setMode(m);
+                dispatch({ type: "edited", field: "mode", value: m });
               }}
             />
             {FAN_MODE_NAMES[m]}
@@ -96,14 +96,18 @@ export function FanControlForm({ current, requestTimeoutMs, onDone }: Props) {
       </fieldset>
       <Threshold
         label={FAN_CONTROL_TEXT.upper}
-        value={upper}
-        onChange={setUpper}
+        value={draft.upper}
+        onChange={(value) => {
+          dispatch({ type: "edited", field: "upper", value });
+        }}
         problem={refusal.fields[FIELDS.upper]}
       />
       <Threshold
         label={FAN_CONTROL_TEXT.lower}
-        value={lower}
-        onChange={setLower}
+        value={draft.lower}
+        onChange={(value) => {
+          dispatch({ type: "edited", field: "lower", value });
+        }}
         problem={refusal.fields[FIELDS.lower]}
       />
       {refusal.general && (
@@ -183,9 +187,6 @@ function completeBand(b: BandInput): Band | undefined {
 function isSettingsChanged(error: Error): boolean {
   return error instanceof BackendErrorAnswer && error.codes.includes(SETTINGS_CHANGED);
 }
-
-// Refusal is why a save failed: per field, or in general.
-type Refusal = { fields: Partial<Record<string, string>>; general?: string };
 
 // refusalOf explains a failed save: each refused field under itself, anything
 // else in one line.
