@@ -1,7 +1,84 @@
+import { readdirSync } from "node:fs";
 import js from "@eslint/js";
 import reactHooks from "eslint-plugin-react-hooks";
 import globals from "globals";
 import tseslint from "typescript-eslint";
+
+// The layer rule (CODING_STANDARDS §11): imports point one way,
+// lib ← api ← live ← features ← app, with components/ and hooks/ shared by
+// features and app. Features never import each other: what two share moves
+// down a layer. Test files are exempt (they wire parts together), but no
+// production file imports @/test.
+const LAYER_RULE_LEVEL = "warn";
+const tests = ["**/*.test.ts", "**/*.test.tsx", "src/test/**"];
+const features = readdirSync(new URL("./src/features", import.meta.url), { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .map((entry) => entry.name);
+
+// layer forbids files from importing the listed top-level folders of src/.
+function layer(files, forbidden, why) {
+  return {
+    files,
+    ignores: tests,
+    rules: {
+      "no-restricted-imports": [
+        LAYER_RULE_LEVEL,
+        { patterns: [{ regex: `^@/(${forbidden.join("|")})(/|$)`, message: why }] },
+      ],
+    },
+  };
+}
+
+// featureRule forbids a feature from importing any other feature, app or tests.
+function featureRule(feature) {
+  return {
+    files: [`src/features/${feature}/**`],
+    ignores: tests,
+    rules: {
+      "no-restricted-imports": [
+        LAYER_RULE_LEVEL,
+        {
+          patterns: [
+            {
+              regex: `^@/features/(?!${feature}/)`,
+              message:
+                "Features never import each other: move what they share down to live/, lib/, components/ or hooks/.",
+            },
+            {
+              regex: "^@/(app|test)(/|$)",
+              message: "A feature imports only lower layers, never app/ or tests.",
+            },
+          ],
+        },
+      ],
+    },
+  };
+}
+
+const layerRules = [
+  layer(
+    ["src/lib/**", "src/constants.ts"],
+    ["api", "live", "features", "app", "components", "hooks", "test"],
+    "lib/ is the bottom layer: it imports nothing else from src/.",
+  ),
+  layer(
+    ["src/api/**"],
+    ["live", "features", "app", "components", "hooks", "test"],
+    "api/ imports only lib/.",
+  ),
+  layer(
+    ["src/components/**", "src/hooks/**"],
+    ["live", "features", "app", "test"],
+    "Shared components and hooks import only lib/ and api/.",
+  ),
+  layer(
+    ["src/live/**"],
+    ["features", "app", "components", "hooks", "test"],
+    "live/ imports only lib/ and api/.",
+  ),
+  ...features.map(featureRule),
+  layer(["src/app/**", "src/main.tsx"], ["test"], "Production code never imports tests."),
+];
 
 export default tseslint.config(
   { ignores: ["dist"] },
@@ -17,5 +94,6 @@ export default tseslint.config(
       "@typescript-eslint/no-explicit-any": "error",
     },
   },
+  ...layerRules,
   { files: ["eslint.config.js"], ...tseslint.configs.disableTypeChecked },
 );
