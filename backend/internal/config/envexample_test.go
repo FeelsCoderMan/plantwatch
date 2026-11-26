@@ -11,11 +11,12 @@ import (
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/config"
 )
 
-// envExampleKeys returns the variable names backend/.env.example declares for
-// Go code, leaving out the Compose-only ones.
+// envExampleKeys returns the variable names the repo-root .env.example (the
+// one file every service reads) declares for Go code, leaving out the
+// Compose-only ones.
 func envExampleKeys(t *testing.T) []string {
 	t.Helper()
-	data, err := os.ReadFile("../../.env.example")
+	data, err := os.ReadFile("../../../.env.example")
 	if err != nil {
 		t.Fatalf("read .env.example: %v", err)
 	}

@@ -11,7 +11,7 @@ const programName = "migrate"
 const usageTemplate = `Usage: %s <command> [flags]
 
 Apply or roll back the device database's migrations.
-Database settings come from the environment (see backend/.env.example).
+Database settings come from the environment (see .env.example at the repo root).
 
 Commands:
 %s

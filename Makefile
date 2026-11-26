@@ -7,7 +7,7 @@ NODE_IMAGE          := node:22.23.1-alpine3.24
 # in a named volume, so the host's own node_modules is never touched.
 FRONTEND_RUN := docker run --rm -v "$(CURDIR)/frontend:/app" -v plantwatch-frontend-node-modules:/app/node_modules -w /app $(NODE_IMAGE) sh -c
 
-## env: create .env files from .env.example, generating REQUIRED secrets (never overwrites)
+## env: create .env from .env.example, generating every dev-only secret (never overwrites)
 env:
 	@./scripts/make-env.sh
 
@@ -19,8 +19,8 @@ up:
 down:
 	docker compose down
 
-# The Simulator's admin API on the host: SIM_ADMIN_HOST_PORT from backend/.env, else 8081.
-SIM_ADMIN_HOST_PORT ?= $(or $(shell sed -n 's/^SIM_ADMIN_HOST_PORT=//p' backend/.env 2>/dev/null),8081)
+# The Simulator's admin API on the host: SIM_ADMIN_HOST_PORT from .env, else 8081.
+SIM_ADMIN_HOST_PORT ?= $(or $(shell sed -n 's/^SIM_ADMIN_HOST_PORT=//p' .env 2>/dev/null),8081)
 DEVICE ?= sensor
 comma := ,
 

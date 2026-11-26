@@ -1,18 +1,18 @@
-# Included from the root docker-compose.yml with env_file: frontend/.env, so
-# ${...} here resolves from frontend/.env (and BACKEND_HTTP_PORT from backend/.env).
+# Included from the root docker-compose.yml with env_file: .env, so ${...}
+# here resolves from the one repo-root .env.
 services:
   frontend:
     build:
       context: .
       args:
         # Where the console links for the Grafana dashboard; built from Grafana's
-        # host port in backend/.env, its single source.
-        VITE_GRAFANA_URL: http://localhost:${GRAFANA_HOST_PORT:?run make env}
+        # host port in .env, its single source.
+        VITE_GRAFANA_URL: http://localhost:${GRAFANA_HOST_PORT:?copy .env.example to .env, or run make env}
     environment:
-      FRONTEND_HTTP_PORT: ${FRONTEND_HTTP_PORT:?run make env}
-      BACKEND_HTTP_PORT: ${BACKEND_HTTP_PORT:?run make env} # the only backend value this container sees
+      FRONTEND_HTTP_PORT: ${FRONTEND_HTTP_PORT:?copy .env.example to .env, or run make env}
+      BACKEND_HTTP_PORT: ${BACKEND_HTTP_PORT:?copy .env.example to .env, or run make env} # the only backend value this container sees
     ports:
-      - "${FRONTEND_HOST_PORT:?run make env}:${FRONTEND_HTTP_PORT:?run make env}"
+      - "${FRONTEND_HOST_PORT:?copy .env.example to .env, or run make env}:${FRONTEND_HTTP_PORT:?copy .env.example to .env, or run make env}"
     depends_on:
       backend:
         condition: service_healthy
