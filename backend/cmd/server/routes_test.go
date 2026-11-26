@@ -15,6 +15,7 @@ import (
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/auth"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/device"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/measurement"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/metrics"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/realtime"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/registers"
@@ -29,20 +30,22 @@ type guard struct {
 // routeGuards is every route the server mounts and what it demands. A route
 // missing from here fails the test, so a new route can't ship unguarded.
 var routeGuards = map[string]guard{
-	"GET /healthz":                 {public: true},
-	"GET /readyz":                  {public: true},
-	"POST /api/auth/login":         {public: true},
-	"POST /api/auth/logout":        {public: true},
-	"GET /api/auth/me":             {},
-	"GET /api/measurements":        {needs: []auth.Capability{auth.ReadSensor}},
-	"GET /api/measurements/latest": {needs: []auth.Capability{auth.ReadSensor}},
-	"GET /api/devices":             {needs: []auth.Capability{auth.ReadDeviceStatus}},
-	"GET /api/relays":              {needs: []auth.Capability{auth.ReadRelay}},
-	"POST /api/relays/:channel":    {needs: []auth.Capability{auth.WriteRelay}},
-	"GET /api/events":              {needs: []auth.Capability{auth.ReadEvents}},
-	"GET /api/fan-control":         {needs: []auth.Capability{auth.ReadRelay}},
-	"PUT /api/fan-control":         {needs: []auth.Capability{auth.WriteThresholds}},
-	"GET /api/ws":                  {needs: []auth.Capability{auth.ReadSensor, auth.ReadDeviceStatus, auth.ReadRelay, auth.ReadEvents}},
+	"GET /healthz":                  {public: true},
+	"GET /readyz":                   {public: true},
+	"GET /metrics":                  {public: true}, // Prometheus scrapes it without a session
+	"POST /api/auth/login":          {public: true},
+	"POST /api/auth/logout":         {public: true},
+	"GET /api/auth/me":              {},
+	"GET /api/measurements":         {needs: []auth.Capability{auth.ReadSensor}},
+	"GET /api/measurements/latest":  {needs: []auth.Capability{auth.ReadSensor}},
+	"GET /api/devices":              {needs: []auth.Capability{auth.ReadDeviceStatus}},
+	"GET /api/relays":               {needs: []auth.Capability{auth.ReadRelay}},
+	"POST /api/relays/:channel":     {needs: []auth.Capability{auth.WriteRelay}},
+	"GET /api/events":               {needs: []auth.Capability{auth.ReadEvents}},
+	"GET /api/metrics/poll-success": {needs: []auth.Capability{auth.ReadDeviceStatus}},
+	"GET /api/fan-control":          {needs: []auth.Capability{auth.ReadRelay}},
+	"PUT /api/fan-control":          {needs: []auth.Capability{auth.WriteThresholds}},
+	"GET /api/ws":                   {needs: []auth.Capability{auth.ReadSensor, auth.ReadDeviceStatus, auth.ReadRelay, auth.ReadEvents}},
 }
 
 func TestEveryRouteIsGuarded(t *testing.T) {
@@ -85,7 +88,11 @@ func TestEveryRouteIsGuarded(t *testing.T) {
 // reached, because every probe here is refused before its handler runs.
 func testRouter(tokens *auth.Tokens) *gin.Engine {
 	board := device.NewStatusBoard([]measurement.Device{measurement.DeviceSensor}, nil, nil, logger.Discard())
-	parts := serverParts{hub: realtime.NewHub(1), board: board, relayLabels: make([]string, registers.RelayChannels)}
+	hub := realtime.NewHub(1)
+	parts := serverParts{
+		hub: hub, board: board, relayLabels: make([]string, registers.RelayChannels),
+		metrics: metrics.New(make([]string, registers.RelayChannels), hub.Subscribers),
+	}
 	return api.NewRouter(logger.Discard(), handlerGroups(parts, sessions{tokens: tokens})...)
 }
 

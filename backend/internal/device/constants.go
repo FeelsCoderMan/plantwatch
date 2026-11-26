@@ -47,3 +47,9 @@ const (
 	codeRelayRejected    ErrorCode = "relay_rejected"    // the relay card refused the write
 	codeReadbackMismatch ErrorCode = "readback_mismatch" // the relay card answered, but didn't take the new state
 )
+
+// Statuses lists every Device status, in order of first appearance (a new
+// slice each time: callers can't change the list).
+func Statuses() []Status {
+	return []Status{StatusUnknown, StatusOnline, StatusDegraded, StatusOffline}
+}

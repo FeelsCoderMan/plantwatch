@@ -31,13 +31,36 @@ type Journal struct {
 	live  EventPublisher
 	queue chan Event
 	log   *logger.Logger
+	drops DropObserver
 }
 
 // NewJournal returns a Journal writing to store and pushing to live, with
 // room for queueSize status Events; call Run to write the queued ones.
-func NewJournal(store Appender, live EventPublisher, queueSize int, log *logger.Logger) *Journal {
-	return &Journal{store: store, live: live, queue: make(chan Event, queueSize), log: log}
+func NewJournal(store Appender, live EventPublisher, queueSize int, log *logger.Logger, options ...JournalOption) *Journal {
+	j := &Journal{store: store, live: live, queue: make(chan Event, queueSize), log: log, drops: noDrops{}}
+	for _, o := range options {
+		o(j)
+	}
+	return j
 }
+
+// DropObserver is told of each status Event dropped (the metrics).
+type DropObserver interface {
+	StatusEventDropped()
+}
+
+// JournalOption configures a Journal.
+type JournalOption func(*Journal)
+
+// WithDropObserver reports each dropped status Event to o.
+func WithDropObserver(o DropObserver) JournalOption {
+	return func(j *Journal) { j.drops = o }
+}
+
+// noDrops observes nothing (a journal without metrics).
+type noDrops struct{}
+
+func (noDrops) StatusEventDropped() {}
 
 // Record stores e now and pushes it live.
 func (j *Journal) Record(ctx context.Context, e Event) (Event, error) {
@@ -64,6 +87,7 @@ func (j *Journal) StatusChanged(from device.Status, h device.Health) {
 	select {
 	case j.queue <- e:
 	default:
+		j.drops.StatusEventDropped()
 		j.log.Warn(context.Background(), eventStatusEventDropped, "event queue full; status event dropped",
 			logger.String("device", string(h.Device)), logger.String("to", string(h.Status)))
 	}

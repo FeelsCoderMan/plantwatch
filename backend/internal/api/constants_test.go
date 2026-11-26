@@ -33,3 +33,11 @@ const shortSession = 2 * time.Second
 // sessionExpiredClose is the close code the live endpoint sends when the
 // session expires; the console treats it like any ended session.
 const sessionExpiredClose websocket.StatusCode = 4401
+
+// pollSuccessQuery is the one question the backend ever asks Prometheus
+// (decision 07 R2-Q3), written out here independently of the code.
+const pollSuccessQuery = `sum by (device) (rate(plantwatch_polls_total{outcome="ok"}[5m])) / sum by (device) (rate(plantwatch_polls_total[5m]))`
+
+// promTimeout is the test client's time limit for Prometheus: short, so a
+// slow fake Prometheus is given up on quickly.
+const promTimeout = 100 * time.Millisecond

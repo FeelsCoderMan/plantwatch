@@ -23,6 +23,7 @@ type Server struct {
 	Auth           Auth
 	RelayLabels    []string // Channel n's label at n-1 (exactly registers.RelayChannels)
 	AutoFanChannel int      // the relay card Channel Fan control drives (1-based)
+	PrometheusURL  string   // where the backend asks Prometheus its fixed questions
 }
 
 // Auth is how sessions are signed and kept, and the demo Users' passwords
@@ -137,6 +138,7 @@ func readServer(r *env.Reader) Server {
 		Log: readLog(r), HTTP: readHTTP(r), Postgres: readPostgres(r), Modbus: readModbus(r), Auth: readAuth(r),
 		RelayLabels:    env.Parse(r, "RELAY_LABELS", parseRelayLabels),
 		AutoFanChannel: env.Parse(r, "AUTO_FAN_CHANNEL", parseChannel),
+		PrometheusURL:  env.Parse(r, "PROMETHEUS_URL", parseHTTPURL),
 	}
 }
 

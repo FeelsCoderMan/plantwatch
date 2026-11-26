@@ -6,6 +6,8 @@ import (
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/auth"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/device"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/fancontrol"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/metrics"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/promquery"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/realtime"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/store"
 )
@@ -27,6 +29,8 @@ type serverParts struct {
 	journal     *audit.Journal
 	fanControl  *fancontrol.Controller
 	fanSettings *fancontrol.Service
+	metrics     *metrics.Metrics
+	prometheus  *promquery.Client
 }
 
 // handlerGroups lists every endpoint group the server mounts. Adding a group
@@ -36,11 +40,13 @@ func handlerGroups(p serverParts, s sessions) []api.HandlerGroup {
 	access := api.NewAccess(s.tokens)
 	return []api.HandlerGroup{
 		api.NewHealth(p.db),
+		api.NewMetrics(p.metrics),
 		api.NewAuth(store.NewUsers(p.db), s.tokens, s.cookies, access),
 		api.NewMeasurements(store.NewMeasurements(p.db), access),
 		api.NewDevices(p.board, access),
 		api.NewRelays(p.relayCard, p.board, p.relayLabels, p.journal, p.fanControl, access),
 		api.NewFanControl(p.fanSettings, access),
+		api.NewPollSuccess(p.prometheus, polledDevices, access),
 		api.NewEvents(store.NewEvents(p.db), access),
 		api.NewLive(p.hub, access),
 	}

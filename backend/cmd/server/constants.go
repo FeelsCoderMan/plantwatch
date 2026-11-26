@@ -38,3 +38,7 @@ const (
 	eventServerStopped logger.Event = "http_server_stopped" // clean shutdown
 	eventServerFailed  logger.Event = "http_server_failed"  // stopped with an error
 )
+
+// prometheusTimeout bounds each question asked of Prometheus (the console's
+// poll success), like any request the console waits on.
+const prometheusTimeout = 2 * time.Second

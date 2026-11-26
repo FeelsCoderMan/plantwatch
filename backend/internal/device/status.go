@@ -17,6 +17,7 @@ type ErrorCode string
 // Cause is the full error behind Err, for the log only.
 type PollOutcome struct {
 	At    time.Time
+	Took  time.Duration // how long the Poll took
 	Err   ErrorCode
 	Cause error
 }

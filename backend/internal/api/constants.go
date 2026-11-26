@@ -1,6 +1,7 @@
 package api
 
 import (
+	"net/http"
 	"regexp"
 	"time"
 
@@ -112,3 +113,15 @@ const (
 	minBandWidth     = 0.5  // °C: narrower would act as a single threshold, and the fan would chatter
 	decimalTolerance = 1e-9 // float slack when checking tenths
 )
+
+// unmatchedRoute is the metrics route label of a request no route matched.
+const unmatchedRoute = "unmatched"
+
+// otherMethod is the metrics method label of a request whose method isn't standard.
+const otherMethod = "other"
+
+// standardMethods are the methods counted under their own name in metrics.
+var standardMethods = []string{
+	http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut,
+	http.MethodPatch, http.MethodDelete, http.MethodOptions,
+}

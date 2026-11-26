@@ -130,12 +130,13 @@ func (p *RelayPoller) carryOut(ctx context.Context, conn *connection, cmd switch
 // Online its states are unknown, and that is pushed at once, so no screen
 // keeps showing the last read states as if they were confirmed.
 func (p *RelayPoller) poll(ctx context.Context, conn *connection) Health {
+	started := time.Now()
 	states, err := conn.readCoils(ctx, registers.RelayFirstCoil, registers.RelayChannels)
 	at := time.Now().UTC()
 	if isShuttingDown(ctx) {
 		return Health{}
 	}
-	health := recordPoll(ctx, p.board, p.log, measurement.DeviceRelayCard, at, err)
+	health := recordPoll(ctx, p.board, p.log, measurement.DeviceRelayCard, pollSpan{started: started, ended: at}, err)
 	if err == nil {
 		p.keep(ctx, states)
 	} else {

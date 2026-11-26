@@ -83,6 +83,7 @@ func (p *SensorPoller) Run(ctx context.Context) {
 // A Poll cut short by shutdown says nothing about the Sensor, so it isn't
 // recorded; Run is about to return anyway.
 func (p *SensorPoller) poll(ctx context.Context, conn *connection) Health {
+	started := time.Now()
 	values, err := p.read(ctx, conn)
 	at := time.Now().UTC()
 	if isShuttingDown(ctx) {
@@ -92,17 +93,24 @@ func (p *SensorPoller) poll(ctx context.Context, conn *connection) Health {
 		p.handOn(ctx, sensorBatch(values, at))
 	}
 	p.temperatures.ObserveTemperature(values.Temperature, err == nil)
-	return recordPoll(ctx, p.board, p.log, measurement.DeviceSensor, at, err)
+	return recordPoll(ctx, p.board, p.log, measurement.DeviceSensor, pollSpan{started: started, ended: at}, err)
+}
+
+// pollSpan is when a Poll started and when it ended.
+type pollSpan struct {
+	started time.Time
+	ended   time.Time // UTC: the Measurements' timestamp
 }
 
 // recordPoll records one Poll's outcome for d on board (a failure also at
 // debug level: the board logs the status change itself) and returns d's health.
-func recordPoll(ctx context.Context, board *StatusBoard, log *logger.Logger, d measurement.Device, at time.Time, err error) Health {
+func recordPoll(ctx context.Context, board *StatusBoard, log *logger.Logger, d measurement.Device, span pollSpan, err error) Health {
+	took := span.ended.Sub(span.started)
 	if err != nil {
 		log.Debug(ctx, eventDevicePollFailed, "poll failed", logger.String("device", string(d)), logger.Err(err))
-		return board.Record(ctx, d, PollOutcome{At: at, Err: errorCode(err), Cause: err})
+		return board.Record(ctx, d, PollOutcome{At: span.ended, Took: took, Err: errorCode(err), Cause: err})
 	}
-	return board.Record(ctx, d, PollOutcome{At: at})
+	return board.Record(ctx, d, PollOutcome{At: span.ended, Took: took})
 }
 
 // read fetches and decodes the Sensor's register block.
@@ -131,6 +139,7 @@ func (p *SensorPoller) handOn(ctx context.Context, batch []measurement.Measureme
 	select {
 	case p.out <- batch:
 	default:
+		p.board.batchDropped()
 		p.log.Warn(ctx, eventMeasurementsDropped, "measurement channel full; batch dropped",
 			logger.String("device", string(measurement.DeviceSensor)))
 	}

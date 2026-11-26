@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -48,13 +49,14 @@ func newRequestID() string {
 // requestLogger writes the single log record for each request: level by
 // status class (5xx error, 4xx warn, otherwise info, or warn when a handler
 // attached an error), including any error a handler attached. It must run outside recoverPanic to see panics.
-func requestLogger(log *logger.Logger) gin.HandlerFunc {
+func requestLogger(log *logger.Logger, observer RequestObserver) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		start := time.Now()
 		c.Next()
 
 		ctx := c.Request.Context()
 		status := c.Writer.Status()
+		observer.ObserveRequest(methodLabel(c), routeLabel(c), status, time.Since(start))
 		err := requestError(c)
 		fields := []logger.Field{
 			logger.String(requestIDKey, c.GetString(requestIDKey)),
@@ -126,8 +128,28 @@ func notFound(c *gin.Context) {
 // routePath is the matched route template (e.g. /api/relays/:ch), or the raw
 // path when no route matched, so unknown-route records still say what was asked.
 func routePath(c *gin.Context) string {
+	return routeOr(c, c.Request.URL.Path)
+}
+
+// routeLabel is the route template for metrics; a path no route matched is
+// "unmatched", so a scan of random paths can't grow the label without bound.
+func routeLabel(c *gin.Context) string {
+	return routeOr(c, unmatchedRoute)
+}
+
+// routeOr is the matched route template, or fallback when none matched.
+func routeOr(c *gin.Context, fallback string) string {
 	if route := c.FullPath(); route != "" {
 		return route
 	}
-	return c.Request.URL.Path
+	return fallback
+}
+
+// methodLabel is the request's method for metrics: a standard one as is,
+// anything else "other", so made-up methods can't grow the label either.
+func methodLabel(c *gin.Context) string {
+	if slices.Contains(standardMethods, c.Request.Method) {
+		return c.Request.Method
+	}
+	return otherMethod
 }

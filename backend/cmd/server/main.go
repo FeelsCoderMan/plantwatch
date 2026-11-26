@@ -16,7 +16,9 @@ import (
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/config"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/device"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/fancontrol"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/metrics"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/promquery"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/realtime"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/server"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/store"
@@ -49,9 +51,11 @@ func run() int {
 
 	hub := realtime.NewHub(liveQueueSize)
 	live := api.NewLivePublisher(hub, cfg.RelayLabels)
-	journal := audit.NewJournal(store.NewEvents(db), live, eventQueueSize, log)
-	board := device.NewStatusBoard(polledDevices, live, journal, log)
-	relayCard := device.NewRelayPoller(relayCardEndpoint(cfg.Modbus), pollTiming(cfg.Modbus), board, live, log)
+	observed := metrics.New(cfg.RelayLabels, hub.Subscribers)
+	out := consolesAndMetrics{consoles: live, metrics: observed}
+	journal := audit.NewJournal(store.NewEvents(db), out, eventQueueSize, log, audit.WithDropObserver(observed))
+	board := device.NewStatusBoard(polledDevices, live, journal, log, device.WithObserver(observed))
+	relayCard := device.NewRelayPoller(relayCardEndpoint(cfg.Modbus), pollTiming(cfg.Modbus), board, out, log)
 	fanControl, fanSettings, err := startFanControl(ctx, db, fanOf(cfg), relayCard, board, journal, live, log)
 	if err != nil {
 		log.Error(ctx, bootstrap.EventStartupFailed, "startup failed", err)
@@ -59,13 +63,14 @@ func run() int {
 	}
 	fanFeed := fancontrol.NewFeed()
 	stopIngest := startIngest(ctx, cfg.Modbus, db, ingestParts{
-		board: board, relayCard: relayCard, journal: journal, live: live, fanFeed: fanFeed, fanControl: fanControl,
+		board: board, relayCard: relayCard, journal: journal, live: out, fanFeed: fanFeed, fanControl: fanControl,
 	}, log)
 	defer stopIngest() // runs before closeDB, so the last writes still reach the database
 
 	parts := serverParts{
 		db: db, hub: hub, board: board, relayCard: relayCard, relayLabels: cfg.RelayLabels, journal: journal,
 		fanControl: fanControl, fanSettings: fanSettings,
+		metrics: observed, prometheus: promquery.NewClient(cfg.PrometheusURL, prometheusTimeout),
 	}
 	if err := serve(ctx, cfg.HTTP, handlerGroups(parts, newSessions(cfg.Auth)), hub.Shutdown, log); err != nil {
 		log.Error(ctx, eventServerFailed, "server stopped with error", err)

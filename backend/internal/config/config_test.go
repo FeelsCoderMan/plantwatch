@@ -33,6 +33,7 @@ func TestLoadServer(t *testing.T) {
 				Auth:           wantAuth,
 				RelayLabels:    []string{"Fan 1", "Heater", "Lighting", "Aux Power", "Pump", "Alarm", "Spare 7", "Spare 8"},
 				AutoFanChannel: 1,
+				PrometheusURL:  "http://prometheus:9090",
 			},
 		},
 		"missing variable": {
@@ -80,6 +81,7 @@ func TestLoadServer(t *testing.T) {
 				Auth:           wantAuth,
 				RelayLabels:    []string{"Fan 1", "Heater", "Lighting", "Aux Power", "Pump", "Alarm", "Spare 7", "Spare 8"},
 				AutoFanChannel: 1,
+				PrometheusURL:  "http://prometheus:9090",
 			},
 		},
 		"request timeout equal to the poll interval": {
@@ -118,6 +120,10 @@ func TestLoadServer(t *testing.T) {
 			change:       map[string]string{"RELAY_LABELS": "Fan 1,Heater,,Aux Power,Pump,Alarm,Spare 7,Spare 8"},
 			wantProblems: []string{"RELAY_LABELS"},
 		},
+		"a Prometheus address that isn't an http(s) URL": {
+			change:       map[string]string{"PROMETHEUS_URL": "prometheus:9090"},
+			wantProblems: []string{"PROMETHEUS_URL"},
+		},
 		"a fan Channel the relay card doesn't have": {
 			change:       map[string]string{"AUTO_FAN_CHANNEL": "9"},
 			wantProblems: []string{"AUTO_FAN_CHANNEL"},
@@ -139,6 +145,7 @@ func TestLoadServer(t *testing.T) {
 				Auth:           wantAuth,
 				RelayLabels:    []string{"Fan 1", "Heater", "Lighting", "Aux Power", "Pump", "Alarm", "Spare 7", "Spare 8"},
 				AutoFanChannel: 1,
+				PrometheusURL:  "http://prometheus:9090",
 			},
 		},
 		"a demo password missing": {
@@ -313,6 +320,7 @@ func validVars() map[string]string {
 		"MODBUS_RELAY_UNIT_ID":     "2",
 		"RELAY_LABELS":             "Fan 1,Heater,Lighting,Aux Power,Pump,Alarm,Spare 7,Spare 8",
 		"AUTO_FAN_CHANNEL":         "1",
+		"PROMETHEUS_URL":           "http://prometheus:9090",
 		"MODBUS_SIM_HOST":          "modbus-sim",
 		"MODBUS_POLL_INTERVAL":     "1s",
 		"MODBUS_REQUEST_TIMEOUT":   "500ms",
