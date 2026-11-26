@@ -2,11 +2,12 @@ import { SERVICE_UNAVAILABLE_STATUS } from "@/constants";
 import { BackendErrorAnswer } from "@/api/errors";
 import { deviceErrorMessage, messageFor } from "@/api/errorMessages";
 import type { DeviceHealth } from "@/api/schema";
-import { DEVICE_LABELS, POLL_SUCCESS_TEXT, STATUS_WORDS } from "@/features/devices/constants";
+import { POLL_SUCCESS_TEXT, STATUS_WORDS } from "@/features/devices/constants";
+import { DEVICE_LABELS } from "@/lib/constants";
 import { usePollSuccess, type PollSuccessState } from "@/features/devices/usePollSuccess";
 import { isOnline } from "@/features/devices/health";
 import { useLive } from "@/features/live/LiveProvider/LiveProvider";
-import { formatClock } from "@/features/measurements/format";
+import { formatClock } from "@/lib/format";
 import styles from "@/features/devices/DeviceStrip/DeviceStrip.module.css";
 
 type Props = {

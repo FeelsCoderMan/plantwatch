@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, type KeyboardEvent } from "react";
 import type { Band, FanControl, FanMode } from "@/api/schema";
-import { FAN_CONTROL_TEXT, OVERWRITE_TEXT } from "@/features/fancontrol/constants";
+import { OVERWRITE_TEXT } from "@/features/fancontrol/constants";
+import { FAN_MODE_NAMES } from "@/lib/constants";
 import { changedBy, settingsSummary } from "@/features/fancontrol/describe";
 import styles from "@/features/fancontrol/ConfirmOverwrite/ConfirmOverwrite.module.css";
 
@@ -49,12 +50,10 @@ export function ConfirmOverwrite({ theirs, mine, onSaveMine, onKeepTheirs, onBac
         </h2>
         <p>{`${changedBy(theirs, OVERWRITE_TEXT.someone)}. ${OVERWRITE_TEXT.isNow}`}</p>
         <p className={styles.setting}>
-          {settingsSummary(FAN_CONTROL_TEXT.modes[theirs.mode], theirs.band)}
+          {settingsSummary(FAN_MODE_NAMES[theirs.mode], theirs.band)}
         </p>
         <p>{OVERWRITE_TEXT.yours}</p>
-        <p className={styles.setting}>
-          {settingsSummary(FAN_CONTROL_TEXT.modes[mine.mode], mine.band)}
-        </p>
+        <p className={styles.setting}>{settingsSummary(FAN_MODE_NAMES[mine.mode], mine.band)}</p>
         <p className={styles.question}>{OVERWRITE_TEXT.question}</p>
         <div className={styles.actions}>
           <button ref={save} type="button" className={styles.secondary} onClick={onSaveMine}>

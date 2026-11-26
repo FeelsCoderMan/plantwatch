@@ -8,10 +8,8 @@ import {
   statusChangedDetailsJson,
   type AuditEvent,
 } from "@/api/schema";
-import { DEVICE_LABELS, STATUS_NAMES } from "@/features/devices/constants";
-import { FAN_CONTROL_TEXT } from "@/features/fancontrol/constants";
-import { celsius } from "@/features/fancontrol/describe";
-import { formatValue } from "@/features/measurements/format";
+import { DEVICE_LABELS, FAN_MODE_NAMES, STATUS_NAMES } from "@/lib/constants";
+import { celsius, formatValue } from "@/lib/format";
 import { EVENT_TEXT, EVENT_TYPES, SYSTEM_ACTOR } from "@/features/events/constants";
 
 // A described Event: the sentence, and whether it reports a problem.
@@ -75,7 +73,7 @@ function detailsOf<T>(
 function changes(from: FanSettingsDetails, to: FanSettingsDetails): string {
   const parts: string[] = [];
   if (from.mode !== to.mode) {
-    parts.push(`Mode ${FAN_CONTROL_TEXT.modes[from.mode]} → ${FAN_CONTROL_TEXT.modes[to.mode]}`);
+    parts.push(`Mode ${FAN_MODE_NAMES[from.mode]} → ${FAN_MODE_NAMES[to.mode]}`);
   }
   if (isBandChanged(from, to)) {
     parts.push(`Band ${bandRange(from)} → ${bandRange(to)}`);

@@ -1,11 +1,6 @@
 import { messageFor } from "@/api/errorMessages";
 import type { Measurement } from "@/api/schema";
-import {
-  formatClock,
-  formatValue,
-  inDisplayOrder,
-  quantityLabel,
-} from "@/features/measurements/format";
+import { formatClock, formatValue, inDisplayOrder, quantityLabel } from "@/lib/format";
 import { isStale, newestMeasuredAt } from "@/features/measurements/stale";
 import { useNow } from "@/features/measurements/useNow";
 import { useLive } from "@/features/live/LiveProvider/LiveProvider";

@@ -1,4 +1,4 @@
-import { formatClock } from "@/features/measurements/format";
+import { formatClock } from "@/lib/format";
 import { useLive } from "@/features/live/LiveProvider/LiveProvider";
 import styles from "@/app/StatusLine/StatusLine.module.css";
 import { STATUS_TEXT } from "@/app/constants";

@@ -1,4 +1,4 @@
-import { formatClock, formatValue } from "@/features/measurements/format";
+import { formatClock, formatValue } from "@/lib/format";
 import { gapsIn, type TrendPoint } from "@/features/trends/points";
 import type { TrendWindow } from "@/features/trends/window";
 

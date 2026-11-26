@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import uPlot from "uplot";
-import { formatClock, formatValue } from "@/features/measurements/format";
+import { formatClock, formatValue } from "@/lib/format";
 import {
   CURSOR_POINT_SIZE_PX,
   HH_MM_LENGTH,
@@ -11,7 +11,7 @@ import {
 } from "@/features/trends/constants";
 import type { TrendWindow } from "@/features/trends/window";
 import { useTheme } from "@/features/theme/ThemeProvider/ThemeProvider";
-import { fromSeconds, toSeconds } from "@/time";
+import { fromSeconds, toSeconds } from "@/lib/time";
 
 // Readout is what the crosshair points at: a value and when it was measured.
 export type Readout = { value: string; at: string };

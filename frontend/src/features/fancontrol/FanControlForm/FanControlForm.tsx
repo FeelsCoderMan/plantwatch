@@ -4,6 +4,7 @@ import { fieldMessage, messageFor } from "@/api/errorMessages";
 import { fetchFanControl, saveFanControl, type BandInput } from "@/api/fanControl";
 import { fanModeJson, type Band, type FanControl, type FanMode } from "@/api/schema";
 import { FAN_CONTROL_TEXT, FIELDS, SETTINGS_CHANGED } from "@/features/fancontrol/constants";
+import { FAN_MODE_NAMES } from "@/lib/constants";
 import { ConfirmOverwrite } from "@/features/fancontrol/ConfirmOverwrite/ConfirmOverwrite";
 import { useLiveFeed } from "@/features/live/LiveProvider/LiveProvider";
 import styles from "@/features/fancontrol/FanControlForm/FanControlForm.module.css";
@@ -89,7 +90,7 @@ export function FanControlForm({ current, requestTimeoutMs, onDone }: Props) {
                 setMode(m);
               }}
             />
-            {FAN_CONTROL_TEXT.modes[m]}
+            {FAN_MODE_NAMES[m]}
           </label>
         ))}
       </fieldset>

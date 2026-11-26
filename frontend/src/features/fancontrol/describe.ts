@@ -1,5 +1,5 @@
 import type { Band, FanControl } from "@/api/schema";
-import { formatClock, formatValue } from "@/features/measurements/format";
+import { celsius, formatClock } from "@/lib/format";
 
 // bandSentence says what Fan control does, in Auto or not.
 export function bandSentence(f: FanControl): string {
@@ -20,11 +20,6 @@ export function fanSentence(label: string, on: boolean | null | undefined): stri
 // settingsSummary is a setting in one line: "Auto, on above 30.0 °C, off below 27.0 °C".
 export function settingsSummary(modeName: string, band: Band): string {
   return `${modeName}, on above ${celsius(band.upper)}, off below ${celsius(band.lower)}`;
-}
-
-// celsius writes a temperature as the console does everywhere: tenths, °C.
-export function celsius(t: number): string {
-  return `${formatValue(t)} °C`;
 }
 
 // gaugeLabel says what the gauge shows, for screen readers.

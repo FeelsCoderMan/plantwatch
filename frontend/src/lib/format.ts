@@ -18,6 +18,11 @@ export function formatClock(moment: Date): string {
   return clockFormat.format(moment);
 }
 
+// celsius writes a temperature as the console does everywhere: tenths, °C.
+export function celsius(t: number): string {
+  return `${formatValue(t)} °C`;
+}
+
 // quantityLabel names a Quantity for people; unknown ones are capitalised as-is.
 export function quantityLabel(quantity: string): string {
   return QUANTITY_LABELS[quantity] ?? quantity.charAt(0).toUpperCase() + quantity.slice(1);

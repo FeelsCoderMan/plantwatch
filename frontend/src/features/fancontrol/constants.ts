@@ -5,7 +5,6 @@ export const SCALE_MAX = 35;
 // What the Fan control section says.
 export const FAN_CONTROL_TEXT = {
   heading: "Fan control",
-  modes: { auto: "Auto", manual: "Manual" },
   holding: "Holding: no fresh temperature.",
   change: "Change settings",
   save: "Save changes",

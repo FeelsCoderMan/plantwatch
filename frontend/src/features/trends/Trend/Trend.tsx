@@ -1,7 +1,7 @@
 import "uplot/dist/uPlot.min.css";
 import { useMemo } from "react";
 import { messageFor } from "@/api/errorMessages";
-import { formatClock } from "@/features/measurements/format";
+import { formatClock } from "@/lib/format";
 import { ARROW_STEPS } from "@/features/trends/constants";
 import { plotData } from "@/features/trends/plotData";
 import type { TrendPoint } from "@/features/trends/points";

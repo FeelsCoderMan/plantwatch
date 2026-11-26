@@ -2,8 +2,10 @@ import { useState, type CSSProperties } from "react";
 import type { Band, Channel, FanControl, Measurement } from "@/api/schema";
 import { FAN_CONTROL_TEXT, SCALE_MAX, SCALE_MIN } from "@/features/fancontrol/constants";
 import { FanControlForm } from "@/features/fancontrol/FanControlForm/FanControlForm";
-import { bandSentence, celsius, fanSentence, gaugeLabel } from "@/features/fancontrol/describe";
-import { formatValue } from "@/features/measurements/format";
+import { bandSentence, fanSentence, gaugeLabel } from "@/features/fancontrol/describe";
+import { FAN_MODE_NAMES } from "@/lib/constants";
+import { celsius } from "@/lib/format";
+import { formatValue } from "@/lib/format";
 import { useLive } from "@/features/live/LiveProvider/LiveProvider";
 import type { LiveState } from "@/features/live/liveFeed";
 import { isStale } from "@/features/measurements/stale";
@@ -40,7 +42,7 @@ export function FanControlPanel({
     <section aria-label={FAN_CONTROL_TEXT.heading} className={styles.panel}>
       <div className={styles.head}>
         <h2 className={styles.heading}>{FAN_CONTROL_TEXT.heading}</h2>
-        <span className={styles.mode}>{FAN_CONTROL_TEXT.modes[settings.mode]}</span>
+        <span className={styles.mode}>{FAN_MODE_NAMES[settings.mode]}</span>
         {canChange && !editing && (
           <button
             type="button"

@@ -1,6 +1,6 @@
 import type uPlot from "uplot";
 import { gapsIn, type TrendPoint } from "@/features/trends/points";
-import { toSeconds } from "@/time";
+import { toSeconds } from "@/lib/time";
 
 // plotData turns points into uPlot's columns (seconds, values). Inside every
 // gap it adds one null at the gap's middle, so the line breaks there instead
