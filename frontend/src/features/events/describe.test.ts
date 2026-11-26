@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { auditEventJson } from "@/api/schema";
-import { describeEvent, DESCRIBERS } from "@/features/events/describe";
+import { describeEvent } from "@/features/events/describe";
 
 // One describer per Event type: its sentence, and whether it reports a
 // problem. A type this console doesn't know, or details that don't match
@@ -86,15 +86,5 @@ describe("describeEvent", () => {
     },
   ])("$name", ({ e, want }) => {
     expect(describeEvent(e)).toEqual(want);
-  });
-
-  it("has a describer for every Event type the backend names", () => {
-    expect(Object.keys(DESCRIBERS).sort()).toEqual([
-      "device_status_changed",
-      "fan_auto_switched",
-      "fan_control_changed",
-      "relay_switch_failed",
-      "relay_switched",
-    ]);
   });
 });

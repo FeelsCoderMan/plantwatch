@@ -1,5 +1,13 @@
+import {
+  LIVE_TYPE_DEVICE_STATUS,
+  LIVE_TYPE_EVENT,
+  LIVE_TYPE_FAN_CONTROL,
+  LIVE_TYPE_MEASUREMENTS,
+  LIVE_TYPE_RELAY_STATES,
+} from "@/api/constants";
 import type { LiveMessage } from "@/api/live";
 import type { AuditEvent, Channel, DeviceHealth, FanControl, Measurement } from "@/api/schema";
+import { withDevice } from "@/live/devices";
 import { withEvents } from "@/live/events";
 import { newestPerSeries, uniqueSince } from "@/live/measurements";
 
@@ -22,6 +30,7 @@ export type LiveState = {
   updatedAt: Date | undefined; // when the backend last sent anything
 };
 
+// initialState is the console before anything has arrived: connecting, nothing known.
 export const initialState: LiveState = {
   connection: "connecting",
   latest: undefined,
@@ -49,11 +58,14 @@ type Handler<T extends LiveMessage["type"]> = (
 // ON_MESSAGE is what each live message does to the state: one entry per
 // message type (a handler table: the compiler fails if a type is missing).
 const ON_MESSAGE = {
-  measurements: (state, m, at) => withCurrent(state, m.measurements, at),
-  device_status: (state, m) => ({ ...state, devices: withDevice(state.devices ?? [], m.device) }),
-  relay_states: (state, m) => ({ ...state, relays: m.channels }),
-  event: (state, m) => ({ ...state, events: withEvents(state.events, [m.event]) }),
-  fan_control: (state, m) => withFanControl(state, m.fanControl),
+  [LIVE_TYPE_MEASUREMENTS]: (state, m, at) => withCurrent(state, m.measurements, at),
+  [LIVE_TYPE_DEVICE_STATUS]: (state, m) => ({
+    ...state,
+    devices: withDevice(state.devices ?? [], m.device),
+  }),
+  [LIVE_TYPE_RELAY_STATES]: (state, m) => ({ ...state, relays: m.channels }),
+  [LIVE_TYPE_EVENT]: (state, m) => ({ ...state, events: withEvents(state.events, [m.event]) }),
+  [LIVE_TYPE_FAN_CONTROL]: (state, m) => withFanControl(state, m.fanControl),
 } satisfies { [T in LiveMessage["type"]]: Handler<T> };
 
 // applyMessage is the live state's reducer: the state after message arrives at.
@@ -105,19 +117,6 @@ function withRecent(
     recent: uniqueSince([...state.recent, ...measurements], windowStart),
     updatedAt: at.now,
   };
-}
-
-// withDevice replaces one Device's health in the list, or adds it.
-function withDevice(devices: DeviceHealth[], changed: DeviceHealth): DeviceHealth[] {
-  if (!isListed(devices, changed.device)) {
-    return [...devices, changed];
-  }
-  return devices.map((d) => (d.device === changed.device ? changed : d));
-}
-
-// isListed reports whether the list already holds device.
-function isListed(devices: DeviceHealth[], device: string): boolean {
-  return devices.some((d) => d.device === device);
 }
 
 // isOlderThan reports whether settings is an older save than the one shown.

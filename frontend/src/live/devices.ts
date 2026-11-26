@@ -36,3 +36,16 @@ function isNewer(a: DeviceHealth, b: DeviceHealth): boolean {
 function observedAt(h: DeviceHealth): number {
   return Math.max(h.lastSeen?.getTime() ?? 0, h.lastErrorAt?.getTime() ?? 0);
 }
+
+// withDevice replaces one Device's health in the list, or adds it.
+export function withDevice(devices: DeviceHealth[], changed: DeviceHealth): DeviceHealth[] {
+  if (!isListed(devices, changed.device)) {
+    return [...devices, changed];
+  }
+  return devices.map((d) => (d.device === changed.device ? changed : d));
+}
+
+// isListed reports whether the list already holds device.
+function isListed(devices: DeviceHealth[], device: string): boolean {
+  return devices.some((d) => d.device === device);
+}

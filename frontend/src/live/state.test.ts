@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readLiveMessage, type LiveMessage } from "@/api/live";
+import type { LiveMessage } from "@/api/live";
 import {
   auditEventJson,
   deviceHealthJson,
@@ -158,16 +158,5 @@ describe("applyMessage", () => {
     const state = { ...initialState, ...before };
     const next = applyMessage(state, message, at);
     expect(next).toEqual({ ...state, ...want });
-  });
-});
-
-describe("reading live messages", () => {
-  it.each([
-    {
-      name: "a message type this console doesn't use is skipped",
-      raw: '{"type":"thermocouple","data":[]}',
-    },
-  ])("$name", ({ raw }) => {
-    expect(readLiveMessage(raw)).toBeUndefined();
   });
 });

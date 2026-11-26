@@ -33,7 +33,7 @@ function describer<D>(details: z.ZodType<D>, describe: Describer<D>["describe"])
 
 // DESCRIBERS is one describer per Event type (a registry: the compiler fails
 // if an Event type has none). A new Event type is one entry here.
-export const DESCRIBERS = {
+const DESCRIBERS = {
   [EVENT_TYPES.relaySwitched]: describer(relaySwitchedDetailsJson, (_e, d, actor) => ({
     sentence: `${actor} turned ${d.label} ${onOff(d.on)}`,
     problem: false,

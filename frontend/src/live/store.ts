@@ -1,5 +1,6 @@
-// Store holds one value and tells its listeners when it changes; React reads
-// it through useSyncExternalStore (subscribe, getState).
+// Store is the console's external store (the observer pattern): it holds one
+// value and tells its listeners when it changes; React reads it through
+// useSyncExternalStore (subscribe, getState).
 export class Store<T> {
   private state: T;
   private readonly listeners = new Set<() => void>();

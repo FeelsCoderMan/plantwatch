@@ -39,7 +39,7 @@ export function openForm(current: { mode: FanMode; band: Band }): FormState {
   };
 }
 
-// formReducer is the form's transitions: editing → saving → editing (saved
+// formReducer is the form's state machine, as a reducer: editing → saving → editing (saved
 // or refused) | conflict (theirs) → saving (mine over theirs) | editing (back).
 export function formReducer(state: FormState, action: FormAction): FormState {
   switch (action.type) {
