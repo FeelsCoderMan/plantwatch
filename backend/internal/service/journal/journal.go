@@ -52,7 +52,8 @@ type DropObserver interface {
 	StatusEventDropped()
 }
 
-// Option configures a Journal.
+// Option configures a Journal (a functional option: for the optional parts
+// only).
 type Option func(*Journal)
 
 // WithDropObserver reports each dropped status Event to o.

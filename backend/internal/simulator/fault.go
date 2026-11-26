@@ -20,8 +20,8 @@ type Fault struct {
 	Delay time.Duration
 }
 
-// FaultProxy sits in front of one Device's Modbus server and passes traffic
-// through, or injects the current Fault into it: real bytes on the wire
+// FaultProxy is a proxy in front of one Device's Modbus server: it passes
+// traffic through, or injects the current Fault into it: real bytes on the wire
 // (ADR 0008). Requests are relayed as they are; responses frame by frame, so
 // each can be dropped, held back or corrupted.
 type FaultProxy struct {

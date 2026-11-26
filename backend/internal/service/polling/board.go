@@ -54,7 +54,8 @@ type Observer interface {
 	MeasurementsDropped()
 }
 
-// BoardOption configures a StatusBoard.
+// BoardOption configures a StatusBoard (a functional option: for the
+// optional parts only).
 type BoardOption func(*StatusBoard)
 
 // WithObserver reports every Poll, status change and dropped batch to o.

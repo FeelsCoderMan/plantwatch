@@ -17,9 +17,10 @@ func init() {
 	gin.SetMode(gin.ReleaseMode)
 }
 
-// HandlerGroup is a set of related endpoints that mounts its own routes.
-// Build groups with this package's constructors (e.g. NewHealth) and pass
-// them to NewRouter.
+// HandlerGroup is a set of related endpoints that mounts its own routes (a
+// registry entry: the router mounts whatever groups it is given). Build
+// groups with this package's constructors (e.g. NewHealth) and pass them to
+// NewRouter.
 type HandlerGroup interface {
 	RegisterHandler(r gin.IRouter)
 }
