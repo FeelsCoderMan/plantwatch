@@ -76,6 +76,89 @@ services:
       start_period: 5s
     stop_grace_period: ${BACKEND_STOP_GRACE_PERIOD:?copy .env.example to .env, or run make env}
 
+  # --- Identity service (identity/): users, capability grants, sign-in tokens (ADR 0011) ---
+
+  # One-shot: makes the token signing keypair on first start, never replacing it.
+  # The private key goes where only identity mounts it (identity derives its own
+  # verifying key from it); the public key where only the Go backend will.
+  identity-keys:
+    build:
+      context: identity
+      target: identity
+    command: ["python", "-m", "config.keygen"]
+    user: "0" # volumes start root-owned; keygen hands the private key to the app user
+    env_file: .env
+    volumes:
+      - identity-private-key:/run/keys/private
+      - identity-public-key:/run/keys/public
+    restart: "no"
+
+  # Identity's own database, in its own container (ADR 0004): a migration mistake
+  # on one side can't touch the other. The image creates the database itself.
+  identity-postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: ${IDENTITY_POSTGRES_USER:?copy .env.example to .env, or run make env}
+      POSTGRES_PASSWORD: ${IDENTITY_POSTGRES_PASSWORD:?copy .env.example to .env, or run make env}
+      POSTGRES_DB: ${IDENTITY_POSTGRES_DB:?copy .env.example to .env, or run make env}
+      PGPORT: ${IDENTITY_POSTGRES_PORT:?copy .env.example to .env, or run make env}
+    ports:
+      # Bound to 127.0.0.1 on purpose: host access for inspection only.
+      - "127.0.0.1:${IDENTITY_POSTGRES_HOST_PORT:?copy .env.example to .env, or run make env}:${IDENTITY_POSTGRES_PORT:?copy .env.example to .env, or run make env}"
+    volumes:
+      - identitypgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  # One-shot: applies identity's migrations, then creates the demo accounts that
+  # don't exist yet (never undoing an admin's changes).
+  identity-migrate:
+    build:
+      context: identity
+      target: identity
+    command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py seed"]
+    env_file: .env
+    volumes:
+      - identity-private-key:/run/keys/private:ro
+    depends_on:
+      identity-keys:
+        condition: service_completed_successfully
+      identity-postgres:
+        condition: service_healthy
+    restart: "no"
+
+  # Sign-in, refresh, sign-out and the Django admin. Not published on the host:
+  # the console reaches it through nginx on its own origin.
+  identity:
+    build:
+      context: identity
+      target: identity
+    command:
+      - sh
+      - -c
+      - >-
+        python manage.py collectstatic --noinput --verbosity 0 &&
+        exec gunicorn config.wsgi --bind 0.0.0.0:$${IDENTITY_HTTP_PORT} --workers 2
+    env_file: .env
+    volumes:
+      - identity-private-key:/run/keys/private:ro
+    depends_on:
+      identity-migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          python -c "import os, urllib.request;
+          urllib.request.urlopen('http://localhost:' + os.environ['IDENTITY_HTTP_PORT'] + '/healthz', timeout=2)"
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
   prometheus:
     image: prom/prometheus:v3.5.0
     # Prometheus can't read the environment in its config, so the template is
@@ -134,3 +217,6 @@ volumes:
   pgdata:
   prometheusdata:
   grafanadata:
+  identitypgdata:
+  identity-private-key:
+  identity-public-key:

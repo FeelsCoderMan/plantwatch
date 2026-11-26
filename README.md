@@ -104,6 +104,10 @@ The backend and the Simulator are separate processes built from one Go module, s
 | `migrate` | — | One-shot: applies migrations, then exits; `backend` starts only if it succeeds |
 | `prometheus` | 9090 on `127.0.0.1` only (`PROMETHEUS_HOST_PORT`) | Scrapes the backend's `/metrics` every 5 s, keeps 2 days |
 | `grafana` | **13001** on `127.0.0.1` only (`GRAFANA_HOST_PORT`) | The Plant overview dashboard; anonymous viewing, `admin` to edit (see [Metrics and Grafana](#metrics-and-grafana)) |
+| `identity` | — (not published; `IDENTITY_HTTP_PORT` inside the network) | The identity service (`identity/`, Django): users, Capability grants, RS256 sign-in tokens, and the Django admin. Built and running; the console still signs in through the Go backend until the switch-over, when nginx routes `/api/auth/` and `/admin/` to it |
+| `identity-postgres` | 5433 on `127.0.0.1` only (`IDENTITY_POSTGRES_HOST_PORT`) | The identity service's own database, in its own container, so a bad migration in one leaves the other alone |
+| `identity-keys` | — | One-shot: makes the token signing keypair on first start and never replaces it. The private key lives in a volume only `identity` mounts; the public key in one only the Go backend will mount. Nothing is committed |
+| `identity-migrate` | — | One-shot: applies the identity migrations, then creates the demo accounts (`admin`, `operator`, `viewer`) if they don't exist yet, so a restart never undoes an admin's changes |
 
 The backend uses host port 18080 rather than 8080, because 8080 is often already taken on development machines. Change it in `.env`.
 
@@ -369,11 +373,12 @@ Every log line is structured, and JSON by default (`LOG_FORMAT=json|text`). Each
 ## Running the tests
 
 ```sh
-make test     # backend (go test -race ./..., incl. database tests) and frontend (Vitest)
-make lint     # golangci-lint (incl. the layer rules), and the frontend's type-check, ESLint and Prettier
+make test     # backend (go test -race ./..., incl. database tests), frontend (Vitest) and identity (pytest)
+make lint     # golangci-lint (incl. the layer rules); the frontend's type-check, ESLint and Prettier; identity's ruff, mypy --strict and import layers
 ```
 
 - **Backend:** `cd backend && go test -race ./...` runs everything, including the database tests. Those start a throwaway Postgres in Docker (testcontainers), and `go test -short ./...` skips them. `make backend-test` finds Docker by itself, including Docker Desktop's own socket. To run `go test` directly with Docker Desktop, point `DOCKER_HOST` at its socket first, e.g. `export DOCKER_HOST=$(docker context inspect --format '{{.Endpoints.docker.Host}}')`.
+- **Identity:** `make identity-test` runs pytest against a throwaway Postgres in Docker (testcontainers), with a throwaway RSA keypair; `make identity-lint` runs ruff, `mypy --strict` and import-linter. Both need [uv](https://docs.astral.sh/uv/), which fetches Python 3.13 itself.
 - **Frontend:** `make frontend-test` runs Vitest in the pinned Node image. With Node installed: `cd frontend && npm ci && npm test`.
 - **What they cover:**
   - Control logic: the hysteresis rule as a table (including a 27/30 °C sweep), and the Fan control controller with fakes.
@@ -390,5 +395,6 @@ make lint     # golangci-lint (incl. the layer rules), and the frontend's type-c
 - **The console's first render is slow with a full Trend window.** With 10 minutes of history (about 1,200 points) the first paint takes several seconds on a slow machine, after which the console updates normally. Next step: downsample the Trend, or draw it after the first paint.
 - **Sessions:** signing out clears the cookie, but the token stays valid until it expires (8 h; no revocation before the identity service). Sign-in has no rate limiting. `SESSION_COOKIE_SECURE` is `false` because the stack serves plain HTTP.
 - **The live stream needs every read Capability.** Filtering it per message by Capability arrives with fine-grained Capabilities.
+- **One signing key, never rotated.** The identity service signs every token with one RSA key, made on first start, and tokens carry no `kid` (key ID). Rotating it today means replacing both key files and restarting, which ends every session. Next step: a `kid` in each token, the Go backend accepting a small set of public keys by `kid`, and a rotation that adds the new key before retiring the old one.
 - **One Fan control rule** (one fan, one Band). A second zone would be a second rule, and the data model already keys rules by name.
 - **The simulated room is open loop:** the fan doesn't cool it, so a temperature sweep behaves the same every time.
