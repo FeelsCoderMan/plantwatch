@@ -59,12 +59,12 @@ type EventCase = {
 
 const eventCases: EventCase[] = [
   {
-    name: "each Event in words, with its time",
+    name: "each Event in words, with its date and time",
     backFill: [switched, failed, wentOffline],
     steps: [
       {
         shows: [
-          "10:42:07",
+          "2026-11-25 10:42:07",
           "operator turned Fan 1 on",
           "operator tried to turn Heater off: the relay card didn't answer.",
           "Sensor went Offline: No answer within the time limit.",

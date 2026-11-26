@@ -27,7 +27,7 @@ export type LiveState = {
   recent: Measurement[]; // every Measurement in the Trend window, oldest first
   problem: Error | undefined; // why the latest back-fill or connection attempt failed
   historyProblem: Error | undefined; // why the Trend back-fill failed
-  updatedAt: Date | undefined; // when the backend last sent anything
+  updatedAt: Date | undefined; // when Measurements last arrived (pushed or back-filled)
 };
 
 // initialState is the console before anything has arrived: connecting, nothing known.

@@ -2,10 +2,11 @@ import { useEffect } from "react";
 import { messageFor } from "@/api/errorMessages";
 import { describeEvent } from "@/features/events/describe";
 import { useLive, useLiveFeed } from "@/live/LiveProvider/LiveProvider";
-import { formatClock } from "@/lib/format";
+import { formatTimestamp } from "@/lib/format";
 import styles from "@/features/events/EventLog/EventLog.module.css";
 
-// EventLog lists the newest Events, newest first, each as a sentence;
+// EventLog lists the newest Events, newest first, each as a sentence after
+// its date and time;
 // problems in fault red. Showing it asks the live feed for them (once; the
 // feed keeps them current, including after a reconnect).
 export function EventLog() {
@@ -30,7 +31,7 @@ export function EventLog() {
           return (
             <li key={e.id} className={styles.event} data-problem={problem}>
               <time className={styles.time} dateTime={e.at.toISOString()}>
-                {formatClock(e.at)}
+                {formatTimestamp(e.at)}
               </time>
               <span>{sentence}</span>
             </li>
