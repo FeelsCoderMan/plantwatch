@@ -12,6 +12,7 @@ import { MeasurementsPanel } from "@/features/measurements/MeasurementsPanel/Mea
 import {
   FRESH,
   NOW,
+  POLL_SUCCESS_REFRESH_MS,
   RELAY_LABELS,
   SESSION_EXPIRES,
   RECONNECT_INITIAL_MS,
@@ -108,6 +109,9 @@ export function serveInOrder(
     ),
     http.get("/api/events", () => HttpResponse.json([])),
     http.get("/api/fan-control", () => HttpResponse.json(fanControl())),
+    http.get("/api/metrics/poll-success", () =>
+      HttpResponse.json([{ device: "sensor", ratio: null }]),
+    ),
   );
 }
 
@@ -168,7 +172,10 @@ export function renderConsole() {
   render(
     <LiveProvider options={options}>
       <StatusLine />
-      <DeviceStrip />
+      <DeviceStrip
+        requestTimeoutMs={REQUEST_TIMEOUT_MS}
+        pollSuccessRefreshMs={POLL_SUCCESS_REFRESH_MS}
+      />
       <MeasurementsPanel refreshIntervalMs={REFRESH_MS} staleAfterMs={STALE_AFTER_MS} />
     </LiveProvider>,
   );
@@ -186,6 +193,7 @@ export function renderApp() {
             controls={controls}
             live={options}
             refreshIntervalMs={REFRESH_MS}
+            pollSuccessRefreshMs={POLL_SUCCESS_REFRESH_MS}
             staleAfterMs={STALE_AFTER_MS}
           />
         )}

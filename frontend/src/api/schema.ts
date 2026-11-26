@@ -180,3 +180,11 @@ export const fanControlJson = z
 export type FanControl = z.output<typeof fanControlJson>;
 export type FanMode = FanControl["mode"];
 export type Band = FanControl["band"];
+
+// Each Device's share of Polls answered over the last 5 minutes, as
+// Prometheus computes it; null while it has no number.
+export const pollSuccessJson = z.array(
+  z.object({ device: z.string().min(1), ratio: z.number().min(0).max(1).nullable() }),
+);
+
+export type PollSuccess = z.output<typeof pollSuccessJson>;

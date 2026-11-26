@@ -24,3 +24,6 @@ export type ConsoleTab = "dashboard" | "events";
 
 // ARROW_STEPS maps ← / → in a tab list to one tab back / forward.
 export const ARROW_STEPS: Readonly<Record<string, number>> = { ArrowLeft: -1, ArrowRight: 1 };
+
+// What the header's link to the Grafana dashboard says.
+export const GRAFANA_LINK_TEXT = "Open the Grafana dashboard";

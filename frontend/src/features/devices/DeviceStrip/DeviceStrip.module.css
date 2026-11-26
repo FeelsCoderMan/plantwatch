@@ -58,3 +58,9 @@
   color: var(--on-fault);
   font-weight: 700;
 }
+
+/* Poll success from Prometheus: its own line, quiet like the other details. */
+.pollSuccess {
+  flex-basis: 100%;
+  font-variant-numeric: tabular-nums;
+}

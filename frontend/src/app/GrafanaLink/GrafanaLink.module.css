@@ -1,0 +1,12 @@
+.line {
+  font-size: var(--size-small);
+}
+
+.link {
+  color: var(--ink);
+}
+
+.link:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}

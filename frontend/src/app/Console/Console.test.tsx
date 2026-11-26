@@ -1,6 +1,6 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { http, HttpResponse, type HttpResponseResolver } from "msw";
-import { FRESH, OPERATOR_PERMS } from "@/test/constants";
+import { FRESH, OPERATOR_PERMS, TEST_GRAFANA_URL } from "@/test/constants";
 import { serveLive } from "@/test/live";
 import {
   byTextOrLabel,
@@ -171,6 +171,26 @@ describe("Console tabs", () => {
       expect(panel).toHaveAttribute("aria-labelledby", tab.id);
       expect(panel).toHaveAttribute("tabindex", "0");
     }
+  });
+
+  it("links to the Grafana dashboard, in a new tab", async () => {
+    startConsole(OPERATOR_PERMS);
+    renderApp();
+
+    const link = await screen.findByRole("link", { name: "Open the Grafana dashboard" });
+
+    expect(link).toHaveAttribute("href", `${TEST_GRAFANA_URL}/d/plant-overview`);
+    expect(link).toHaveAttribute("target", "_blank");
+  });
+
+  it("offers no Grafana link when the build has no Grafana address", async () => {
+    vi.stubEnv("VITE_GRAFANA_URL", "");
+    startConsole(OPERATOR_PERMS);
+    renderApp();
+
+    await screen.findByRole("tab", { name: "Dashboard" });
+
+    expect(screen.queryByRole("link", { name: "Open the Grafana dashboard" })).toBeNull();
   });
 
   it("offers no Events tab to a session that can't read Events", async () => {

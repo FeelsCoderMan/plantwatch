@@ -1,4 +1,5 @@
 import {
+  POLL_SUCCESS_REFRESH_MS,
   RECONNECT_INITIAL_MS,
   RECONNECT_MAX_MS,
   REFRESH_INTERVAL_MS,
@@ -28,6 +29,7 @@ export function App() {
             controls={controls}
             live={live}
             refreshIntervalMs={REFRESH_INTERVAL_MS}
+            pollSuccessRefreshMs={POLL_SUCCESS_REFRESH_MS}
             staleAfterMs={STALE_AFTER_MS}
           />
         )}

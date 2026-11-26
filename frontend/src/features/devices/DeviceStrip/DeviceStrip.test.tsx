@@ -1,10 +1,12 @@
-import { delay, HttpResponse, type HttpResponseResolver } from "msw";
+import { delay, http, HttpResponse, type HttpResponseResolver } from "msw";
 import { BACK_FILL_DELAY_MS } from "@/test/constants";
 import { FRESH } from "@/test/constants";
 import { serveLive, type LiveServer } from "@/test/live";
+import { server } from "@/test/server";
 import {
   byTextOrLabel,
   deviceJson,
+  nthOrLast,
   expectScreen,
   renderConsole,
   serveInOrder,
@@ -189,5 +191,101 @@ describe("Device strip", () => {
       act?.(live);
       await expectScreen(byTextOrLabel, shows, hides);
     }
+  });
+});
+
+// Poll success, which the backend asks Prometheus for: one line per Device,
+// naming Prometheus as its source.
+describe("Poll success from Prometheus", () => {
+  const bothOnline = [
+    deviceJson("online", { lastSeen: FRESH }),
+    deviceJson("online", { lastSeen: FRESH, device: "relay_card" }),
+  ];
+
+  it.each<{ name: string; answers: HttpResponseResolver[]; shows: string[]; hides?: string[] }>([
+    {
+      name: "each Device's share of answered Polls, from Prometheus",
+      answers: [
+        () =>
+          HttpResponse.json([
+            { device: "sensor", ratio: 0.997 },
+            { device: "relay_card", ratio: 1 },
+          ]),
+      ],
+      shows: [
+        "99.7 % of Polls answered in the last 5 minutes (Prometheus)",
+        "100 % of Polls answered in the last 5 minutes (Prometheus)",
+      ],
+    },
+    {
+      name: "no number yet (just started)",
+      answers: [
+        () =>
+          HttpResponse.json([
+            { device: "sensor", ratio: null },
+            { device: "relay_card", ratio: null },
+          ]),
+      ],
+      shows: ["Poll success from Prometheus isn't available yet."],
+      hides: ["% of Polls answered"],
+    },
+    {
+      name: "Prometheus can't be reached",
+      answers: [() => new HttpResponse(null, { status: 503 })],
+      shows: ["Can't reach Prometheus."],
+      hides: ["% of Polls answered"],
+    },
+    {
+      name: "a refresh that fails keeps the last numbers on screen",
+      answers: [
+        () =>
+          HttpResponse.json([
+            { device: "sensor", ratio: 0.997 },
+            { device: "relay_card", ratio: 1 },
+          ]),
+        () => new HttpResponse(null, { status: 503 }),
+      ],
+      shows: ["99.7 % of Polls answered in the last 5 minutes (Prometheus)"],
+      hides: ["Can't reach Prometheus."],
+    },
+    {
+      name: "a failure that isn't Prometheus being down says what it is",
+      answers: [() => new HttpResponse(null, { status: 500 })],
+      shows: ["The server ran into a problem. Try again shortly."],
+      hides: ["Can't reach Prometheus."],
+    },
+    {
+      name: "it is asked again on a timer, and the line follows",
+      answers: [
+        () =>
+          HttpResponse.json([
+            { device: "sensor", ratio: 0.5 },
+            { device: "relay_card", ratio: 1 },
+          ]),
+        () =>
+          HttpResponse.json([
+            { device: "sensor", ratio: 0.92 },
+            { device: "relay_card", ratio: 1 },
+          ]),
+      ],
+      shows: ["92 % of Polls answered in the last 5 minutes (Prometheus)"],
+      hides: ["50 % of Polls answered in the last 5 minutes (Prometheus)"],
+    },
+  ])("$name", async ({ answers, shows, hides = [] }) => {
+    startAt();
+    serveInOrder([() => HttpResponse.json([temperature(26, FRESH)])], [], [bothOnline]);
+    let call = 0;
+    server.use(
+      http.get("/api/metrics/poll-success", (info) => {
+        const answer = nthOrLast(answers, call);
+        call++;
+        return answer ? answer(info) : HttpResponse.error();
+      }),
+    );
+    serveLive();
+
+    renderConsole();
+
+    await expectScreen(byTextOrLabel, shows, hides);
   });
 });

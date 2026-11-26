@@ -11,6 +11,6 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
-    env: { TZ: "UTC" }, // times render deterministically in tests
+    env: { TZ: "UTC", VITE_GRAFANA_URL: "http://grafana.test" }, // times render deterministically; a known Grafana address
   },
 });

@@ -3,6 +3,7 @@ import { CONSOLE_TABS, type ConsoleTab } from "@/app/constants";
 import type { SessionControls } from "@/app/SessionGate/SessionGate";
 import { Shell } from "@/app/Shell/Shell";
 import { StatusLine } from "@/app/StatusLine/StatusLine";
+import { GrafanaLink } from "@/app/GrafanaLink/GrafanaLink";
 import { TabPanel, Tabs } from "@/app/Tabs/Tabs";
 import { can } from "@/api/session";
 import type { Session } from "@/api/schema";
@@ -19,6 +20,7 @@ type Props = {
   controls: SessionControls;
   live: LiveOptions;
   refreshIntervalMs: number;
+  pollSuccessRefreshMs: number;
   staleAfterMs: number;
 };
 
@@ -27,7 +29,13 @@ type Props = {
 // relays; opened on sign-in) and, for a session that may read them, Events,
 // fetched only when the tab is opened. One live connection feeds both and
 // ends the session when the backend refuses it.
-export function Console({ controls, live, refreshIntervalMs, staleAfterMs }: Props) {
+export function Console({
+  controls,
+  live,
+  refreshIntervalMs,
+  pollSuccessRefreshMs,
+  staleAfterMs,
+}: Props) {
   const [tab, setTab] = useState<ConsoleTab>("dashboard");
   const tabs = CONSOLE_TABS.filter((t) => mayOpen(t.id, controls.session));
   return (
@@ -37,12 +45,16 @@ export function Console({ controls, live, refreshIntervalMs, staleAfterMs }: Pro
           <>
             <SignedInAs username={controls.session.username} onSignOut={controls.signOut} />
             <StatusLine />
+            <GrafanaLink />
           </>
         }
       >
         <Tabs label="Console" tabs={tabs} selected={tab} onSelect={setTab} />
         <TabPanel id="dashboard" selected={tab === "dashboard"}>
-          <DeviceStrip />
+          <DeviceStrip
+            requestTimeoutMs={live.requestTimeoutMs}
+            pollSuccessRefreshMs={pollSuccessRefreshMs}
+          />
           <MeasurementsPanel refreshIntervalMs={refreshIntervalMs} staleAfterMs={staleAfterMs} />
           <FanControlPanel
             canChange={can(controls.session, "write:thresholds")}

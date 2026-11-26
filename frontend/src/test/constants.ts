@@ -54,3 +54,9 @@ export const SESSION_EXPIRES = "2026-11-25T18:42:07Z";
 // Capabilities of the two demo Roles.
 export const VIEWER_PERMS = ["read:sensor", "read:relay", "read:events", "read:device_status"];
 export const OPERATOR_PERMS = [...VIEWER_PERMS, "write:relay", "write:thresholds"];
+
+// How often the Device strip asks for poll success in tests (15 s live).
+export const POLL_SUCCESS_REFRESH_MS = 150;
+
+// The Grafana address the tests are built with (vite.config.ts test.env).
+export const TEST_GRAFANA_URL = "http://grafana.test";

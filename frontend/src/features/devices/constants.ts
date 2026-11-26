@@ -19,3 +19,10 @@ export const STATUS_NAMES = {
   degraded: "Degraded",
   offline: "Offline",
 } as const;
+
+// What a Device's poll success line says (from Prometheus).
+export const POLL_SUCCESS_TEXT = {
+  answered: "of Polls answered in the last 5 minutes (Prometheus)",
+  notYet: "Poll success from Prometheus isn't available yet.",
+  unreachable: "Can't reach Prometheus.",
+} as const;

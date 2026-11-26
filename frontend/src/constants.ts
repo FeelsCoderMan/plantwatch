@@ -91,3 +91,15 @@ export const GATEWAY_STATUSES: readonly number[] = [502, 504];
 
 // A Measurement older than this is Stale: three missed refreshes.
 export const STALE_AFTER_MS = 3 * REFRESH_INTERVAL_MS;
+
+// Each Device's poll success over the last 5 minutes, which the backend asks Prometheus for.
+export const POLL_SUCCESS_PATH = "/api/metrics/poll-success";
+
+// How often the console asks for it (Prometheus is the source, not the live feed).
+export const POLL_SUCCESS_REFRESH_MS = 15_000;
+
+// The Grafana dashboard's path, after the Grafana address the app is built with.
+export const GRAFANA_DASHBOARD_PATH = "/d/plant-overview";
+
+// The status for "a dependency the backend needs can't answer" (e.g. Prometheus).
+export const SERVICE_UNAVAILABLE_STATUS = 503;

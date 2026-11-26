@@ -4,6 +4,10 @@ services:
   frontend:
     build:
       context: .
+      args:
+        # Where the console links for the Grafana dashboard; built from Grafana's
+        # host port in backend/.env, its single source.
+        VITE_GRAFANA_URL: http://localhost:${GRAFANA_HOST_PORT:?run make env}
     environment:
       FRONTEND_HTTP_PORT: ${FRONTEND_HTTP_PORT:?run make env}
       BACKEND_HTTP_PORT: ${BACKEND_HTTP_PORT:?run make env} # the only backend value this container sees
