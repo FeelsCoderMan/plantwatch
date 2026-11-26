@@ -17,7 +17,7 @@
   padding: var(--face-pad);
   background: var(--face);
   border: 1px solid var(--graphite);
-  border-radius: 2px;
+  border-radius: var(--radius-container);
 }
 
 .title {
@@ -50,7 +50,7 @@
   font: inherit;
   font-weight: 700;
   border: 1px solid var(--ink);
-  border-radius: 2px;
+  border-radius: var(--radius-control);
   cursor: pointer;
 }
 

@@ -309,8 +309,11 @@ A React + TypeScript app built with Vite and served by nginx. The browser talks 
 
 The design follows **ISA-101**, the standard for "high-performance" control-room screens: **grey is normal, and colour appears only when something is wrong.**
 
+**Look.** One centred column under a centred header, with clearly rounded containers (12 px), softer controls (8 px) and pill-shaped state chips. Behind every screen, the sign-in page included, sits a faint wiring drawing (a relay contact, a temperature sensor, a fan and its ground), barely darker than the page in each theme; containers are solid, so no text sits on it, and it's hidden when the system asks for more contrast.
+
 | State | What you see |
 |---|---|
+| Header | Centred: "Control Room", "Welcome, operator", the status line and the Grafana link. **Sign out** is a button in the top-right corner, just left of the theme switch |
 | Relays | One tile per Channel: label, a filled square and "On" or an empty one and "Off" (no green: on is normal), "Unknown" while the card isn't Online. "Turn on"/"Turn off" switches it; "Switching…" until the card confirms, and the tile changes only then. A failure stays in the tile, e.g. "Couldn't switch: the relay card didn't answer." Without `write:relay` the tiles show label and state only, with no buttons |
 | Fan control | Under the instruments: the Mode, "Fan 1 turns on above 30.0 °C and off below 27.0 °C.", a gauge of 18–35 °C with the Band shaded and a needle at the live temperature, and "Fan 1 is on/off". Without a fresh temperature the needle is dashed and "Holding: no fresh temperature." shows. "Change settings" (only with `write:thresholds`) opens Mode, "Turn on above" and "Turn off below"; a refused value is explained under its field |
 | Tabs | **Dashboard** (opens on sign-in: Devices, instruments, relays) and **Events** under the header; ← / → move between them. Events shows only with `read:events` |

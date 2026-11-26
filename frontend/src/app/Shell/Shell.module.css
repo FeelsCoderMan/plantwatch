@@ -1,19 +1,30 @@
+@import "../../styles/sizes.css"; /* relative: Lightning CSS resolves @import itself, without the @/ alias */
+
+/* One centered column: every container below shares its width. */
 .frame {
   max-width: 72rem;
+  margin-inline: auto;
   padding: var(--page-edge);
 }
 
+/* The name, the welcome and the status, centred above the column. */
 .header {
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 0.25rem;
   margin-bottom: var(--gap-large);
+  text-align: center;
 }
 
 .title {
-  padding-right: calc(
-    var(--switch-width) + var(--gap)
-  ); /* clear of the theme switch in the corner */
-  font-size: var(--size-label);
+  font-size: var(--size-title);
   font-weight: 700;
+}
+
+/* Narrow windows: the header starts below Sign out and the theme switch in the corner. */
+@media (--below-tablet) {
+  .header {
+    padding-top: calc(var(--corner-height) + var(--gap));
+  }
 }

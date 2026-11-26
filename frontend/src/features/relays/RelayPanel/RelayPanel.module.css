@@ -29,7 +29,7 @@
   gap: calc(var(--gap) / 2);
   padding: var(--gap);
   background: var(--face);
-  border-radius: 2px;
+  border-radius: var(--radius-container);
 }
 
 .label {
@@ -72,7 +72,7 @@
   color: var(--ink);
   background: none;
   border: 1px solid var(--ink);
-  border-radius: 2px;
+  border-radius: var(--radius-control);
   cursor: pointer;
 }
 

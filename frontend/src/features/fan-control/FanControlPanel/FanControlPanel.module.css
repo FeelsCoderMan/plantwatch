@@ -2,7 +2,7 @@
   margin-top: var(--gap-large);
   padding: var(--gap) var(--face-pad);
   background: var(--face);
-  border-radius: 2px;
+  border-radius: var(--radius-container);
 }
 
 .head {
@@ -31,7 +31,7 @@
   color: var(--ink);
   background: none;
   border: 1px solid var(--ink);
-  border-radius: 2px;
+  border-radius: var(--radius-control);
   cursor: pointer;
 }
 

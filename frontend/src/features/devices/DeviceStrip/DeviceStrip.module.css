@@ -16,7 +16,7 @@
     calc(var(--face-pad) - var(--edge));
   background: var(--face);
   border-left: var(--edge) solid transparent;
-  border-radius: 2px;
+  border-radius: var(--radius-container);
   font-size: var(--size-small);
   color: var(--graphite);
 }

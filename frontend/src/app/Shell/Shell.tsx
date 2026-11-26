@@ -7,7 +7,7 @@ type Props = {
   children: ReactNode;
 };
 
-// Shell is the signed-in console's frame: the title top-left, an optional
+// Shell is the signed-in console's frame: the title centred, an optional
 // status below it, then the content. (Signing in has its own centred card.)
 export function Shell({ status, children }: Props) {
   return (

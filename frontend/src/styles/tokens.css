@@ -16,6 +16,7 @@
   --fault-ink: #b3261e; /* fault as text on the panel or a face */
   --on-fault: #ffffff; /* text on a fault fill */
   --grid: #c3c8cb; /* faint horizontal grid lines on Trends */
+  --wallpaper: #c6cacd; /* the wiring-drawing wallpaper: barely darker than the page */
   color-scheme: light;
 
   /* Type: one family, a classical scale (14 / 16 / 21 / 72) */
@@ -28,6 +29,7 @@
     1.6rem + 5.7vw,
     4.5rem
   ); /* 44 px at 320 px wide, 72 px from ~490 px */
+  --size-title: 1.5rem; /* the app's name, the one heading above the column */
   --size-axis: 12px; /* Trend axis labels; px because the canvas needs an absolute size */
 
   /* Spacing */
@@ -36,8 +38,17 @@
   --edge: 4px; /* width of a state edge on a face */
   --page-edge: var(--gap-large); /* space between the window's edge and the console */
   --face-pad: var(--gap-large); /* space inside a face, left and right */
-  --switch-width: 3.75rem; /* the theme switch in the page's corner; content keeps clear of it */
-  --switch-height: 2rem;
+  /* The page's top-right corner holds the theme switch and, signed in, Sign out to its left */
+  --corner-height: 2rem; /* both corner controls; content below keeps clear of it */
+  --switch-width: 3.75rem;
+  --switch-height: var(--corner-height);
+  --corner-second: calc(
+    var(--page-edge) + var(--switch-width) + var(--gap) / 2
+  ); /* right offset of the control left of the theme switch */
+
+  /* Corners: containers are clearly rounded, controls less, state chips are pills */
+  --radius-container: 12px;
+  --radius-control: 8px;
 
   /* Motion: only a theme change animates (see global.css) */
   --theme-ease: 200ms;
@@ -60,6 +71,7 @@
   --ink: #e6e9eb;
   --graphite: #9aa3a9;
   --grid: #353c41;
+  --wallpaper: #22282b;
   --caution: #d9a21b;
   --on-caution: #1f2428;
   --fault: #c8413a; /* agreed #d8473f, darkened a step so white text on it reaches 4.5:1 */

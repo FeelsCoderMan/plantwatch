@@ -1,0 +1,29 @@
+.welcome {
+  color: var(--graphite);
+}
+
+/* In the window's top-right corner beside the theme switch, the same height. */
+.signOut {
+  position: absolute;
+  top: var(--page-edge);
+  right: var(--corner-second);
+  height: var(--corner-height);
+  padding: 0 0.9rem;
+  font: inherit;
+  font-size: var(--size-small);
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--face);
+  border: 1px solid var(--graphite);
+  border-radius: calc(var(--corner-height) / 2);
+  cursor: pointer;
+}
+
+.signOut:hover {
+  border-color: var(--ink);
+}
+
+.signOut:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}

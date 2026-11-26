@@ -2,23 +2,24 @@
   display: grid;
   place-items: center;
   min-height: 100vh;
-  padding: calc(var(--page-edge) + var(--switch-height) + var(--gap)) var(--page-edge)
+  padding: calc(var(--page-edge) + var(--corner-height) + var(--gap)) var(--page-edge)
     var(--page-edge); /* clear of the theme switch */
 }
 
 .card {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: stretch;
   gap: var(--gap);
   width: min(100%, 22rem);
+  text-align: center;
   padding: var(--face-pad);
   background: var(--face);
-  border-radius: 2px;
+  border-radius: var(--radius-container);
 }
 
 .title {
-  font-size: var(--size-label);
+  font-size: var(--size-title);
   font-weight: 700;
 }
 
@@ -31,6 +32,7 @@
   flex-direction: column;
   gap: 0.25rem;
   width: 100%;
+  text-align: left; /* labels sit over their fields */
   font-size: var(--size-small);
   color: var(--graphite);
 }
@@ -42,7 +44,7 @@
   color: var(--ink);
   background: var(--face);
   border: 1px solid var(--graphite);
-  border-radius: 2px;
+  border-radius: var(--radius-control);
 }
 
 .input:focus-visible,
@@ -58,7 +60,7 @@
   color: var(--face);
   background: var(--ink);
   border: none;
-  border-radius: 2px;
+  border-radius: var(--radius-control);
   cursor: pointer;
 }
 

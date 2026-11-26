@@ -1,0 +1,8 @@
+/* The connection's status and the Grafana link share one line, wrapping on narrow windows. */
+.statusRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem var(--gap-large);
+}

@@ -18,14 +18,14 @@
   color: var(--graphite);
 }
 
+/* Equal halves of the column, stacking when a half would be under 16rem. */
 .face {
-  flex: 1 1 min(100%, 16rem);
-  min-width: 0;
-  max-width: 24rem;
+  flex: 1 1 calc(50% - var(--gap) / 2);
+  min-width: min(100%, 16rem);
   padding: var(--gap) var(--face-pad) var(--gap) calc(var(--face-pad) - var(--edge));
   background: var(--face);
   border-left: var(--edge) solid transparent;
-  border-radius: 2px;
+  border-radius: var(--radius-container);
 }
 
 .face[data-state="stale"] {

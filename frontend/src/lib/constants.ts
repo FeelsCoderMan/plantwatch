@@ -25,4 +25,4 @@ export const MS_PER_MINUTE = 60 * MS_PER_SECOND;
 export const DECIMALS = 1;
 
 // The console's name, at the top of every screen.
-export const APP_TITLE = "Plant console";
+export const APP_TITLE = "Control Room";

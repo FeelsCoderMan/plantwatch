@@ -14,7 +14,8 @@ import { RelayPanel } from "@/features/relays/RelayPanel/RelayPanel";
 import { LiveProvider } from "@/live/LiveProvider/LiveProvider";
 import type { LiveOptions } from "@/live/liveFeed";
 import { MeasurementsPanel } from "@/features/measurements/MeasurementsPanel/MeasurementsPanel";
-import { SignedInAs } from "@/features/session/SignedInAs/SignedInAs";
+import styles from "@/app/Console/Console.module.css";
+import { Welcome } from "@/features/session/Welcome/Welcome";
 
 type Props = {
   controls: SessionControls;
@@ -24,8 +25,8 @@ type Props = {
   staleAfterMs: number;
 };
 
-// Console is the signed-in screen: who is signed in and the connection's
-// status in the header, then two tabs: the Dashboard (Devices, instruments,
+// Console is the signed-in screen: a welcome and the connection's status in
+// the header (Sign out beside the theme switch), then two tabs: the Dashboard (Devices, instruments,
 // relays; opened on sign-in) and, for a session that may read them, Events,
 // fetched only when the tab is opened. One live connection feeds both and
 // ends the session when the backend refuses it.
@@ -43,9 +44,11 @@ export function Console({
       <Shell
         status={
           <>
-            <SignedInAs username={controls.session.username} onSignOut={controls.signOut} />
-            <StatusLine />
-            <GrafanaLink />
+            <Welcome username={controls.session.username} onSignOut={controls.signOut} />
+            <div className={styles.statusRow}>
+              <StatusLine />
+              <GrafanaLink />
+            </div>
           </>
         }
       >
