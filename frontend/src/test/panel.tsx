@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { http, HttpResponse, type HttpResponseResolver } from "msw";
 import { Console } from "@/app/Console/Console";
-import { ThemeProvider } from "@/features/theme/ThemeProvider/ThemeProvider";
+import { ThemeProvider } from "@/components/ThemeProvider/ThemeProvider";
 import { ThemeSwitch } from "@/features/theme/ThemeSwitch/ThemeSwitch";
 import { SessionGate } from "@/app/SessionGate/SessionGate";
 import { StatusLine } from "@/app/StatusLine/StatusLine";

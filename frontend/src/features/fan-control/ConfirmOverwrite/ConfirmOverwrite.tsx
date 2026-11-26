@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, type KeyboardEvent } from "react";
 import type { Band, FanControl, FanMode } from "@/api/schema";
-import { OVERWRITE_TEXT } from "@/features/fancontrol/constants";
+import { OVERWRITE_TEXT } from "@/features/fan-control/constants";
 import { FAN_MODE_NAMES } from "@/lib/constants";
-import { changedBy, settingsSummary } from "@/features/fancontrol/describe";
-import styles from "@/features/fancontrol/ConfirmOverwrite/ConfirmOverwrite.module.css";
+import { changedBy, settingsSummary } from "@/features/fan-control/describe";
+import styles from "@/features/fan-control/ConfirmOverwrite/ConfirmOverwrite.module.css";
 
 type Props = {
   theirs: FanControl; // the settings as saved now, by someone else

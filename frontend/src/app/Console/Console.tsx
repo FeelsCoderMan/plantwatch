@@ -9,7 +9,7 @@ import { can } from "@/api/session";
 import type { Session } from "@/api/schema";
 import { DeviceStrip } from "@/features/devices/DeviceStrip/DeviceStrip";
 import { EventLog } from "@/features/events/EventLog/EventLog";
-import { FanControlPanel } from "@/features/fancontrol/FanControlPanel/FanControlPanel";
+import { FanControlPanel } from "@/features/fan-control/FanControlPanel/FanControlPanel";
 import { RelayPanel } from "@/features/relays/RelayPanel/RelayPanel";
 import { LiveProvider } from "@/live/LiveProvider/LiveProvider";
 import type { LiveOptions } from "@/live/liveFeed";

@@ -3,11 +3,11 @@ import { asError, BackendErrorAnswer } from "@/api/errors";
 import { fieldMessage, messageFor } from "@/api/errorMessages";
 import { fetchFanControl, saveFanControl, type BandInput } from "@/api/fanControl";
 import { fanModeJson, type Band, type FanControl, type FanMode } from "@/api/schema";
-import { FAN_CONTROL_TEXT, FIELDS, SETTINGS_CHANGED } from "@/features/fancontrol/constants";
+import { FAN_CONTROL_TEXT, FIELDS, SETTINGS_CHANGED } from "@/features/fan-control/constants";
 import { FAN_MODE_NAMES } from "@/lib/constants";
-import { ConfirmOverwrite } from "@/features/fancontrol/ConfirmOverwrite/ConfirmOverwrite";
+import { ConfirmOverwrite } from "@/features/fan-control/ConfirmOverwrite/ConfirmOverwrite";
 import { useLiveFeed } from "@/live/LiveProvider/LiveProvider";
-import styles from "@/features/fancontrol/FanControlForm/FanControlForm.module.css";
+import styles from "@/features/fan-control/FanControlForm/FanControlForm.module.css";
 
 type Props = {
   current: FanControl; // the settings the form opens with; a save is based on their version

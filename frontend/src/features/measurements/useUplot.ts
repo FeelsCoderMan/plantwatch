@@ -8,9 +8,9 @@ import {
   TREND_HEIGHT_PX,
   TREND_MIN_WIDTH_PX,
   TREND_Y_TICK_SPACE_PX,
-} from "@/features/trends/constants";
-import type { TrendWindow } from "@/features/trends/window";
-import { useTheme } from "@/features/theme/ThemeProvider/ThemeProvider";
+} from "@/features/measurements/constants";
+import type { TrendWindow } from "@/features/measurements/window";
+import { useTheme } from "@/components/ThemeProvider/ThemeProvider";
 import { fromSeconds, toSeconds } from "@/lib/time";
 
 // Readout is what the crosshair points at: a value and when it was measured.

@@ -1,5 +1,5 @@
 import type uPlot from "uplot";
-import { gapsIn, type TrendPoint } from "@/features/trends/points";
+import { gapsIn, type TrendPoint } from "@/features/measurements/points";
 import { toSeconds } from "@/lib/time";
 
 // plotData turns points into uPlot's columns (seconds, values). Inside every

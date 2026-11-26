@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { HttpResponse } from "msw";
-import type { Theme } from "@/features/theme/theme";
+import type { Theme } from "@/lib/theme";
 import { renderApp, serveSession } from "@/test/panel";
 
 // The theme: the system's preference until the operator picks one, which the

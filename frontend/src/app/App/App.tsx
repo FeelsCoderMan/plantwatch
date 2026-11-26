@@ -9,7 +9,7 @@ import {
 import { Console } from "@/app/Console/Console";
 import { SessionGate } from "@/app/SessionGate/SessionGate";
 import { liveOptions } from "@/live/liveFeed";
-import { ThemeProvider } from "@/features/theme/ThemeProvider/ThemeProvider";
+import { ThemeProvider } from "@/components/ThemeProvider/ThemeProvider";
 import { ThemeSwitch } from "@/features/theme/ThemeSwitch/ThemeSwitch";
 
 const live = liveOptions(REQUEST_TIMEOUT_MS, {

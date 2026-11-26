@@ -1,4 +1,4 @@
-import { PREFERS_DARK, THEME_CHANGE_MS, THEME_KEY } from "@/features/theme/constants";
+import { PREFERS_DARK, THEME_CHANGE_MS, THEME_KEY } from "@/lib/constants";
 
 export type Theme = "light" | "dark";
 

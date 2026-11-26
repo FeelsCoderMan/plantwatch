@@ -2,13 +2,13 @@ import "uplot/dist/uPlot.min.css";
 import { useMemo } from "react";
 import { messageFor } from "@/api/errorMessages";
 import { formatClock } from "@/lib/format";
-import { ARROW_STEPS } from "@/features/trends/constants";
-import { plotData } from "@/features/trends/plotData";
-import type { TrendPoint } from "@/features/trends/points";
-import { trendSummary } from "@/features/trends/summary";
-import { useUplot } from "@/features/trends/useUplot";
-import type { TrendWindow } from "@/features/trends/window";
-import styles from "@/features/trends/Trend/Trend.module.css";
+import { ARROW_STEPS } from "@/features/measurements/constants";
+import { plotData } from "@/features/measurements/plotData";
+import type { TrendPoint } from "@/features/measurements/points";
+import { trendSummary } from "@/features/measurements/summary";
+import { useUplot } from "@/features/measurements/useUplot";
+import type { TrendWindow } from "@/features/measurements/window";
+import styles from "@/features/measurements/Trend/Trend.module.css";
 
 type Props = {
   label: string;

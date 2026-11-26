@@ -1,11 +1,5 @@
 import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from "react";
-import {
-  applyTheme,
-  easeThemeChange,
-  initialTheme,
-  saveTheme,
-  type Theme,
-} from "@/features/theme/theme";
+import { applyTheme, easeThemeChange, initialTheme, saveTheme, type Theme } from "@/lib/theme";
 
 type ThemeControls = { theme: Theme; toggle: () => void };
 

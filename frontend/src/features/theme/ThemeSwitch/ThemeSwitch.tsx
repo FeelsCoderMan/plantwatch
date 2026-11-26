@@ -1,5 +1,5 @@
 import { SWITCH_LABEL } from "@/features/theme/constants";
-import { useTheme } from "@/features/theme/ThemeProvider/ThemeProvider";
+import { useTheme } from "@/components/ThemeProvider/ThemeProvider";
 import styles from "@/features/theme/ThemeSwitch/ThemeSwitch.module.css";
 
 // ThemeSwitch sits in the page's top-right corner on every screen: a slide

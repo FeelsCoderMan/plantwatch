@@ -1,16 +1,16 @@
 import { useState, type CSSProperties } from "react";
 import type { Band, Channel, FanControl, Measurement } from "@/api/schema";
-import { FAN_CONTROL_TEXT, SCALE_MAX, SCALE_MIN } from "@/features/fancontrol/constants";
-import { FanControlForm } from "@/features/fancontrol/FanControlForm/FanControlForm";
-import { bandSentence, fanSentence, gaugeLabel } from "@/features/fancontrol/describe";
+import { FAN_CONTROL_TEXT, SCALE_MAX, SCALE_MIN } from "@/features/fan-control/constants";
+import { FanControlForm } from "@/features/fan-control/FanControlForm/FanControlForm";
+import { bandSentence, fanSentence, gaugeLabel } from "@/features/fan-control/describe";
 import { FAN_MODE_NAMES } from "@/lib/constants";
 import { celsius } from "@/lib/format";
 import { formatValue } from "@/lib/format";
 import { useLive } from "@/live/LiveProvider/LiveProvider";
 import type { LiveState } from "@/live/liveFeed";
 import { isStale } from "@/live/stale";
-import { useNow } from "@/features/measurements/useNow";
-import styles from "@/features/fancontrol/FanControlPanel/FanControlPanel.module.css";
+import { useNow } from "@/hooks/useNow";
+import styles from "@/features/fan-control/FanControlPanel/FanControlPanel.module.css";
 
 type Props = {
   canChange: boolean; // the session holds write:thresholds

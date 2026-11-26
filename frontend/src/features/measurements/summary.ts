@@ -1,6 +1,6 @@
 import { formatClock, formatValue } from "@/lib/format";
-import { gapsIn, type TrendPoint } from "@/features/trends/points";
-import type { TrendWindow } from "@/features/trends/window";
+import { gapsIn, type TrendPoint } from "@/features/measurements/points";
+import type { TrendWindow } from "@/features/measurements/window";
 
 // trendSummary is the Trend's text alternative: what a sighted operator reads
 // off the line, said in words.
