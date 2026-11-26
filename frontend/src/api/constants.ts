@@ -15,7 +15,7 @@ export const ME_PATH = "/api/auth/me";
 // The relay card's Channels, and switching one (POST {RELAYS_PATH}/{channel}).
 export const RELAYS_PATH = "/api/relays";
 
-// The Event log, newest first; the console shows the newest EVENTS_SHOWN.
+// The Event log, newest first (?limit= caps how many).
 export const EVENTS_PATH = "/api/events";
 
 // The Capability catalog, as the backend issues it.

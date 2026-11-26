@@ -1,4 +1,4 @@
-import { QUANTITY_LABELS, QUANTITY_ORDER } from "@/features/measurements/constants";
+import { NOT_FOUND, QUANTITY_LABELS, QUANTITY_ORDER } from "@/features/measurements/constants";
 import type { Measurement } from "@/api/schema";
 
 // quantityLabel names a Quantity for people; unknown ones are capitalised as-is.
@@ -18,5 +18,3 @@ function rank(quantity: string): number {
   const position = QUANTITY_ORDER.indexOf(quantity);
   return position === NOT_FOUND ? QUANTITY_ORDER.length : position;
 }
-
-const NOT_FOUND = -1;

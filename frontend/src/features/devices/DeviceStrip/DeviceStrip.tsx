@@ -6,11 +6,10 @@ import {
 import { BackendErrorAnswer } from "@/api/errors";
 import { deviceErrorMessage, messageFor } from "@/api/errorMessages";
 import type { DeviceHealth } from "@/api/schema";
-import { DEVICE_LABELS } from "@/lib/constants";
 import { usePollSuccess, type PollSuccessState } from "@/features/devices/usePollSuccess";
 import { isOnline } from "@/live/devices";
 import { useLive } from "@/live/LiveProvider/LiveProvider";
-import { formatClock } from "@/lib/format";
+import { deviceLabel, formatClock } from "@/lib/format";
 import styles from "@/features/devices/DeviceStrip/DeviceStrip.module.css";
 
 type Props = {
@@ -87,11 +86,6 @@ function isPrometheusDown(error: Error): boolean {
 // trailing ".0" (100 %, 99.7 %).
 function percent(ratio: number): string {
   return String(Number((ratio * 100).toFixed(1)));
-}
-
-// deviceLabel is the Device's on-screen name.
-function deviceLabel(device: string): string {
-  return DEVICE_LABELS[device] ?? device;
 }
 
 // shownError is the last error code worth showing: only while the Device

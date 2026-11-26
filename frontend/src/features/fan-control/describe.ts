@@ -1,4 +1,5 @@
-import type { Band, FanControl } from "@/api/schema";
+import type { Band, FanControl, FanMode } from "@/api/schema";
+import { FAN_MODE_NAMES } from "@/lib/constants";
 import { celsius, formatClock } from "@/lib/format";
 
 // bandSentence says what Fan control does, in Auto or not.
@@ -18,8 +19,8 @@ export function fanSentence(label: string, on: boolean | null | undefined): stri
 }
 
 // settingsSummary is a setting in one line: "Auto, on above 30.0 °C, off below 27.0 °C".
-export function settingsSummary(modeName: string, band: Band): string {
-  return `${modeName}, on above ${celsius(band.upper)}, off below ${celsius(band.lower)}`;
+export function settingsSummary(s: { mode: FanMode; band: Band }): string {
+  return `${FAN_MODE_NAMES[s.mode]}, on above ${celsius(s.band.upper)}, off below ${celsius(s.band.lower)}`;
 }
 
 // gaugeLabel says what the gauge shows, for screen readers.

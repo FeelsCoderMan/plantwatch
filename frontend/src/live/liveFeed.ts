@@ -17,9 +17,8 @@ import { fetchLatestMeasurements, fetchMeasurementHistory } from "@/api/measurem
 import type { AuditEvent, Channel, DeviceHealth, FanControl, Measurement } from "@/api/schema";
 import { withEvents } from "@/live/events";
 import { withBackFill } from "@/live/devices";
-import { newestPerSeries } from "@/live/measurements";
 import { backoffDelay, type Backoff } from "@/live/backoff";
-import { uniqueSince } from "@/live/measurements";
+import { newestPerSeries, uniqueSince } from "@/live/measurements";
 
 // Connection is where the console stands with the live stream.
 export type Connection = "connecting" | "live" | "lost";

@@ -1,4 +1,4 @@
-import { DECIMALS } from "@/lib/constants";
+import { DECIMALS, DEVICE_LABELS } from "@/lib/constants";
 
 const clockFormat = new Intl.DateTimeFormat(undefined, {
   hour: "2-digit",
@@ -20,4 +20,9 @@ export function formatClock(moment: Date): string {
 // celsius writes a temperature as the console does everywhere: tenths, °C.
 export function celsius(t: number): string {
   return `${formatValue(t)} °C`;
+}
+
+// deviceLabel names a Device for people; unknown ones show their own name.
+export function deviceLabel(device: string): string {
+  return DEVICE_LABELS[device] ?? device;
 }

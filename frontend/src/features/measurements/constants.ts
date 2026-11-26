@@ -27,3 +27,6 @@ export const QUANTITY_LABELS: Readonly<Record<string, string>> = {
   temperature: "Temperature",
   humidity: "Humidity",
 };
+
+// indexOf's answer for "not in the list".
+export const NOT_FOUND = -1;

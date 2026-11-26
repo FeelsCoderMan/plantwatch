@@ -15,6 +15,10 @@ const features = readdirSync(new URL("./src/features", import.meta.url), { withF
   .filter((entry) => entry.isDirectory())
   .map((entry) => entry.name);
 
+// Imports inside src/ use the @/ alias, never a relative path (§11), so the
+// layer patterns above can't be bypassed.
+const RELATIVE_IMPORT = "Import with the @/ alias, never ./ or ../ (CODING_STANDARDS §11).";
+
 // layer forbids files from importing the listed top-level folders of src/.
 function layer(files, forbidden, why) {
   return {
@@ -23,7 +27,12 @@ function layer(files, forbidden, why) {
     rules: {
       "no-restricted-imports": [
         LAYER_RULE_LEVEL,
-        { patterns: [{ regex: `^@/(${forbidden.join("|")})(/|$)`, message: why }] },
+        {
+          patterns: [
+            { regex: `^@/(${forbidden.join("|")})(/|$)`, message: why },
+            { regex: "^\\.{1,2}/", message: RELATIVE_IMPORT },
+          ],
+        },
       ],
     },
   };
@@ -48,6 +57,7 @@ function featureRule(feature) {
               regex: "^@/(app|test)(/|$)",
               message: "A feature imports only lower layers, never app/ or tests.",
             },
+            { regex: "^\\.{1,2}/", message: RELATIVE_IMPORT },
           ],
         },
       ],
@@ -57,7 +67,7 @@ function featureRule(feature) {
 
 const layerRules = [
   layer(
-    ["src/lib/**", "src/constants.ts"],
+    ["src/lib/**"],
     ["api", "live", "features", "app", "components", "hooks", "test"],
     "lib/ is the bottom layer: it imports nothing else from src/.",
   ),
@@ -68,8 +78,8 @@ const layerRules = [
   ),
   layer(
     ["src/components/**", "src/hooks/**"],
-    ["live", "features", "app", "test"],
-    "Shared components and hooks import only lib/ and api/.",
+    ["api", "live", "features", "app", "test"],
+    "Shared components and hooks import only lib/ (and each other).",
   ),
   layer(
     ["src/live/**"],
@@ -77,6 +87,15 @@ const layerRules = [
     "live/ imports only lib/ and api/.",
   ),
   ...features.map(featureRule),
+  {
+    files: tests,
+    rules: {
+      "no-restricted-imports": [
+        LAYER_RULE_LEVEL,
+        { patterns: [{ regex: "^\\.{1,2}/", message: RELATIVE_IMPORT }] },
+      ],
+    },
+  },
   layer(["src/app/**", "src/main.tsx"], ["test"], "Production code never imports tests."),
 ];
 

@@ -8,9 +8,9 @@ import {
   statusChangedDetailsJson,
   type AuditEvent,
 } from "@/api/schema";
-import { DEVICE_LABELS, FAN_MODE_NAMES, STATUS_NAMES } from "@/lib/constants";
-import { celsius, formatValue } from "@/lib/format";
-import { EVENT_TEXT, EVENT_TYPES, SYSTEM_ACTOR } from "@/features/events/constants";
+import { FAN_MODE_NAMES } from "@/lib/constants";
+import { celsius, deviceLabel, formatValue } from "@/lib/format";
+import { EVENT_TEXT, EVENT_TYPES, STATUS_NAMES, SYSTEM_ACTOR } from "@/features/events/constants";
 
 // A described Event: the sentence, and whether it reports a problem.
 export type Described = { sentence: string; problem: boolean };
@@ -47,7 +47,7 @@ export function describeEvent(e: AuditEvent): Described {
   }
   const status = detailsOf(e, EVENT_TYPES.deviceStatusChanged, statusChangedDetailsJson);
   if (status) {
-    const device = DEVICE_LABELS[e.device] ?? e.device;
+    const device = deviceLabel(e.device);
     return {
       sentence: `${device} went ${STATUS_NAMES[status.to]}${statusReason(status)}`,
       problem: isOutage(status.to),
