@@ -48,9 +48,13 @@ sweep:
 ## test: run every test, backend and frontend
 test: backend-test frontend-test
 
+# The Docker the database tests start Postgres in: DOCKER_HOST if set, else
+# the active Docker context's endpoint (e.g. Docker Desktop's own socket).
+DOCKER_HOST ?= $(shell docker context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null)
+
 ## backend-test: Go tests with the race detector (database tests need Docker)
 backend-test:
-	cd backend && go test -race ./...
+	cd backend && DOCKER_HOST="$(DOCKER_HOST)" go test -race ./...
 
 ## frontend-test: Vitest in the pinned Node image
 frontend-test:
