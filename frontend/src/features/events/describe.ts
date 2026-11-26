@@ -1,4 +1,5 @@
 import { deviceErrorMessage, relayFailureReason } from "@/api/errorMessages";
+import type { z } from "zod";
 import {
   fanAutoSwitchedDetailsJson,
   fanControlChangedDetailsJson,
@@ -15,58 +16,65 @@ import { EVENT_TEXT, EVENT_TYPES, STATUS_NAMES, SYSTEM_ACTOR } from "@/features/
 // A described Event: the sentence, and whether it reports a problem.
 export type Described = { sentence: string; problem: boolean };
 
-// describeEvent puts an Event into words. A type, or details, this console
-// doesn't recognise is said as such, never shown raw.
-export function describeEvent(e: AuditEvent): Described {
-  const actor = actorName(e.actor);
-  const switched = detailsOf(e, EVENT_TYPES.relaySwitched, relaySwitchedDetailsJson);
-  if (switched) {
-    return { sentence: `${actor} turned ${switched.label} ${onOff(switched.on)}`, problem: false };
-  }
-  const failed = detailsOf(e, EVENT_TYPES.relaySwitchFailed, relaySwitchFailedDetailsJson);
-  if (failed) {
-    return {
-      sentence: `${actor} tried to turn ${failed.label} ${onOff(failed.wanted)}: ${relayFailureReason(failed.error_code)}.`,
-      problem: true,
-    };
-  }
-  const auto = detailsOf(e, EVENT_TYPES.fanAutoSwitched, fanAutoSwitchedDetailsJson);
-  if (auto) {
-    const crossed = auto.on ? "rose above" : "fell below";
-    return {
-      sentence: `${actor} turned ${auto.label} ${onOff(auto.on)}: ${celsius(auto.temperature)} ${crossed} ${celsius(auto.threshold)}`,
-      problem: false,
-    };
-  }
-  const changed = detailsOf(e, EVENT_TYPES.fanControlChanged, fanControlChangedDetailsJson);
-  if (changed) {
-    return {
-      sentence: `${actor} changed Fan control: ${changes(changed.from, changed.to)}`,
-      problem: false,
-    };
-  }
-  const status = detailsOf(e, EVENT_TYPES.deviceStatusChanged, statusChangedDetailsJson);
-  if (status) {
-    const device = deviceLabel(e.device);
-    return {
-      sentence: `${device} went ${STATUS_NAMES[status.to]}${statusReason(status)}`,
-      problem: isOutage(status.to),
-    };
-  }
-  return { sentence: EVENT_TEXT.unrecognised, problem: false };
+// EventType is an Event type this console puts into words.
+type EventType = (typeof EVENT_TYPES)[keyof typeof EVENT_TYPES];
+
+// Describer is how one Event type is put into words: its details' schema,
+// and the sentence once they check out.
+type Describer<D> = {
+  details: z.ZodType<D>;
+  describe: (e: AuditEvent, d: D, actor: string) => Described;
+};
+
+// describer pairs a details schema with its sentence, keeping their types tied.
+function describer<D>(details: z.ZodType<D>, describe: Describer<D>["describe"]): Describer<D> {
+  return { details, describe };
 }
 
-// detailsOf is e's details checked against schema, when e is of type.
-function detailsOf<T>(
-  e: AuditEvent,
-  type: string,
-  schema: { safeParse: (v: unknown) => { success: true; data: T } | { success: false } },
-): T | undefined {
-  if (e.type !== type) {
-    return undefined;
+// DESCRIBERS is one describer per Event type (a registry: the compiler fails
+// if an Event type has none). A new Event type is one entry here.
+export const DESCRIBERS = {
+  [EVENT_TYPES.relaySwitched]: describer(relaySwitchedDetailsJson, (_e, d, actor) => ({
+    sentence: `${actor} turned ${d.label} ${onOff(d.on)}`,
+    problem: false,
+  })),
+  [EVENT_TYPES.relaySwitchFailed]: describer(relaySwitchFailedDetailsJson, (_e, d, actor) => ({
+    sentence: `${actor} tried to turn ${d.label} ${onOff(d.wanted)}: ${relayFailureReason(d.error_code)}.`,
+    problem: true,
+  })),
+  [EVENT_TYPES.fanAutoSwitched]: describer(fanAutoSwitchedDetailsJson, (_e, d, actor) => ({
+    sentence: `${actor} turned ${d.label} ${onOff(d.on)}: ${celsius(d.temperature)} ${d.on ? "rose above" : "fell below"} ${celsius(d.threshold)}`,
+    problem: false,
+  })),
+  [EVENT_TYPES.fanControlChanged]: describer(fanControlChangedDetailsJson, (_e, d, actor) => ({
+    sentence: `${actor} changed Fan control: ${changes(d.from, d.to)}`,
+    problem: false,
+  })),
+  [EVENT_TYPES.deviceStatusChanged]: describer(statusChangedDetailsJson, (e, d) => ({
+    sentence: `${deviceLabel(e.device)} went ${STATUS_NAMES[d.to]}${statusReason(d)}`,
+    problem: isOutage(d.to),
+  })),
+} satisfies Record<EventType, object>; // every Event type has an entry; describer() types each one
+
+// describeEvent puts an Event into words with its type's describer. A type,
+// or details, this console doesn't recognise is said as such, never shown raw.
+export function describeEvent(e: AuditEvent): Described {
+  if (!isDescribed(e.type)) {
+    return unrecognised();
   }
-  const parsed = schema.safeParse(e.details);
-  return parsed.success ? parsed.data : undefined;
+  const { details, describe } = DESCRIBERS[e.type] as Describer<unknown>;
+  const parsed = details.safeParse(e.details);
+  return parsed.success ? describe(e, parsed.data, actorName(e.actor)) : unrecognised();
+}
+
+// isDescribed reports whether type has a describer.
+function isDescribed(type: string): type is EventType {
+  return Object.hasOwn(DESCRIBERS, type);
+}
+
+// unrecognised is what an Event this console can't put into words says.
+function unrecognised(): Described {
+  return { sentence: EVENT_TEXT.unrecognised, problem: false };
 }
 
 // changes lists what a Fan control change changed: Mode, Band, or both.
