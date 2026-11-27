@@ -1,6 +1,7 @@
-// Package postgres is the infrastructure around PostgreSQL through GORM: the
-// connection to the device database and one repository per table
-// (Measurements, Users, Events, Fan control settings).
+// Package postgres is the infrastructure around PostgreSQL through GORM: it
+// connects to the device database (retrying until it answers), pings and
+// closes it, and runs its migrations. It holds no queries: those are the
+// repository package's (ADR 0012).
 package postgres
 
 import (
@@ -89,7 +90,7 @@ func (db *DB) Ping(ctx context.Context) error {
 	return nil
 }
 
-// Gorm returns the underlying GORM handle (used by the migration runner).
+// Gorm returns the underlying GORM handle, for the repositories.
 func (db *DB) Gorm() *gorm.DB { return db.gorm }
 
 // MigrateUp applies every pending migration (see migrations.Up).

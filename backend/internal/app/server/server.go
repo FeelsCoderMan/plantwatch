@@ -16,6 +16,7 @@ import (
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/infrastructure/postgres"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/httpserver"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/repository"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/service/fancontrol"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/service/journal"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/service/polling"
@@ -59,7 +60,7 @@ func assemble(ctx context.Context, cfg config.Server, db *postgres.DB, log *logg
 	live := httpapi.NewLivePublisher(hub, cfg.RelayLabels)
 	observed := metrics.New(polledDevices, cfg.RelayLabels, hub.Subscribers)
 	published := fanOut{live, observed} // who hears every publication
-	eventLog := journal.New(postgres.NewEvents(db), published, eventQueueSize, log, journal.WithDropObserver(observed))
+	eventLog := journal.New(repository.NewEvents(db), published, eventQueueSize, log, journal.WithDropObserver(observed))
 	board := polling.NewStatusBoard(polledDevices, published, eventLog, log, polling.WithObserver(observed))
 	relayCard := polling.NewRelayCard(polling.RelayCardDeps{
 		Client:    modbusclient.NewRelayCard(endpoint(cfg.Modbus, cfg.Modbus.RelayCard)),

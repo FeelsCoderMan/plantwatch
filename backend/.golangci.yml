@@ -34,6 +34,15 @@ linters:
             - $gostd
             - github.com/FeelsCoderMan/plantwatch/backend/internal/domain
             - github.com/FeelsCoderMan/plantwatch/backend/internal/pkg
+        repository:
+          list-mode: strict
+          files: ["**/internal/repository/**", "!$test"]
+          allow:
+            - $gostd
+            - github.com/FeelsCoderMan/plantwatch/backend/internal/domain
+            - github.com/FeelsCoderMan/plantwatch/backend/internal/pkg
+            - github.com/FeelsCoderMan/plantwatch/backend/internal/infrastructure/postgres
+            - gorm.io
         adapter:
           list-mode: lax
           files: ["**/internal/adapter/**", "!$test"]
@@ -50,22 +59,22 @@ linters:
               desc: "the Simulator is a separate application"
             - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/infrastructure"
               desc: "an adapter reaches outside systems itself; infrastructure is only set up by app"
-        infrastructure:
-          list-mode: lax
-          files: ["**/internal/infrastructure/**", "!$test"]
-          deny:
-            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/service"
-              desc: "infrastructure only runs and sets up; it never calls a service"
-            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/transport"
-              desc: "infrastructure never reaches the transport layer"
-            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/app"
-              desc: "only cmd imports app"
-            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/config"
-              desc: "infrastructure takes its own small options; app translates config into them"
-            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/simulator"
-              desc: "the Simulator is a separate application"
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/repository"
+              desc: "an adapter never reaches the database repositories"
             - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/adapter"
-              desc: "infrastructure only runs and sets up; it never calls an adapter"
+              desc: "each adapter wraps one outside system on its own; app combines them"
+        infrastructure:
+          # Only what runs and sets up a technology: the toolkit, its own
+          # packages and its one library; never the plant, nor anything that calls it.
+          list-mode: strict
+          files: ["**/internal/infrastructure/**", "!$test"]
+          allow:
+            - $gostd
+            - github.com/FeelsCoderMan/plantwatch/backend/internal/pkg
+            - github.com/FeelsCoderMan/plantwatch/backend/internal/infrastructure
+            - gorm.io
+            - github.com/jackc/pgx
+            - github.com/go-gormigrate
         transport:
           list-mode: lax
           files: ["**/internal/transport/**", "!$test"]
@@ -80,6 +89,8 @@ linters:
               desc: "transport takes plain values, not config"
             - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/simulator"
               desc: "the Simulator is a separate application"
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/repository"
+              desc: "transport reaches repositories only through interfaces it declares"
         pkg:
           list-mode: lax
           files: ["**/internal/pkg/**", "!$test"]
@@ -100,6 +111,8 @@ linters:
               desc: "the toolkit knows nothing about the plant"
             - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/simulator"
               desc: "the toolkit knows nothing about the plant"
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/repository"
+              desc: "the toolkit knows nothing about the plant"
         config:
           list-mode: lax
           files: ["**/internal/config/**", "!$test"]
@@ -116,6 +129,8 @@ linters:
               desc: "only cmd imports app"
             - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/simulator"
               desc: "config only parses settings"
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/repository"
+              desc: "app hands repositories what they need"
         simulator:
           list-mode: lax
           files: ["**/internal/simulator/**", "!$test"]
@@ -132,6 +147,8 @@ linters:
               desc: "only cmd imports app"
             - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/config"
               desc: "the modbussim app hands the Simulator plain values"
+            - pkg: "github.com/FeelsCoderMan/plantwatch/backend/internal/repository"
+              desc: "the Simulator is stand-in hardware: domain and pkg only"
         cmd-server:
           list-mode: strict
           files: ["**/cmd/server/**", "!$test"]
@@ -192,14 +209,18 @@ linters:
               desc: "HTTP routing is the transport layer's"
             - pkg: "github.com/coder/websocket"
               desc: "WebSockets are the transport layer's"
-        gorm-only-in-postgres:
+        gorm-only-in-postgres-and-repository:
+          list-mode: lax
+          files: ["$all", "!$test", "!**/internal/infrastructure/postgres/**", "!**/internal/repository/**"]
+          deny:
+            - pkg: "gorm.io"
+              desc: "the database is infrastructure/postgres's (connection, migrations) and repository's (queries)"
+        database-driver-and-migrations-only-in-postgres:
           list-mode: lax
           files: ["$all", "!$test", "!**/internal/infrastructure/postgres/**"]
           deny:
-            - pkg: "gorm.io"
-              desc: "the database is infrastructure/postgres's"
             - pkg: "github.com/jackc/pgx"
-              desc: "the database is infrastructure/postgres's"
+              desc: "the database driver is infrastructure/postgres's"
             - pkg: "github.com/go-gormigrate"
               desc: "migrations are infrastructure/postgres/migrations'"
         modbus-only-in-modbusclient-and-simulator:

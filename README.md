@@ -50,20 +50,22 @@ The identity service signs every session token with a private key only it holds;
 | `api/` | HTTP only: the sign-in endpoints, cookies, the Origin check, the error shape. Imports `access`, never the reverse |
 | `config/` | Settings (from the environment only), routing, request logging, the key generator: the composition root |
 
-**Backend layers** (`backend/internal`). The folder says what role a package has; the package name says which part of the plant, or which technology, it covers.
+**Backend layers** (`backend/internal`). The folder says what role a package has; the package name says which part of the plant, or which technology, it covers. In handler → service → repository terms: handlers are `transport/httpapi`, services are `service/`, repositories are `repository/` (ADR 0012).
 
 | Layer | Holds | Examples |
 |---|---|---|
 | `domain/` | The plant's types and rules; standard library only, no I/O | `device` (status, health, backoff), `measurement`, `registers` (the register map), `access` (the Capability catalog, a session's Identity), `audit` (Events), `control` (the hysteresis rule) |
 | `service/` | Use cases: orchestration, goroutines, queues. Each declares the interfaces it needs | `polling` (one `Loop` for every Device), `ingest`, `journal`, `fancontrol` (sign-in lives in the identity service) |
-| `infra/` | One wrapper per technology, satisfying those interfaces | `postgres` (GORM), `modbusclient`, `tokens` (checks RS256 session tokens; can't issue one), `metrics`, `promquery` (Prometheus) |
+| `repository/` | One repository per database table (GORM), satisfying those interfaces | `Measurements`, `Events`, `FanControl` |
+| `adapter/` | One wrapper per outside system a service or handler calls | `modbusclient`, `tokens` (checks RS256 session tokens; can't issue one), `metrics`, `promquery` (Prometheus) |
+| `infrastructure/` | Only what runs and sets up a technology | `postgres` (connect with retry, ping, close, `migrations/`) |
 | `transport/` | How the outside world calls in; no business rules | `httpapi` (gin routes, middleware, WebSocket), `livehub` (fan-out to consoles) |
-| `app/` | One package per binary: builds infra, hands it to the services and transport, runs them | `server`, `modbussim`, `migrate` |
+| `app/` | One package per binary: sets up infrastructure, builds repositories and adapters, hands them to the services and transport, runs them | `server`, `modbussim`, `migrate` |
 | `pkg/` | The plant-agnostic toolkit used across the project | `logger`, `env`, `apperror`, `httperror`, `httpserver` |
 | `config/` | Environment → typed settings for each binary; imported only by `cmd` and `app` | |
 | `simulator/` | The stand-in hardware: a separate application, outside the plant's layers | the Devices' models, Modbus servers, fault proxy, admin API |
 
-`cmd/<binary>/main.go` only handles signals, loads config and calls its app. Imports point one way: `pkg ← domain ← service ← transport ← app ← cmd`, with infra beside the services and wired in by `app`. **golangci-lint (`depguard`) fails the build** on an import in any other direction. It also fails on a third-party library used outside the layer that wraps it: gin only in `transport`, GORM only in `infra/postgres`, the Modbus library only in `infra/modbusclient` and the Simulator, and so on.
+`cmd/<binary>/main.go` only handles signals, loads config and calls its app. Imports point one way: `pkg ← domain ← service ← transport ← app ← cmd`, with repository, adapter and infrastructure beside the services and wired in by `app`. **golangci-lint (`depguard`) fails the build** on an import in any other direction. It also fails on a third-party library used outside the layer that wraps it: gin only in `transport`, GORM only in `infrastructure/postgres` and `repository`, the Modbus library only in `adapter/modbusclient` and the Simulator, and so on.
 
 **Frontend layers** (`frontend/src`), enforced by ESLint the same way: `lib ← api ← live ← features ← app`.
 

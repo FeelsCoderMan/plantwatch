@@ -15,25 +15,6 @@ const (
 	connectRetryMax = 5 * time.Second
 	// pgxDriverName is the database/sql driver registered by pgx's stdlib package.
 	pgxDriverName = "pgx"
-	// measurementsTable holds one row per Measurement.
-	measurementsTable = "measurements"
-	// eventsTable holds the Event log.
-	eventsTable = "events"
-	// fanControlsTable holds Fan control's saved settings, one row per rule.
-	fanControlsTable = "fan_controls"
-)
-
-// Column names of eventsTable, for GORM's query builder.
-const (
-	columnID = "id" // the Event's row ID, a tiebreak for equal times
-	columnAt = "at" // when the Event happened
-)
-
-// Column names of measurementsTable, for GORM's query builder.
-const (
-	columnDevice     = "device"
-	columnQuantity   = "quantity"
-	columnMeasuredAt = "measured_at"
 )
 
 // Log events.

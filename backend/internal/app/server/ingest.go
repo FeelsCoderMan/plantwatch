@@ -7,8 +7,8 @@ import (
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/adapter/modbusclient"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/config"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/measurement"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infrastructure/postgres"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/repository"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/service/ingest"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/service/polling"
 )
@@ -39,7 +39,7 @@ func startIngest(ctx context.Context, modbus config.Modbus, p serverParts, log *
 
 	var writers sync.WaitGroup
 	writers.Go(func() {
-		ingest.NewRecorder(postgres.NewMeasurements(p.db), p.published, log).Run(ctx, batches)
+		ingest.NewRecorder(repository.NewMeasurements(p.db), p.published, log).Run(ctx, batches)
 	})
 	writers.Go(func() { p.journal.Run(ctx) }) // drains its queue once ctx is cancelled
 

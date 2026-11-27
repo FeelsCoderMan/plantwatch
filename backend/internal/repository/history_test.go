@@ -1,4 +1,4 @@
-package postgres_test
+package repository_test
 
 import (
 	"context"
@@ -9,8 +9,8 @@ import (
 
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/device"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/measurement"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infrastructure/postgres"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/infrastructure/postgres/migrations"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/repository"
 )
 
 func TestMeasurements_History(t *testing.T) {
@@ -49,7 +49,7 @@ func TestMeasurements_History(t *testing.T) {
 
 	db := connect(t)
 	mustMigrate(t, migrations.Up, db)
-	repo := postgres.NewMeasurements(db)
+	repo := repository.NewMeasurements(db)
 	for _, b := range recorded {
 		if err := repo.Record(context.Background(), b); err != nil {
 			t.Fatalf("record: %v", err)

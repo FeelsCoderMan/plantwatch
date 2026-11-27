@@ -1,4 +1,4 @@
-package postgres_test
+package repository_test
 
 import "time"
 

@@ -4,6 +4,7 @@ import (
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/adapter/metrics"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/adapter/promquery"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/infrastructure/postgres"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/repository"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/service/fancontrol"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/service/journal"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/service/polling"
@@ -36,7 +37,7 @@ func handlerGroups(p serverParts, verifier httpapi.SessionVerifier) []httpapi.Ha
 	return []httpapi.HandlerGroup{
 		httpapi.NewHealth(p.db),
 		httpapi.NewMetrics(p.metrics),
-		httpapi.NewMeasurements(postgres.NewMeasurements(p.db), access),
+		httpapi.NewMeasurements(repository.NewMeasurements(p.db), access),
 		httpapi.NewDevices(p.board, access),
 		httpapi.NewRelays(httpapi.RelaysDeps{
 			Switcher: p.relayCard,
@@ -48,7 +49,7 @@ func handlerGroups(p serverParts, verifier httpapi.SessionVerifier) []httpapi.Ha
 		}),
 		httpapi.NewFanControl(p.fanSettings, access),
 		httpapi.NewPollSuccess(p.prometheus, polledDevices, access),
-		httpapi.NewEvents(postgres.NewEvents(p.db), access),
+		httpapi.NewEvents(repository.NewEvents(p.db), access),
 		httpapi.NewLive(p.hub, access),
 	}
 }

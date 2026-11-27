@@ -10,6 +10,7 @@ import (
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/device"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/infrastructure/postgres"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/repository"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/service/fancontrol"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/service/journal"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/service/polling"
@@ -22,7 +23,7 @@ import (
 func startFanControl(ctx context.Context, db *postgres.DB, fan control.Fan, relayCard *polling.RelayCard, board *polling.StatusBoard,
 	journal *journal.Journal, live *httpapi.LivePublisher, log *logger.Logger,
 ) (*fancontrol.Controller, *fancontrol.Service, error) {
-	settings := postgres.NewFanControl(db)
+	settings := repository.NewFanControl(db)
 	saved, err := settings.Load(ctx, control.RuleFan1, control.DefaultSettings)
 	if err != nil {
 		return nil, nil, fmt.Errorf("load fan control: %w", err)

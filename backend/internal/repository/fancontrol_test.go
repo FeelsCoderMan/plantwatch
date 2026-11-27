@@ -1,4 +1,4 @@
-package postgres_test
+package repository_test
 
 import (
 	"errors"
@@ -8,7 +8,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/control"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infrastructure/postgres"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/repository"
 )
 
 func TestFanControlSettings(t *testing.T) {
@@ -64,13 +64,13 @@ func TestFanControlSettings(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			emptyDatabase(t, db)
 			for _, s := range tc.saves {
-				_, err := postgres.NewFanControl(db).Save(t.Context(), control.RuleFan1, s.settings, s.basedOn, s.actor, s.at)
+				_, err := repository.NewFanControl(db).Save(t.Context(), control.RuleFan1, s.settings, s.basedOn, s.actor, s.at)
 				if !errors.Is(err, s.wantErr) {
 					t.Fatalf("save err = %v, want %v", err, s.wantErr)
 				}
 			}
 
-			got, err := postgres.NewFanControl(db).Load(t.Context(), control.RuleFan1, defaults) // a new store: as after a restart
+			got, err := repository.NewFanControl(db).Load(t.Context(), control.RuleFan1, defaults) // a new store: as after a restart
 			if err != nil {
 				t.Fatalf("load: %v", err)
 			}

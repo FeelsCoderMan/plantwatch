@@ -1,4 +1,4 @@
-package postgres_test
+package repository_test
 
 import (
 	"context"
@@ -11,7 +11,7 @@ import (
 
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/audit"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/device"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infrastructure/postgres"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/repository"
 )
 
 func TestEvents(t *testing.T) {
@@ -60,7 +60,7 @@ func TestEvents(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
 			emptyDatabase(t, db)
-			events := postgres.NewEvents(db)
+			events := repository.NewEvents(db)
 			for _, e := range tc.appended {
 				if _, err := events.Append(ctx, e); err != nil {
 					t.Fatalf("append: %v", err)

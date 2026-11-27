@@ -1,4 +1,4 @@
-package postgres
+package repository
 
 import (
 	"context"
@@ -10,31 +10,32 @@ import (
 
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/audit"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/device"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/infrastructure/postgres"
 )
 
 // Events reads and writes the Event log.
 type Events struct {
-	db *DB
+	db *postgres.DB
 }
 
 // NewEvents returns the Event log on db.
-func NewEvents(db *DB) *Events {
+func NewEvents(db *postgres.DB) *Events {
 	return &Events{db: db}
 }
 
 // Append records e and returns it with its ID.
-func (s *Events) Append(ctx context.Context, e audit.Event) (audit.Event, error) {
+func (ev *Events) Append(ctx context.Context, e audit.Event) (audit.Event, error) {
 	row := toEventRow(e)
-	if err := s.db.gorm.WithContext(ctx).Create(&row).Error; err != nil {
+	if err := session(ctx, ev.db).Create(&row).Error; err != nil {
 		return audit.Event{}, fmt.Errorf("append event: %w", err)
 	}
 	return row.toEvent(), nil
 }
 
 // Recent returns up to limit Events, newest first; never nil.
-func (s *Events) Recent(ctx context.Context, limit int) ([]audit.Event, error) {
+func (ev *Events) Recent(ctx context.Context, limit int) ([]audit.Event, error) {
 	var rows []eventRow
-	err := s.db.gorm.WithContext(ctx).
+	err := session(ctx, ev.db).
 		Order(clause.OrderBy{Columns: []clause.OrderByColumn{
 			{Column: clause.Column{Name: columnAt}, Desc: true},
 			{Column: clause.Column{Name: columnID}, Desc: true},
@@ -45,8 +46,8 @@ func (s *Events) Recent(ctx context.Context, limit int) ([]audit.Event, error) {
 		return nil, fmt.Errorf("recent events: %w", err)
 	}
 	out := make([]audit.Event, len(rows))
-	for i, r := range rows {
-		out[i] = r.toEvent()
+	for i, row := range rows {
+		out[i] = row.toEvent()
 	}
 	return out, nil
 }

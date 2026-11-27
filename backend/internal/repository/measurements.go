@@ -1,4 +1,4 @@
-package postgres
+package repository
 
 import (
 	"context"
@@ -9,15 +9,16 @@ import (
 
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/device"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/measurement"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/infrastructure/postgres"
 )
 
 // Measurements stores and reads Measurements.
 type Measurements struct {
-	db *DB
+	db *postgres.DB
 }
 
 // NewMeasurements returns the Measurement repository on db.
-func NewMeasurements(db *DB) *Measurements {
+func NewMeasurements(db *postgres.DB) *Measurements {
 	return &Measurements{db: db}
 }
 
@@ -25,9 +26,9 @@ func NewMeasurements(db *DB) *Measurements {
 func (m *Measurements) Record(ctx context.Context, batch []measurement.Measurement) error {
 	rows := make([]measurementRow, len(batch))
 	for i, mm := range batch {
-		rows[i] = toRow(mm)
+		rows[i] = toMeasurementRow(mm)
 	}
-	if err := m.db.gorm.WithContext(ctx).Create(&rows).Error; err != nil {
+	if err := session(ctx, m.db).Create(&rows).Error; err != nil {
 		return fmt.Errorf("record measurements: %w", err)
 	}
 	return nil
@@ -56,7 +57,7 @@ func (m *Measurements) Latest(ctx context.Context) ([]measurement.Measurement, e
 // taken at the same instant come in Quantity order. Empty, not nil, when none.
 func (m *Measurements) History(ctx context.Context, q measurement.HistoryQuery) ([]measurement.Measurement, error) {
 	var rows []measurementRow
-	err := m.db.gorm.WithContext(ctx).
+	err := session(ctx, m.db).
 		Where(&measurementRow{Device: string(q.Device), Quantity: string(q.Quantity)}). // empty fields are skipped
 		Where(clause.Gte{Column: clause.Column{Name: columnMeasuredAt}, Value: q.From}).
 		Where(clause.Lt{Column: clause.Column{Name: columnMeasuredAt}, Value: q.To}).
@@ -78,7 +79,7 @@ func (m *Measurements) History(ctx context.Context, q measurement.HistoryQuery) 
 // pairs lists every Device/Quantity combination that has Measurements.
 func (m *Measurements) pairs(ctx context.Context) ([]measurementRow, error) {
 	var pairs []measurementRow
-	if err := m.db.gorm.WithContext(ctx).Model(&measurementRow{}).Distinct(columnDevice, columnQuantity).Find(&pairs).Error; err != nil {
+	if err := session(ctx, m.db).Model(&measurementRow{}).Distinct(columnDevice, columnQuantity).Find(&pairs).Error; err != nil {
 		return nil, fmt.Errorf("list measurement pairs: %w", err)
 	}
 	return pairs, nil
@@ -87,7 +88,7 @@ func (m *Measurements) pairs(ctx context.Context) ([]measurementRow, error) {
 // newest returns the most recent row for pair's Device and Quantity.
 func (m *Measurements) newest(ctx context.Context, pair measurementRow) (measurementRow, error) {
 	var row measurementRow
-	err := m.db.gorm.WithContext(ctx).
+	err := session(ctx, m.db).
 		Where(&measurementRow{Device: pair.Device, Quantity: pair.Quantity}).
 		Order(clause.OrderByColumn{Column: clause.Column{Name: columnMeasuredAt}, Desc: true}).
 		Take(&row).Error
@@ -110,7 +111,7 @@ type measurementRow struct {
 // TableName is the table measurementRow maps to.
 func (measurementRow) TableName() string { return measurementsTable }
 
-func toRow(m measurement.Measurement) measurementRow {
+func toMeasurementRow(m measurement.Measurement) measurementRow {
 	return measurementRow{Device: string(m.Device), Quantity: string(m.Quantity), Value: m.Value, MeasuredAt: m.MeasuredAt}
 }
 

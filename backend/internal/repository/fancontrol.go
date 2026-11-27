@@ -1,4 +1,4 @@
-package postgres
+package repository
 
 import (
 	"context"
@@ -10,22 +10,23 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/control"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/infrastructure/postgres"
 )
 
 // FanControl reads and writes Fan control's saved settings.
 type FanControl struct {
-	db *DB
+	db *postgres.DB
 }
 
 // NewFanControl returns Fan control's settings on db.
-func NewFanControl(db *DB) *FanControl {
+func NewFanControl(db *postgres.DB) *FanControl {
 	return &FanControl{db: db}
 }
 
 // Load returns rule's saved settings, or defaults (version 0) if never saved.
-func (s *FanControl) Load(ctx context.Context, rule string, defaults control.Settings) (control.Saved, error) {
+func (fc *FanControl) Load(ctx context.Context, rule string, defaults control.Settings) (control.Saved, error) {
 	var row fanControlRow
-	err := s.db.gorm.WithContext(ctx).Where(&fanControlRow{RuleID: rule}).Take(&row).Error
+	err := session(ctx, fc.db).Where(&fanControlRow{RuleID: rule}).Take(&row).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return control.Saved{Settings: defaults}, nil
 	}
@@ -38,9 +39,9 @@ func (s *FanControl) Load(ctx context.Context, rule string, defaults control.Set
 // Save stores settings for rule as the version after basedOn, the version
 // its editor started from. If the stored version isn't basedOn (someone
 // saved meanwhile) nothing changes and the error is ErrSettingsChanged.
-func (s *FanControl) Save(ctx context.Context, rule string, settings control.Settings, basedOn int, actor string, at time.Time) (control.Saved, error) {
+func (fc *FanControl) Save(ctx context.Context, rule string, settings control.Settings, basedOn int, actor string, at time.Time) (control.Saved, error) {
 	row := toFanControlRow(rule, control.Saved{Settings: settings, Version: basedOn + 1, UpdatedBy: actor, UpdatedAt: at})
-	saved, err := s.write(ctx, row, basedOn)
+	saved, err := fc.write(ctx, row, basedOn)
 	if err != nil {
 		return control.Saved{}, fmt.Errorf("save fan control: %w", err)
 	}
@@ -52,8 +53,8 @@ func (s *FanControl) Save(ctx context.Context, rule string, settings control.Set
 
 // write inserts the first version, or updates the row still at basedOn;
 // it reports whether a row was written.
-func (s *FanControl) write(ctx context.Context, row fanControlRow, basedOn int) (bool, error) {
-	db := s.db.gorm.WithContext(ctx)
+func (fc *FanControl) write(ctx context.Context, row fanControlRow, basedOn int) (bool, error) {
+	db := session(ctx, fc.db)
 	var result *gorm.DB
 	if isFirstSave(basedOn) {
 		result = db.Clauses(clause.OnConflict{DoNothing: true}).Create(&row)
