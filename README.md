@@ -263,7 +263,7 @@ Each Device's public port is a **fault-injecting TCP proxy** in front of its Mod
 |---|---|---|
 | `none` | Passes everything through | — |
 | `drop` | Closes the connection instead of answering | `connection_failed` |
-| `delay` | Holds each response back by `delay_ms` (default 2000, allowed 1–60000) | `timeout` once it exceeds the 500 ms request timeout; a short delay is just a slow Device |
+| `delay` | Holds each response back by `delay_ms` (required, 1–60000; there is no default) | `timeout` once it exceeds the 500 ms request timeout; a short delay is just a slow Device |
 | `corrupt` | Breaks each response's function code, so the frame is detectably malformed (Modbus TCP has no checksum, so altered data bytes would read as plausible wrong values) | `malformed_response` |
 
 ```sh
@@ -289,7 +289,7 @@ curl -s 127.0.0.1:8081/devices/sensor/temperature               # how it's drive
 
 `make sweep` first settles at 25 °C, so a fan left on turns off before the sweep starts; from its "the sweep starts now" line on, the Events tab shows exactly one switch on and one off. `PUT /devices/sensor/temperature` takes `{"mode":"hold","value":31}`, `{"mode":"ramp","to":25,"per_second":0.5}` or `{"mode":"walk"}`. Temperatures must lie in 18–35 °C (`out_of_range`), a rate in (0, 5] °C/s (`invalid_rate`).
 
-The admin API follows the same response rules as the backend: the Fault as `{"mode":"delay","delay_ms":2000}` on success; on a `400`, error codes `required` / `invalid_mode` (field `mode`), `invalid_delay` (field `delay_ms`: out of range, or given for a mode that doesn't delay) or `invalid_json`; `404` for an unknown Device.
+The admin API follows the same response rules as the backend: the Fault as `{"mode":"delay","delay_ms":300}` on success; on a `400`, error codes `required` / `invalid_mode` (field `mode`), `required` (field `delay_ms`: delay mode without it) / `invalid_delay` (field `delay_ms`: out of range, or given for a mode that doesn't delay) or `invalid_json`; `404` for an unknown Device.
 
 ## Metrics and Grafana
 

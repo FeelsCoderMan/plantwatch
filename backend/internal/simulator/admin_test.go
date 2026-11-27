@@ -30,11 +30,11 @@ func TestAdminFaults(t *testing.T) {
 			wantStatus: http.StatusOK, wantBody: `{"mode":"delay","delay_ms":300}`,
 			wantFault: simulator.Fault{Mode: simulator.FaultDelay, Delay: 300 * time.Millisecond},
 		},
-		"sets a delay, 2 s unless told otherwise": {
+		"a delay without its length": {
 			start:  simulator.Fault{Mode: simulator.FaultNone},
 			method: http.MethodPut, path: "/devices/sensor/fault", body: `{"mode":"delay"}`,
-			wantStatus: http.StatusOK, wantBody: `{"mode":"delay","delay_ms":2000}`,
-			wantFault: simulator.Fault{Mode: simulator.FaultDelay, Delay: 2 * time.Second},
+			wantStatus: http.StatusBadRequest, wantBody: `{"field":"delay_ms","error_code":"required"}`,
+			wantFault: simulator.Fault{Mode: simulator.FaultNone},
 		},
 		"sets a delay of a given length": {
 			start:  simulator.Fault{Mode: simulator.FaultNone},

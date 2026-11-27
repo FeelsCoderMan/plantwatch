@@ -105,29 +105,34 @@ func modeProblem(mode FaultMode) *apperror.Problem {
 	}
 }
 
-// delayProblem says what is wrong with delay_ms, if anything: it is only for
-// delay mode, and must be within [minDelay, maxDelay].
+// delayProblem says what is wrong with delay_ms, if anything: delay mode
+// needs it (there is no default), no other mode takes it, and it must be
+// within [minDelay, maxDelay].
 func delayProblem(req faultRequest) *apperror.Problem {
-	if req.DelayMs == nil {
+	switch {
+	case isDelayMissing(req):
+		return &apperror.Problem{Field: fieldDelayMs, Code: codeRequired}
+	case req.DelayMs == nil:
+		return nil
+	case req.Mode != FaultDelay || !isValidDelay(*req.DelayMs):
+		return &apperror.Problem{Field: fieldDelayMs, Code: codeInvalidDelay}
+	default:
 		return nil
 	}
-	if req.Mode != FaultDelay || !isValidDelay(*req.DelayMs) {
-		return &apperror.Problem{Field: fieldDelayMs, Code: codeInvalidDelay}
-	}
-	return nil
 }
 
-// delayOf is the delay a valid request asks for: its delay_ms, else the
-// default in delay mode, else none.
+// isDelayMissing reports whether delay mode was asked for without its length.
+func isDelayMissing(req faultRequest) bool {
+	return req.Mode == FaultDelay && req.DelayMs == nil
+}
+
+// delayOf is the delay a valid request asks for: its delay_ms in delay mode,
+// else none.
 func delayOf(req faultRequest) time.Duration {
-	switch {
-	case req.Mode != FaultDelay:
+	if req.Mode != FaultDelay {
 		return 0
-	case req.DelayMs == nil:
-		return defaultDelay
-	default:
-		return time.Duration(*req.DelayMs) * time.Millisecond
 	}
+	return time.Duration(*req.DelayMs) * time.Millisecond
 }
 
 // isKnownMode reports whether mode is one of the Fault modes.

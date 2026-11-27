@@ -45,11 +45,10 @@ const (
 	corruptFunctionCode = 0x00 // not a Modbus function code: clients reject the frame
 )
 
-// Delay mode limits: the default, and the range the admin API accepts.
+// Delay mode limits: the range the admin API accepts (delay_ms is required in delay mode).
 const (
-	defaultDelay = 2 * time.Second  // longer than the backend's 500 ms request timeout
-	minDelay     = time.Millisecond // shorter means nothing
-	maxDelay     = 60 * time.Second // longer would only look like a hang
+	minDelay = time.Millisecond // shorter means nothing
+	maxDelay = 60 * time.Second // longer would only look like a hang
 )
 
 // maxRampRate is the fastest a temperature ramp may move, °C per second:
