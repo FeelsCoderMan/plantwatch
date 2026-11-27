@@ -1,4 +1,4 @@
-# Loads every dashboard JSON in grafana/dashboards/ (mounted read-only).
+# Loads every dashboard JSON in backend/infrastructure/grafana/dashboards/ (mounted read-only).
 apiVersion: 1
 providers:
   - name: plant

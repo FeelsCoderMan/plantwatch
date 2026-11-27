@@ -3,7 +3,7 @@ package metrics_test
 import "regexp"
 
 // dashboardFile is the provisioned Grafana dashboard (Mandatory 3: importable JSON).
-const dashboardFile = "../../../../grafana/dashboards/plant-overview.json"
+const dashboardFile = "../../../infrastructure/grafana/dashboards/plant-overview.json"
 
 // datasourceVar is the dashboard variable every panel takes its Prometheus from.
 const datasourceVar = "datasource"
