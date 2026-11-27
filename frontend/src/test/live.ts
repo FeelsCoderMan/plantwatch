@@ -16,6 +16,7 @@ export type LiveServer = {
   dropAll: () => void; // close every connection, as a restarting backend would
   expireSessions: () => void; // close every connection as the backend does when a session expires
   refuse: (refusing: boolean) => void; // close new connections at once
+  connections: () => number; // how many times a console has connected
 };
 
 // serveLive installs the fake WebSocket endpoint; consoles connect normally.
@@ -23,8 +24,10 @@ export function serveLive(): LiveServer {
   const link = ws.link(liveUrl().href);
   let refusing = false;
   let onConnect: string | undefined;
+  let connected = 0;
   server.use(
     link.addEventListener("connection", ({ client }) => {
+      connected++;
       if (refusing) {
         client.close(CLOSE_GOING_AWAY);
         return;
@@ -73,6 +76,7 @@ export function serveLive(): LiveServer {
     refuse: (on) => {
       refusing = on;
     },
+    connections: () => connected,
   };
 }
 

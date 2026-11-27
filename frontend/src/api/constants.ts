@@ -7,10 +7,16 @@ export const MEASUREMENT_HISTORY_PATH = "/api/measurements";
 // Where live updates are pushed: a WebSocket, same origin (nginx proxies it).
 export const LIVE_PATH = "/api/ws";
 
-// The session endpoints: sign in, sign out, and "who is signed in".
+// The session endpoints, served by the identity service: sign in, sign out,
+// "who is signed in", and refreshing the session's short-lived access token.
 export const LOGIN_PATH = "/api/auth/login";
 export const LOGOUT_PATH = "/api/auth/logout";
 export const ME_PATH = "/api/auth/me";
+export const REFRESH_PATH = "/api/auth/refresh";
+
+// Every session endpoint's path starts with this: a 401 from one of them is
+// the answer itself, never a reason to refresh and retry.
+export const AUTH_PATH_PREFIX = "/api/auth/";
 
 // The relay card's Channels, and switching one (POST {RELAYS_PATH}/{channel}).
 export const RELAYS_PATH = "/api/relays";

@@ -11,8 +11,10 @@ import { withDevice } from "@/live/devices";
 import { withEvents } from "@/live/events";
 import { newestPerSeries, uniqueSince } from "@/live/measurements";
 
-// Connection is where the console stands with the live stream.
-export type Connection = "connecting" | "live" | "lost";
+// Connection is where the console stands with the live stream; notAllowed:
+// the session lacks a Capability the stream needs, so no connection is
+// attempted (the stream isn't filtered per Capability yet).
+export type Connection = "connecting" | "live" | "lost" | "notAllowed";
 
 // LiveState is everything the console shows about the Devices. It survives
 // disconnects: values stay on screen and go Stale by age.

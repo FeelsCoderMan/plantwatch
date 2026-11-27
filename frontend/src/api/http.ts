@@ -1,6 +1,11 @@
 import type { z } from "zod";
-import { GATEWAY_STATUSES } from "@/api/constants";
-import { BackendErrorAnswer, BackendUnreachableError, UnreadableAnswerError } from "@/api/errors";
+import { AUTH_PATH_PREFIX, GATEWAY_STATUSES, UNAUTHORIZED_STATUS } from "@/api/constants";
+import {
+  BackendErrorAnswer,
+  BackendUnreachableError,
+  isSessionRefused,
+  UnreadableAnswerError,
+} from "@/api/errors";
 import { problemsJson, type Problem } from "@/api/schema";
 
 // getValidated fetches path (same origin: nginx proxies /api; the session
@@ -60,20 +65,37 @@ export async function post(path: string, timeoutMs: number): Promise<void> {
   await answered(path, { method: "POST" }, timeoutMs);
 }
 
+// Renewer gets a fresh session (a new access token in its cookie). It is
+// set by @/api/session, which this module can't import (it uses this one).
+export type Renewer = (timeoutMs: number) => Promise<unknown>;
+
+let renewer: Renewer | undefined;
+
+// setSessionRenewer installs how a request refused for an expired access
+// token gets a fresh session before its one retry.
+export function setSessionRenewer(renew: Renewer | undefined): void {
+  renewer = renew;
+}
+
 // answered makes one request and turns every failure into one of the errors
 // in @/api/errors; only a successful answer comes back. The time limit covers
-// the whole exchange: the body too, not just until it starts arriving.
+// the whole exchange: the body too, not just until it starts arriving. A 401
+// (the access token expired) gets one refresh, then one retry; only if the
+// refresh is refused does the 401 stand, and an unreachable identity service
+// is said as such.
 async function answered(
   path: string,
   init: RequestInit,
   timeoutMs: number,
   signal?: AbortSignal,
 ): Promise<Answer> {
-  const deadline = AbortSignal.timeout(timeoutMs);
-  const limit = signal ? AbortSignal.any([signal, deadline]) : deadline;
-  const response = await request(path, init, limit);
+  let answer = await attempt(path, init, timeoutMs, signal);
+  if (isRenewable(path, answer.response) && (await renewed(timeoutMs))) {
+    answer = await attempt(path, init, timeoutMs, signal);
+  }
+  const { response } = answer;
   if (response.ok) {
-    return { response, signal: limit };
+    return answer;
   }
   const problems = await problemsOf(response);
   if (isGatewayFailure(response, problems)) {
@@ -89,6 +111,42 @@ async function validated<T>(answer: Answer, schema: z.ZodType<T>): Promise<T> {
     throw new UnreadableAnswerError({ cause: parsed.error });
   }
   return parsed.data;
+}
+
+// attempt makes the request once, within timeoutMs (and signal).
+async function attempt(
+  path: string,
+  init: RequestInit,
+  timeoutMs: number,
+  signal?: AbortSignal,
+): Promise<Answer> {
+  const deadline = AbortSignal.timeout(timeoutMs);
+  const limit = signal ? AbortSignal.any([signal, deadline]) : deadline;
+  return { response: await request(path, init, limit), signal: limit };
+}
+
+// isRenewable reports whether a refused answer may be an expired access
+// token worth one refresh: a 401 from anything but the session endpoints.
+function isRenewable(path: string, response: Response): boolean {
+  return (
+    renewer !== undefined &&
+    response.status === UNAUTHORIZED_STATUS &&
+    !path.startsWith(AUTH_PATH_PREFIX)
+  );
+}
+
+// renewed gets a fresh session: true when it did, false when the refresh was
+// refused (the session is over). Any other failure (unreachable) is thrown.
+async function renewed(timeoutMs: number): Promise<boolean> {
+  try {
+    await renewer?.(timeoutMs);
+    return true;
+  } catch (error) {
+    if (isSessionRefused(error)) {
+      return false;
+    }
+    throw error;
+  }
 }
 
 async function request(path: string, init: RequestInit, signal: AbortSignal): Promise<Response> {

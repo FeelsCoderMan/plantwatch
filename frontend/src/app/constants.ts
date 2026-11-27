@@ -22,6 +22,12 @@ export const CONNECTION_STATES = {
     meaning:
       "The live connection dropped. The console reconnects by itself; the last values stay and turn Stale.",
   },
+  notAllowed: {
+    label: "Your account can no longer see live updates.",
+    tone: "caution",
+    meaning:
+      "Your account has lost access to live updates. Ask an admin to restore it; the rest of the console keeps working, and live updates come back once it is restored.",
+  },
 } as const satisfies Record<Connection, LegendEntry>;
 
 // The live status's explanation button.
@@ -29,6 +35,13 @@ export const STATUS_LEGEND_TEXT = {
   name: "What the connection states mean",
   title: "Live connection",
 } as const;
+
+// A session's access token is refreshed once this share of the time it has
+// left has passed: for a fresh token, 4 of its 5 minutes.
+export const RENEW_AT_SHARE = 0.8;
+
+// The longest a browser timer can wait (2^31 - 1 ms); longer delays fire at once.
+export const MAX_TIMER_MS = 2_147_483_647;
 
 // What the sign-in screen says when the operator lands there.
 export const SESSION_TEXT = {

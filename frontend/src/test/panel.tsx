@@ -141,8 +141,10 @@ export function channels(states: (boolean | null)[]) {
 export function serveSession(
   me: HttpResponseResolver[],
   login: HttpResponseResolver = me[0] ?? signedOut,
-) {
+  refresh: HttpResponseResolver[] = [signedOut],
+): () => number {
   let call = 0;
+  let refreshes = 0;
   server.use(
     http.get("/api/auth/me", (info) => {
       const answer = nthOrLast(me, call) ?? signedOut;
@@ -151,12 +153,23 @@ export function serveSession(
     }),
     http.post("/api/auth/login", login),
     http.post("/api/auth/logout", () => new HttpResponse(null, { status: 204 })),
+    http.post("/api/auth/refresh", (info) => {
+      const answer = nthOrLast(refresh, refreshes) ?? signedOut;
+      refreshes++;
+      return answer(info);
+    }),
   );
+  return () => refreshes;
 }
 
-// sessionAs answers /me (or login) as username holding perms.
-export function sessionAs(username: string, perms: string[]): HttpResponseResolver {
-  return () => HttpResponse.json({ username, perms, expires_at: SESSION_EXPIRES });
+// sessionAs answers /me (or login, or refresh) as username holding perms,
+// until expiresAt (by default, far after the test ends).
+export function sessionAs(
+  username: string,
+  perms: string[],
+  expiresAt: string = SESSION_EXPIRES,
+): HttpResponseResolver {
+  return () => HttpResponse.json({ username, perms, expires_at: expiresAt });
 }
 
 const signedOut: HttpResponseResolver = () => new HttpResponse(null, { status: 401 });
@@ -187,7 +200,7 @@ export function renderApp() {
   render(
     <ThemeProvider>
       <ThemeSwitch />
-      <SessionGate requestTimeoutMs={REQUEST_TIMEOUT_MS}>
+      <SessionGate requestTimeoutMs={REQUEST_TIMEOUT_MS} renewBackoff={options.backoff}>
         {(controls) => (
           <Console
             controls={controls}

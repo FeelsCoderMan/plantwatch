@@ -23,7 +23,7 @@ export function App() {
   return (
     <ThemeProvider>
       <ThemeSwitch />
-      <SessionGate requestTimeoutMs={REQUEST_TIMEOUT_MS}>
+      <SessionGate requestTimeoutMs={REQUEST_TIMEOUT_MS} renewBackoff={live.backoff}>
         {(controls) => (
           <Console
             controls={controls}

@@ -1,3 +1,4 @@
+import type { Capability } from "@/api/schema";
 import { MS_PER_MINUTE } from "@/lib/constants";
 
 // How far back the live state keeps Measurements: each Trend's window.
@@ -13,3 +14,12 @@ export const EVENTS_SHOWN = 50;
 // times a quick request's time limit: it is the one large answer, and a slow
 // first load shouldn't cost the Trend its history.
 export const HISTORY_TIMEOUT_FACTOR = 5;
+
+// The Capabilities the live stream needs (the backend's /api/ws guard): a
+// session without every one of them can't watch live updates.
+export const LIVE_CAPABILITIES: readonly Capability[] = [
+  "read:sensor",
+  "read:device_status",
+  "read:relay",
+  "read:events",
+];

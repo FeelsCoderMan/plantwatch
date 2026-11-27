@@ -1,12 +1,13 @@
 import { asError, BackendUnreachableError, isSessionRefused } from "@/api/errors";
 import { fetchEvents } from "@/api/events";
 import { readLiveMessage, type LiveMessage } from "@/api/live";
-import type { Channel, FanControl } from "@/api/schema";
-import { fetchSession } from "@/api/session";
+import type { Channel, FanControl, Session } from "@/api/schema";
+import { fetchSession, onSessionRenewed } from "@/api/session";
 import type { Backoff } from "@/live/backoff";
 import { fetchBackFill, isRefusedForSession, withFilledGap } from "@/live/backFill";
 import { LiveConnection } from "@/live/connection";
-import { EVENTS_SHOWN, TREND_WINDOW_MS } from "@/live/constants";
+import { renewWithBackoff } from "@/live/renewal";
+import { EVENTS_SHOWN, LIVE_CAPABILITIES, TREND_WINDOW_MS } from "@/live/constants";
 import { withEvents } from "@/live/events";
 import {
   applyMessage,
@@ -25,9 +26,9 @@ export type LiveOptions = {
   requestTimeoutMs: number; // time limit for the WebSocket handshake and each back-fill request
   windowMs: number; // how far back the Trends reach
   backoff: Backoff; // waits between reconnect attempts
-  // Called once when the session has ended (a request refused with 401, the
-  // live connection closed with 4401, or a failed reconnect whose session
-  // check is refused); the feed stops itself first.
+  // Called once when the session has ended (a refresh refused after a 401 or
+  // a 4401, or a failed reconnect whose session check is refused); the feed
+  // stops itself first.
   onSessionEnded?: () => void;
 };
 
@@ -51,6 +52,8 @@ export class LiveFeed {
   private eventsFill: AbortController | undefined;
   private eventsWanted = false; // the Events tab has been opened: fetch them, and again on every reconnect
   private running = false;
+  private stopRenewals: (() => void) | undefined; // stops hearing about renewed sessions
+  private stopRenewing: (() => void) | undefined; // stops a refresh being retried after a 4401
 
   constructor(options: LiveOptions) {
     this.options = options;
@@ -66,7 +69,7 @@ export class LiveFeed {
         this.lose(opened);
       },
       onSessionExpired: () => {
-        this.endSession();
+        this.renewAfterExpiry();
       },
     });
   }
@@ -75,15 +78,22 @@ export class LiveFeed {
 
   readonly getState = this.store.getState;
 
-  // start connects; calling it after stop connects again.
+  // start connects; calling it after stop connects again. From now on every
+  // renewed session reconnects with its new access token.
   start(): void {
     this.running = true;
+    this.stopRenewals ??= onSessionRenewed((session) => {
+      this.renewed(session);
+    });
     this.connection.open();
   }
 
   // stop closes the connection and cancels any back-fill or pending retry.
   stop(): void {
     this.running = false;
+    this.stopRenewals?.();
+    this.stopRenewals = undefined;
+    this.stopRenewing?.();
     this.connection.close();
     this.backFill?.abort();
     this.eventsFill?.abort();
@@ -110,6 +120,48 @@ export class LiveFeed {
   // waiting for its relay_states push.
   confirmChannel(confirmed: Channel): void {
     this.update((s) => withChannel(s, confirmed));
+  }
+
+  // renewed reconnects with a renewed session's new access token, a planned
+  // reconnect: it back-fills like any other, and the status stays live. A
+  // session that can no longer watch live updates stops them instead.
+  private renewed(session: Session): void {
+    if (!this.running) {
+      return;
+    }
+    if (!canWatchLive(session)) {
+      this.disallow();
+      return;
+    }
+    this.update((s) => ({ ...s, connection: afterAllowed(s.connection) }));
+    this.connection.close();
+    this.connection.open();
+  }
+
+  // renewAfterExpiry refreshes the session after the live connection closed
+  // for an expired access token; success reconnects (renewed). Only a refused
+  // refresh ends the session; an unreachable one is tried again with backoff.
+  private renewAfterExpiry(): void {
+    this.stopRenewing?.();
+    this.stopRenewing = renewWithBackoff(this.options.requestTimeoutMs, this.options.backoff, {
+      onEnded: () => {
+        this.endSession();
+      },
+      onUnreachable: (error) => {
+        this.update((s) => ({
+          ...s,
+          connection: afterClose(s.connection),
+          problem: asError(error),
+        }));
+      },
+    });
+  }
+
+  // disallow stops live updates for a session that may not watch them.
+  private disallow(): void {
+    this.connection.close();
+    this.backFill?.abort();
+    this.update((s) => ({ ...s, connection: "notAllowed" }));
   }
 
   // lose reports the closed connection (the connection retries by itself). A
@@ -203,7 +255,10 @@ export class LiveFeed {
       return;
     }
     try {
-      await fetchSession(this.options.requestTimeoutMs);
+      const session = await fetchSession(this.options.requestTimeoutMs);
+      if (isShutOut(session, this.running)) {
+        this.disallow(); // the handshake was refused for a missing Capability
+      }
     } catch (error) {
       if (isSessionRefused(error) && this.running) {
         this.endSession();
@@ -234,4 +289,20 @@ export class LiveFeed {
 // "connecting" if it was never live, otherwise "lost".
 function afterClose(connection: Connection): Connection {
   return connection === "connecting" ? "connecting" : "lost";
+}
+
+// canWatchLive reports whether session holds every Capability the live stream needs.
+function canWatchLive(session: Session): boolean {
+  return LIVE_CAPABILITIES.every((c) => session.capabilities.includes(c));
+}
+
+// isShutOut reports whether a running feed's session may not watch live updates.
+function isShutOut(session: Session, running: boolean): boolean {
+  return running && !canWatchLive(session);
+}
+
+// afterAllowed is the state a renewed, allowed session reconnects from:
+// unchanged, unless live updates had been stopped (then connecting again).
+function afterAllowed(connection: Connection): Connection {
+  return connection === "notAllowed" ? "connecting" : connection;
 }
