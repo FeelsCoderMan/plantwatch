@@ -33,6 +33,14 @@ _READS: list[Capability] = [c for c in Capability if c.startswith("read:") and c
 _WRITES: list[Capability] = [c for c in Capability if c.startswith("write:") and c not in _USERS]
 
 
+class Group(models.TextChoices):
+    """How the Admin panel groups capabilities: seeing, controlling, managing users."""
+
+    SEE = "see", "See"
+    CONTROL = "control", "Control"
+    USERS = "users", "Users"
+
+
 class Preset(models.TextChoices):
     """Shortcuts that grant a set of capabilities; nothing stores them."""
 
@@ -50,12 +58,31 @@ PRESET_CAPABILITIES: dict[Preset, list[Capability]] = {
 }
 
 
+# Each capability's group, for the Admin panel.
+GROUPS: dict[Capability, Group] = {
+    **dict.fromkeys(_READS, Group.SEE),
+    **dict.fromkeys(_WRITES, Group.CONTROL),
+    **dict.fromkeys(_USERS, Group.USERS),
+}
+
+# Usernames no one can take: they'd hide an API path (/api/users/catalog).
+RESERVED_USERNAMES = frozenset({"catalog"})
+
+
 class AccountChangeKind(models.TextChoices):
     """What an AccountChange records."""
 
     DEACTIVATED = "deactivated", "Deactivated"
     REACTIVATED = "reactivated", "Reactivated"
     PASSWORD_RESET = "password_reset", "Password reset"
+
+
+class HistoryKind(models.TextChoices):
+    """What a line of a user's history says happened (account changes add theirs)."""
+
+    CREATED = "created", "Created"
+    GRANTED = "granted", "Granted"
+    REVOKED = "revoked", "Revoked"
 
 
 # The longest capability or change name stored.

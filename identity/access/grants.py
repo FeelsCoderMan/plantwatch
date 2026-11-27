@@ -1,7 +1,9 @@
 """The grant rules: grant, revoke, what a user holds, and presets."""
 
+from datetime import datetime
+
 from django.db import transaction
-from django.db.models import QuerySet
+from django.db.models import F, QuerySet
 from django.utils import timezone
 
 from access.constants import (
@@ -22,20 +24,29 @@ class AlreadyRevoked(Exception):
     """The grant was revoked before."""
 
 
-def grant(user: User, capability: Capability, by: User | None) -> CapabilityGrant:
-    """Gives user capability, recording who gave it; refused while one is active."""
+def grant(
+    user: User, capability: Capability, by: User | None, at: datetime | None = None
+) -> CapabilityGrant:
+    """Gives user capability, recording who gave it and when (now, or at: the
+    moment of a save that changes several); refused while one is active."""
     if holds(user, capability):
         raise GrantExists(capability)
-    return CapabilityGrant.objects.create(user=user, capability=capability, granted_by=by)
+    given = CapabilityGrant.objects.create(
+        user=user, capability=capability, granted_by=by, granted_at=at or timezone.now()
+    )
+    _bump_version(user)
+    return given
 
 
-def revoke(held: CapabilityGrant, by: User | None) -> None:
-    """Ends held, recording who ended it and when; the row stays as history."""
+def revoke(held: CapabilityGrant, by: User | None, at: datetime | None = None) -> None:
+    """Ends held, recording who ended it and when (now, or at); the row stays
+    as history."""
     if not is_active(held):
         raise AlreadyRevoked(held.capability)
     held.revoked_by = by
-    held.revoked_at = timezone.now()
+    held.revoked_at = at or timezone.now()
     held.save(update_fields=["revoked_by", "revoked_at"])
+    _bump_version(held.user)
 
 
 def active_capabilities(user: User) -> list[str]:
@@ -65,6 +76,25 @@ def is_active(held: CapabilityGrant) -> bool:
 def activation_change(active: bool) -> AccountChangeKind:
     """The AccountChange that records an account turned on or off."""
     return AccountChangeKind.REACTIVATED if active else AccountChangeKind.DEACTIVATED
+
+
+def active_grants_of(user: User, capabilities: set[Capability]) -> QuerySet[CapabilityGrant]:
+    """user's active grants of capabilities."""
+    return _active_grants(user).filter(capability__in=capabilities)
+
+
+def holders(capability: Capability) -> QuerySet[User]:
+    """Active users holding capability now."""
+    return User.objects.filter(
+        is_active=True, capabilities__capability=capability, capabilities__revoked_at__isnull=True
+    ).distinct()
+
+
+def _bump_version(user: User) -> None:
+    """Marks user's capabilities as changed (in the database, so two changes
+    at once both count), and refreshes the instance's copy."""
+    User.objects.filter(pk=user.pk).update(version=F("version") + 1)
+    user.refresh_from_db(fields=["version"])
 
 
 def _active_grants(user: User) -> QuerySet[CapabilityGrant]:

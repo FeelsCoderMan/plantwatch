@@ -5,7 +5,7 @@ unexpected failure's cause rides on the answer to the one request log record
 
 from typing import Any
 
-from django.http import HttpRequest, HttpResponse
+from django.http import Http404, HttpRequest, HttpResponse
 from rest_framework import exceptions, status
 from rest_framework.response import Response
 
@@ -30,6 +30,27 @@ class Unauthorized(exceptions.APIException):
     status_code = status.HTTP_401_UNAUTHORIZED
 
 
+class Forbidden(exceptions.APIException):
+    """A bare 403: signed in, without the capability this needs."""
+
+    status_code = status.HTTP_403_FORBIDDEN
+
+
+class Conflict(exceptions.APIException):
+    """A 409 carrying the one code that says what clashed."""
+
+    status_code = status.HTTP_409_CONFLICT
+
+    def __init__(self, code: str) -> None:
+        super().__init__()
+        self.problems: list[Problem] = [{"error_code": code}]
+
+
+def field_problem(field: str, code: str) -> Invalid:
+    """A 400 about one input: its field and what's wrong with it."""
+    return Invalid([{"field": field, "error_code": code}])
+
+
 def invalid_json() -> Invalid:
     """The body isn't the JSON object expected."""
     return Invalid([{"error_code": CODE_INVALID_JSON}])
@@ -39,7 +60,9 @@ def handle(exc: Exception, context: dict[str, Any]) -> Response:
     """The one place a failure becomes a response."""
     if isinstance(exc, exceptions.ParseError):
         exc = invalid_json()
-    if isinstance(exc, Invalid):
+    if isinstance(exc, Http404):
+        exc = exceptions.NotFound()
+    if isinstance(exc, Invalid | Conflict):
         return Response(_one_or_many(exc.problems), status=exc.status_code)
     if isinstance(exc, exceptions.APIException):
         return Response(status=exc.status_code)

@@ -74,6 +74,13 @@ def end(refresh: str) -> None:
         RefreshToken(refresh).blacklist()  # type: ignore[arg-type]
 
 
+def end_all(user: User) -> None:
+    """Ends every session user has: no refresh token of theirs works again.
+    Access tokens already issued live out their minutes."""
+    for outstanding in OutstandingToken.objects.filter(user=user, blacklistedtoken__isnull=True):
+        BlacklistedToken.objects.get_or_create(token=outstanding)
+
+
 def from_access_token(access: str) -> Session:
     """The session an access token carries."""
     try:

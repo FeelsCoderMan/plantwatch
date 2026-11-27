@@ -7,6 +7,7 @@ from django.conf import settings
 from django.contrib.auth.models import AbstractUser
 from django.db import models
 from django.db.models import Q
+from django.utils import timezone
 
 from access.constants import NAME_LENGTH, AccountChangeKind, Capability
 
@@ -19,6 +20,9 @@ class User(AbstractUser):
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
     created_at = models.DateTimeField(auto_now_add=True)
+    # Goes up with every grant or revoke, wherever it's made: an Admin panel
+    # save based on an older version is refused (someone changed it meanwhile).
+    version = models.PositiveIntegerField(default=0)
 
 
 class CapabilityGrant(models.Model):
@@ -31,7 +35,7 @@ class CapabilityGrant(models.Model):
     granted_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
-    granted_at = models.DateTimeField(auto_now_add=True)
+    granted_at = models.DateTimeField(default=timezone.now)
     revoked_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )

@@ -1,6 +1,5 @@
 """Sign-in, refresh, sign-out and "who am I" (ADR 0009, ADR 0011)."""
 
-import json
 import logging
 from typing import Any
 
@@ -11,11 +10,10 @@ from rest_framework.views import APIView
 
 from access import sessions
 from access.sessions import Session
+from api.bodies import text_fields
 from api.constants import (
-    CODE_REQUIRED,
     CREDENTIAL_FIELDS,
     LOG_SIGN_IN,
-    MAX_CREDENTIALS_BYTES,
     OUTCOME_ACCEPTED,
     OUTCOME_REFUSED,
     REFRESH_COOKIE,
@@ -23,7 +21,7 @@ from api.constants import (
     TIMESTAMP_FORMAT,
 )
 from api.cookies import clear_session, set_session
-from api.errors import Invalid, Unauthorized, invalid_json
+from api.errors import Unauthorized
 from api.origin import SameOriginWrites
 
 log = logging.getLogger(__name__)
@@ -39,7 +37,8 @@ class Login(AuthView):
     def post(self, request: Request) -> Response:
         """Checks the password and starts a session. An unknown username and a
         wrong password get the same bare 401."""
-        username, password = _credentials(request)
+        credentials = text_fields(request, CREDENTIAL_FIELDS)
+        username, password = credentials["username"], credentials["password"]
         try:
             session = sessions.sign_in(username, password)
         except sessions.Refused:
@@ -96,32 +95,3 @@ def _session_body(session: Session) -> dict[str, Any]:
         "perms": session.perms,
         "expires_at": session.expires_at.strftime(TIMESTAMP_FORMAT),
     }
-
-
-def _credentials(request: Request) -> tuple[str, str]:
-    """The username and password from a JSON body; a body that isn't a JSON
-    object, or is too large, is invalid_json; empty fields are required."""
-    body = request.body
-    if is_too_large(body):
-        raise invalid_json()
-    try:
-        data = json.loads(body)
-    except ValueError:
-        raise invalid_json() from None
-    if not isinstance(data, dict):
-        raise invalid_json()
-    values = {f: data.get(f) for f in CREDENTIAL_FIELDS}
-    missing = [f for f in CREDENTIAL_FIELDS if not is_filled(values[f])]
-    if missing:
-        raise Invalid([{"field": f, "error_code": CODE_REQUIRED} for f in missing])
-    return str(values["username"]), str(values["password"])
-
-
-def is_filled(value: object) -> bool:
-    """Whether a credential field holds a non-empty string."""
-    return isinstance(value, str) and value != ""
-
-
-def is_too_large(body: bytes) -> bool:
-    """Whether a sign-in body is larger than credentials ever are."""
-    return len(body) > MAX_CREDENTIALS_BYTES
