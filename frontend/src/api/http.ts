@@ -52,12 +52,17 @@ async function sendValidated<T>(
   schema: z.ZodType<T>,
   timeoutMs: number,
 ): Promise<T> {
-  const init = {
-    method,
-    body: JSON.stringify(body),
-    headers: { "Content-Type": "application/json" },
-  };
-  return validated(await answered(path, init, timeoutMs), schema);
+  return validated(await answered(path, jsonInit(method, body), timeoutMs), schema);
+}
+
+// jsonInit is a request sending body as JSON.
+function jsonInit(method: string, body: unknown): RequestInit {
+  return { method, body: JSON.stringify(body), headers: { "Content-Type": "application/json" } };
+}
+
+// postNoAnswer sends body as JSON in a POST whose answer carries nothing (204).
+export async function postNoAnswer(path: string, body: unknown, timeoutMs: number): Promise<void> {
+  await answered(path, jsonInit("POST", body), timeoutMs);
 }
 
 // post sends a bodiless POST whose answer carries nothing (e.g. 204).

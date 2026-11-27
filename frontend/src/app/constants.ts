@@ -2,6 +2,7 @@ import { MS_PER_SECOND } from "@/lib/constants";
 import type { Connection } from "@/live/liveFeed";
 import type { Tab } from "@/app/Tabs/Tabs";
 import type { LegendEntry } from "@/components/StateLegend/StateLegend";
+import type { Capability } from "@/api/schema";
 
 // Every state of the live connection: what the status line says, its colour,
 // and what it means (shown in its explanation, in this order).
@@ -52,10 +53,17 @@ export const SESSION_TEXT = {
 export const CONSOLE_TABS: readonly Tab<ConsoleTab>[] = [
   { id: "dashboard", label: "Dashboard" },
   { id: "events", label: "Events" },
+  { id: "admin", label: "Admin panel" },
 ];
 
 // ConsoleTab names one of the console's tabs.
-export type ConsoleTab = "dashboard" | "events";
+export type ConsoleTab = "dashboard" | "events" | "admin";
+
+// What each tab but the Dashboard needs the session to hold.
+export const TAB_NEEDS = {
+  events: "read:events",
+  admin: "read:users",
+} as const satisfies Partial<Record<ConsoleTab, Capability>>;
 
 // ARROW_STEPS maps ← / → in a tab list to one tab back / forward.
 export const ARROW_STEPS: Readonly<Record<string, number>> = { ArrowLeft: -1, ArrowRight: 1 };

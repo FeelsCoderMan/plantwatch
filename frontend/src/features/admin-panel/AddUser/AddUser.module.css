@@ -1,0 +1,64 @@
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.field input {
+  padding: 0.35rem 0.5rem;
+  font: inherit;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--graphite);
+  border-radius: var(--radius-control);
+}
+
+.label {
+  font-weight: 700;
+}
+
+.presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.problem {
+  font-size: var(--size-small);
+  font-weight: 700;
+  color: var(--fault-ink);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--gap);
+}
+
+.primary,
+.secondary {
+  padding: 0.35rem 0.9rem;
+  font: inherit;
+  font-weight: 700;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.primary {
+  color: var(--face);
+  background: var(--ink);
+}
+
+.secondary {
+  color: var(--ink);
+  background: none;
+}

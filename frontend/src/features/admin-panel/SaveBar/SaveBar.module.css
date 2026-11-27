@@ -1,0 +1,41 @@
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap);
+  margin-top: var(--gap);
+  padding-top: var(--gap);
+  border-top: 1px solid var(--grid);
+}
+
+.actions {
+  display: flex;
+  gap: var(--gap);
+}
+
+.primary,
+.secondary {
+  padding: 0.35rem 0.9rem;
+  font: inherit;
+  font-weight: 700;
+  border: 1px solid var(--ink);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.primary {
+  color: var(--face);
+  background: var(--ink);
+}
+
+.secondary {
+  color: var(--ink);
+  background: none;
+}
+
+.primary:disabled,
+.secondary:disabled {
+  cursor: default;
+  opacity: 0.6;
+}

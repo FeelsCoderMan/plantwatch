@@ -1,3 +1,4 @@
+import { FORBIDDEN_STATUS } from "@/api/constants";
 import { BackendErrorAnswer, isSessionRefused, UnreadableAnswerError } from "@/api/errors";
 
 // The one place failure text lives (CODING_STANDARDS rule 8/11). The backend
@@ -10,6 +11,13 @@ const ERROR_CODE_MESSAGES: Readonly<Record<string, string>> = {
   invalid_timestamp: "A time in the request isn't a valid date and time.",
   window_not_increasing: "The requested time window ends before it starts.",
   window_too_long: "The requested time window is longer than one hour.",
+  capabilities_changed: "Someone else changed this user's capabilities meanwhile.",
+  cannot_change_own_management: "You can't remove your own Manage users.",
+  cannot_deactivate_self: "You can't deactivate yourself.",
+  last_user_manager: "The last user who can manage users keeps Manage users.",
+  unknown_capability: "The server doesn't know one of these capabilities.",
+  invalid_capabilities: "The server couldn't read this change. Reload the page and try again.",
+  invalid_version: "The server couldn't read this change. Reload the page and try again.",
 };
 
 // Text for failures whose status says it all.
@@ -108,4 +116,44 @@ const FIELD_MESSAGES: Readonly<Record<string, string>> = {
 // fieldMessage explains why an input was refused, if this console knows the code.
 export function fieldMessage(code: string): string | undefined {
   return FIELD_MESSAGES[code];
+}
+
+// Why the identity service refused a username or password, by error code
+// (shown under its field).
+const ACCOUNT_FIELD_MESSAGES: Readonly<Record<string, string>> = {
+  required: "Fill this in.",
+  username_taken: "Someone already has this username.",
+  invalid_username: "Use letters, digits and @ . + - _ only, at most 150.",
+  password_too_short: "Use at least 8 characters.",
+  password_too_common: "This password is too common.",
+  password_entirely_numeric: "Use more than numbers.",
+  password_too_similar: "This password is too close to the username.",
+  password_rejected: "This password isn't allowed.",
+};
+
+// Text for a username or password code this console doesn't know yet.
+const UNKNOWN_ACCOUNT_FIELD = "This value isn't allowed.";
+
+// accountFieldMessage explains why a username or password was refused.
+export function accountFieldMessage(code: string): string {
+  return ACCOUNT_FIELD_MESSAGES[code] ?? UNKNOWN_ACCOUNT_FIELD;
+}
+
+// What the Admin panel says when a request is refused (403): the account's
+// right to see or manage users was taken away since it signed in.
+const NO_LONGER_ALLOWED = {
+  see: "Your account can no longer see users.",
+  manage: "Your account can no longer manage users.",
+} as const;
+
+// UsersAction is what an Admin panel request was doing: seeing users, or managing them.
+export type UsersAction = keyof typeof NO_LONGER_ALLOWED;
+
+// usersMessage explains a failed Admin panel request: a 403 as the right to
+// do that taken away, anything else as messageFor does.
+export function usersMessage(error: Error, action: UsersAction): string {
+  if (error instanceof BackendErrorAnswer && error.status === FORBIDDEN_STATUS) {
+    return NO_LONGER_ALLOWED[action];
+  }
+  return messageFor(error);
 }

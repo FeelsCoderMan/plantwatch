@@ -14,6 +14,24 @@ export const LOGOUT_PATH = "/api/auth/logout";
 export const ME_PATH = "/api/auth/me";
 export const REFRESH_PATH = "/api/auth/refresh";
 
+// The identity service's users API (the Admin panel): the list (and create),
+// the catalog, and each user's own paths under USERS_PATH/{username}.
+export const USERS_PATH = "/api/users";
+export const USERS_CATALOG_PATH = "/api/users/catalog";
+
+// What follows USERS_PATH/{username}: what they hold, their password,
+// turning the account off and on, and their history.
+export const USER_PATHS = {
+  capabilities: "capabilities",
+  password: "password",
+  deactivate: "deactivate",
+  reactivate: "reactivate",
+  history: "history",
+} as const;
+
+// How many history entries one page holds (the API's own limit).
+export const HISTORY_PAGE = 50;
+
 // Every session endpoint's path starts with this: a 401 from one of them is
 // the answer itself, never a reason to refresh and retry.
 export const AUTH_PATH_PREFIX = "/api/auth/";
@@ -36,6 +54,8 @@ export const CAPABILITIES = [
   "write:fan_speed",
   "write:thresholds",
   "write:reset",
+  "read:users",
+  "write:users",
 ] as const;
 
 // Where every Device's health is served.
@@ -54,6 +74,9 @@ export const FAN_CONTROL_PATH = "/api/fan-control";
 
 // The status for "no valid session": the session has ended, or never began.
 export const UNAUTHORIZED_STATUS = 401;
+
+// The status for "signed in, but not allowed this".
+export const FORBIDDEN_STATUS = 403;
 
 // Statuses the proxy (not the backend) answers with when it can't reach the
 // backend: bad gateway, gateway timeout.

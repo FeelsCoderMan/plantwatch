@@ -1,0 +1,57 @@
+.blocks {
+  display: flex;
+  flex-direction: column;
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: var(--gap) 0;
+  border-bottom: 1px solid var(--grid);
+}
+
+.block:first-child {
+  padding-top: 0;
+}
+
+.block[data-inactive] {
+  color: var(--graphite);
+}
+
+.name {
+  font-size: var(--size-body);
+  font-weight: 400;
+}
+
+.open {
+  padding: 0;
+  font: inherit;
+  font-weight: 700;
+  color: inherit;
+  text-decoration: underline;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.note {
+  color: var(--graphite);
+}
+
+.group {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr;
+  gap: var(--gap);
+  font-size: var(--size-small);
+}
+
+.groupName {
+  color: var(--graphite);
+}
+
+.problem {
+  font-size: var(--size-small);
+  font-weight: 700;
+  color: var(--fault-ink);
+}

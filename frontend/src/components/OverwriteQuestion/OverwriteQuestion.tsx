@@ -1,67 +1,43 @@
-import { useEffect, useId, useRef, type KeyboardEvent } from "react";
-import type { Band, FanControl, FanMode } from "@/api/schema";
-import { OVERWRITE_TEXT } from "@/features/fan-control/constants";
-import { changedBy, settingsSummary } from "@/features/fan-control/describe";
-import styles from "@/features/fan-control/ConfirmOverwrite/ConfirmOverwrite.module.css";
+import { AlertDialog } from "@/components/AlertDialog/AlertDialog";
+import { OVERWRITE_TEXT } from "@/components/constants";
+import styles from "@/components/OverwriteQuestion/OverwriteQuestion.module.css";
 
 type Props = {
-  theirs: FanControl; // the settings as saved now, by someone else
-  mine: { mode: FanMode; band: Band }; // what this form tried to save
+  title: string; // what was changed: "Fan control was changed while you were editing"
+  changedBy: string; // who changed it, and when: "operator2 changed it at 10:42:06"
+  theirs: string; // what it is now, in words
+  mine: string; // what this save tried, in words
   onSaveMine: () => void;
   onKeepTheirs: () => void;
-  onBack: () => void; // Esc: back to the form, nothing lost
+  onBack: () => void; // Esc: back to editing, nothing lost
 };
 
-// ConfirmOverwrite asks before a save replaces settings someone changed
-// while the form was open. Focus starts on the safe choice and stays inside.
-export function ConfirmOverwrite({ theirs, mine, onSaveMine, onKeepTheirs, onBack }: Props) {
-  const titleId = useId();
-  const keep = useRef<HTMLButtonElement>(null);
-  const save = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    keep.current?.focus();
-  }, []);
-
-  function onKeyDown(e: KeyboardEvent) {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation(); // back to the form; the settings dialog stays open
-      onBack();
-      return;
-    }
-    if (e.key === "Tab") {
-      e.preventDefault(); // two buttons: Tab and Shift+Tab both move to the other
-      (document.activeElement === keep.current ? save : keep).current?.focus();
-    }
-  }
-
+// OverwriteQuestion asks before a save replaces what someone else changed
+// while it was being edited (Fan control's settings, a user's capabilities).
+// Keeping their change is the safe choice, focused first.
+export function OverwriteQuestion({
+  title,
+  changedBy,
+  theirs,
+  mine,
+  onSaveMine,
+  onKeepTheirs,
+  onBack,
+}: Props) {
   return (
-    <div className={styles.backdrop}>
-      <div
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className={styles.dialog}
-        onKeyDown={onKeyDown}
-      >
-        <h2 id={titleId} className={styles.title}>
-          {OVERWRITE_TEXT.title}
-        </h2>
-        <p>{`${changedBy(theirs, OVERWRITE_TEXT.someone)}. ${OVERWRITE_TEXT.isNow}`}</p>
-        <p className={styles.setting}>{settingsSummary(theirs)}</p>
-        <p>{OVERWRITE_TEXT.yours}</p>
-        <p className={styles.setting}>{settingsSummary(mine)}</p>
-        <p className={styles.question}>{OVERWRITE_TEXT.question}</p>
-        <div className={styles.actions}>
-          <button ref={save} type="button" className={styles.secondary} onClick={onSaveMine}>
-            {OVERWRITE_TEXT.saveMine}
-          </button>
-          <button ref={keep} type="button" className={styles.primary} onClick={onKeepTheirs}>
-            {OVERWRITE_TEXT.keepTheirs}
-          </button>
-        </div>
-      </div>
-    </div>
+    <AlertDialog
+      title={title}
+      choices={[
+        { label: OVERWRITE_TEXT.saveMine, onChoose: onSaveMine },
+        { label: OVERWRITE_TEXT.keepTheirs, onChoose: onKeepTheirs, safe: true },
+      ]}
+      onEscape={onBack}
+    >
+      <p>{`${changedBy}. ${OVERWRITE_TEXT.isNow}`}</p>
+      <p className={styles.setting}>{theirs}</p>
+      <p>{OVERWRITE_TEXT.yours}</p>
+      <p className={styles.setting}>{mine}</p>
+      <p className={styles.question}>{OVERWRITE_TEXT.question}</p>
+    </AlertDialog>
   );
 }

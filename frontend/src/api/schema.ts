@@ -188,3 +188,68 @@ export const pollSuccessJson = z.array(
 );
 
 export type PollSuccess = z.output<typeof pollSuccessJson>;
+
+// The capability groups the Admin panel shows, in order.
+export const capabilityGroupJson = z.enum(["see", "control", "users"]);
+export type CapabilityGroup = z.output<typeof capabilityGroupJson>;
+
+// The identity service's catalog: every capability (plain label, group) and
+// the presets, in catalog order.
+export const catalogJson = z
+  .object({
+    capabilities: z.array(
+      z.object({
+        capability: z.string().min(1),
+        label: z.string().min(1),
+        group: capabilityGroupJson,
+      }),
+    ),
+    presets: z.array(
+      z.object({
+        preset: z.string().min(1),
+        label: z.string().min(1),
+        capabilities: z.array(z.string().min(1)),
+      }),
+    ),
+  })
+  .transform((c) => ({
+    capabilities: c.capabilities,
+    presets: c.presets.map((p) => ({ id: p.preset, label: p.label, capabilities: p.capabilities })),
+  }));
+
+// Catalog is what can be granted, and the presets that grant several at once.
+export type Catalog = z.output<typeof catalogJson>;
+
+// One user as the Admin panel sees it; version goes up with every change to
+// what they hold (a save sends the version it began from).
+export const userAccountJson = z.object({
+  username: z.string().min(1),
+  active: z.boolean(),
+  capabilities: z.array(z.string().min(1)),
+  version: z.number().int().min(0),
+});
+
+export const userAccountsJson = z.array(userAccountJson);
+
+export type UserAccount = z.output<typeof userAccountJson>;
+
+// One line of a user's history: when (the exact text too, the next page's
+// cursor), what, by whom (null: no one, the install), and which capability.
+export const historyEntryJson = z
+  .object({
+    at: z.iso.datetime({ offset: true }),
+    kind: z.string().min(1),
+    by: z.string().min(1).nullable(),
+    capability: z.string().min(1).nullable(),
+  })
+  .transform((e) => ({
+    at: new Date(e.at),
+    cursor: e.at,
+    kind: e.kind,
+    by: e.by,
+    capability: e.capability,
+  }));
+
+export const historyJson = z.array(historyEntryJson);
+
+export type HistoryEntry = z.output<typeof historyEntryJson>;

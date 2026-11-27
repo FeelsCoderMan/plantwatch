@@ -23,15 +23,7 @@ export const FAN_CONTROL_TEXT = {
 
 // The confirmation asked when a save was based on settings someone has since
 // changed (409 settings_changed).
-export const OVERWRITE_TEXT = {
-  title: "Fan control was changed while you were editing",
-  someone: "Someone",
-  isNow: "It is now:",
-  yours: "Your changes:",
-  question: "Save your changes over theirs?",
-  saveMine: "Save my changes",
-  keepTheirs: "Keep their changes",
-} as const;
+export const OVERWRITE_TITLE = "Fan control was changed while you were editing";
 
 // The error code for a save based on settings someone has since changed.
 export const SETTINGS_CHANGED = "settings_changed";

@@ -3,9 +3,16 @@ import { asError, BackendErrorAnswer } from "@/api/errors";
 import { fieldMessage, messageFor } from "@/api/errorMessages";
 import { fetchFanControl, saveFanControl, type BandInput } from "@/api/fanControl";
 import { fanModeJson, type Band, type FanControl } from "@/api/schema";
-import { FAN_CONTROL_TEXT, FIELDS, SETTINGS_CHANGED } from "@/features/fan-control/constants";
+import {
+  FAN_CONTROL_TEXT,
+  FIELDS,
+  OVERWRITE_TITLE,
+  SETTINGS_CHANGED,
+} from "@/features/fan-control/constants";
+import { changedBy, settingsSummary } from "@/features/fan-control/describe";
 import { FAN_MODE_NAMES } from "@/lib/constants";
-import { ConfirmOverwrite } from "@/features/fan-control/ConfirmOverwrite/ConfirmOverwrite";
+import { OverwriteQuestion } from "@/components/OverwriteQuestion/OverwriteQuestion";
+import { OVERWRITE_TEXT } from "@/components/constants";
 import { formReducer, openForm, type Refusal } from "@/features/fan-control/formState";
 import { useLiveFeed } from "@/live/LiveProvider/LiveProvider";
 import styles from "@/features/fan-control/FanControlForm/FanControlForm.module.css";
@@ -67,9 +74,11 @@ export function FanControlForm({ current, requestTimeoutMs, onDone }: Props) {
   return (
     <form className={styles.form} onSubmit={submit} noValidate>
       {theirs && mineInFull && (
-        <ConfirmOverwrite
-          theirs={theirs}
-          mine={{ mode: draft.mode, band: mineInFull }}
+        <OverwriteQuestion
+          title={OVERWRITE_TITLE}
+          changedBy={changedBy(theirs, OVERWRITE_TEXT.someone)}
+          theirs={settingsSummary(theirs)}
+          mine={settingsSummary({ mode: draft.mode, band: mineInFull })}
           onSaveMine={() => void save(theirs.version)}
           onKeepTheirs={onDone}
           onBack={() => {

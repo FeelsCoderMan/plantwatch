@@ -55,6 +55,7 @@
   /* Corners: containers are clearly rounded, controls less, state chips are pills */
   --radius-container: 12px;
   --radius-control: 8px;
+  --radius-mark: 3px; /* a square on the Admin panel's permit board */
 
   /* Motion: only a theme change animates (see global.css) */
   --theme-ease: 200ms;

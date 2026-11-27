@@ -26,3 +26,7 @@ export const DECIMALS = 1;
 
 // The console's name, at the top of every screen.
 export const APP_TITLE = "Control Room";
+
+// The tablet size limit as a media query, for layouts that change in code,
+// not only in CSS; the same width as --below-tablet in src/styles/sizes.css.
+export const BELOW_TABLET = "(max-width: 40rem)";

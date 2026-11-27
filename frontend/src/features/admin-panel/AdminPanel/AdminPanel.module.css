@@ -1,0 +1,33 @@
+.panel {
+  margin-top: var(--gap-large);
+  padding: var(--face-pad);
+  background: var(--face);
+  border-radius: var(--radius-container);
+}
+
+.loading {
+  color: var(--graphite);
+}
+
+.problem {
+  margin-bottom: var(--gap);
+  font-weight: 700;
+  color: var(--fault-ink);
+}
+
+.toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: var(--gap);
+}
+
+.add {
+  padding: 0.35rem 0.9rem;
+  font: inherit;
+  font-weight: 700;
+  color: var(--face);
+  background: var(--ink);
+  border: 1px solid var(--ink);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}

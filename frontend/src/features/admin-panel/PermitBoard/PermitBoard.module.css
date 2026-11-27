@@ -1,0 +1,107 @@
+/* The board scrolls sideways inside its face on a narrow screen; the page never does. */
+.scroller {
+  overflow-x: auto;
+}
+
+.board {
+  border-collapse: collapse;
+  font-size: var(--size-small);
+}
+
+.group {
+  padding: 0 0.5rem 0.25rem;
+  font-weight: 700;
+  text-align: center;
+  color: var(--graphite);
+}
+
+.column {
+  padding: 0 0.35rem 0.5rem;
+  font-weight: 400;
+  text-align: center;
+  vertical-align: bottom;
+  color: var(--graphite);
+}
+
+.name {
+  padding: 0.4rem var(--gap) 0.4rem 0;
+  font-size: var(--size-body);
+  font-weight: 400;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.note {
+  color: var(--graphite);
+}
+
+tr[data-inactive] .name,
+tr[data-inactive] .cell {
+  color: var(--graphite);
+}
+
+.cell {
+  padding: 0.4rem 0.35rem;
+  text-align: center;
+}
+
+/* A square: solid ink when held, an empty graphite outline when not. */
+.mark {
+  appearance: none;
+  display: inline-block;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0;
+  vertical-align: middle;
+  border: 2px solid var(--graphite);
+  border-radius: var(--radius-mark);
+  background: none;
+}
+
+.mark:checked {
+  border-color: var(--ink);
+  background: var(--ink);
+}
+
+tr[data-inactive] .mark:checked {
+  border-color: var(--graphite);
+  background: var(--graphite);
+}
+
+/* An unsaved change: a dashed ring around the square (shape, not colour). */
+.mark[data-staged] {
+  outline: 2px dashed var(--ink);
+  outline-offset: 3px;
+}
+
+.mark:enabled {
+  cursor: pointer;
+}
+
+.mark:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.problem {
+  display: block;
+  font-size: var(--size-small);
+  font-weight: 700;
+  white-space: normal;
+  color: var(--fault-ink);
+}
+
+/* The username opens the user's dialog: plain text that underlines on hover. */
+.open {
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.open:hover {
+  text-decoration: underline;
+}
