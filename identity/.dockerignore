@@ -6,3 +6,5 @@
 staticfiles/
 */tests/
 testsupport/
+# make identity-lint's throwaway keypair: never part of an image.
+.lint-keys/

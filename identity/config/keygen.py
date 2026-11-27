@@ -16,8 +16,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from config.constants import (
-    APP_GID,
-    APP_UID,
+    APP_USER_VARIABLES,
     KEY_BITS,
     KEY_PATH_VARIABLES,
     PRIVATE_KEY_MODE,
@@ -66,6 +65,20 @@ def key_paths() -> tuple[Path, Path]:
     return Path(private), Path(public)
 
 
+def app_user() -> tuple[int, int]:
+    """The image's app user and group ids, set by the Dockerfile; both required."""
+    uid, gid = (os.environ.get(name, "") for name in APP_USER_VARIABLES)
+    if not are_whole_numbers(uid, gid):
+        names = " and ".join(APP_USER_VARIABLES)
+        sys.exit(f"{names} must be whole numbers, set by identity/Dockerfile")
+    return int(uid), int(gid)
+
+
+def are_whole_numbers(*values: str) -> bool:
+    """Whether every value is a whole number."""
+    return all(value.isdigit() for value in values)
+
+
 def is_root() -> bool:
     """Whether this runs as root (the one-shot identity-keys container does)."""
     return os.geteuid() == 0
@@ -75,7 +88,7 @@ def main() -> None:
     private, public = key_paths()
     ensure_keypair(private, public)
     if is_root():  # volumes start root-owned: hand the private key to the app user
-        os.chown(private, APP_UID, APP_GID)
+        os.chown(private, *app_user())
 
 
 if __name__ == "__main__":

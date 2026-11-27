@@ -1,13 +1,18 @@
 name: plantwatch
 
-# Every service reads the one repo-root .env (cp .env.example .env, or make env).
-include:
-  - path: frontend/compose.yml
-    env_file: .env
+# The one compose file (ADR 0013): it only wires the containers together. How
+# each image is built and started (version, user, start command, healthcheck)
+# is its system's Dockerfile: backend/, identity/ or frontend/. Every value
+# comes from the repo-root .env (cp .env.example .env, or make env); a missing
+# one stops Compose with its name.
 
 services:
+  # --- Backend (backend/Dockerfile) ---
+
   postgres:
-    image: postgres:18-alpine
+    build:
+      context: backend
+      target: postgres
     # Postgres reads POSTGRES_USER / POSTGRES_PASSWORD / POSTGRES_DB from .env (ADR 0003).
     env_file: .env
     environment:
@@ -17,11 +22,6 @@ services:
       - "127.0.0.1:${POSTGRES_HOST_PORT:?copy .env.example to .env, or run make env}:${POSTGRES_PORT:?copy .env.example to .env, or run make env}"
     volumes:
       - pgdata:/var/lib/postgresql
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
-      interval: 2s
-      timeout: 3s
-      retries: 15
 
   # The Simulator: hosts the simulated Devices, one Modbus TCP port per Device.
   # The backend does not depend on it: a missing Device must show as down, not block startup.
@@ -34,20 +34,14 @@ services:
       # Bound to 127.0.0.1 on purpose: inspect with tools like mbpoll, never expose to the network.
       - "127.0.0.1:${MODBUS_SENSOR_HOST_PORT:?copy .env.example to .env, or run make env}:${MODBUS_SENSOR_PORT:?copy .env.example to .env, or run make env}"
       - "127.0.0.1:${MODBUS_RELAY_HOST_PORT:?copy .env.example to .env, or run make env}:${MODBUS_RELAY_PORT:?copy .env.example to .env, or run make env}"
-      # The admin API injects Faults (make fault); a test tool, so host-local only.
+      # The admin API injects Faults (make backend-fault); a test tool, so host-local only.
       - "127.0.0.1:${SIM_ADMIN_HOST_PORT:?copy .env.example to .env, or run make env}:${SIM_ADMIN_PORT:?copy .env.example to .env, or run make env}"
-    healthcheck:
-      test: ["CMD-SHELL", "nc -z localhost $${MODBUS_SENSOR_PORT} || exit 1"]
-      interval: 5s
-      timeout: 3s
-      retries: 5
 
   # One-shot: applies pending migrations, then exits. The backend starts only if it succeeds.
   migrate:
     build:
       context: backend
       target: migrate
-    command: ["up"]
     env_file: .env
     depends_on:
       postgres:
@@ -76,15 +70,47 @@ services:
       # Bound to 127.0.0.1: the console reaches the backend through nginx, and
       # /metrics is unauthenticated (Prometheus scrapes it over the compose network).
       - "127.0.0.1:${BACKEND_HOST_PORT:?copy .env.example to .env, or run make env}:${BACKEND_HTTP_PORT:?copy .env.example to .env, or run make env}"
-    healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://localhost:$${BACKEND_HTTP_PORT}/readyz || exit 1"]
-      interval: 5s
-      timeout: 3s
-      retries: 5
-      start_period: 5s
     stop_grace_period: ${BACKEND_STOP_GRACE_PERIOD:?copy .env.example to .env, or run make env}
 
-  # --- Identity service (identity/): users, capability grants, sign-in tokens (ADR 0011) ---
+  prometheus:
+    build:
+      context: backend
+      target: prometheus
+    # Only what its start script fills the config with, not the whole .env.
+    environment:
+      BACKEND_HOST: ${BACKEND_HOST:?copy .env.example to .env, or run make env}
+      BACKEND_HTTP_PORT: ${BACKEND_HTTP_PORT:?copy .env.example to .env, or run make env}
+      PROMETHEUS_HTTP_PORT: ${PROMETHEUS_HTTP_PORT:?copy .env.example to .env, or run make env}
+      PROMETHEUS_SCRAPE_INTERVAL: ${PROMETHEUS_SCRAPE_INTERVAL:?copy .env.example to .env, or run make env}
+      PROMETHEUS_RETENTION: ${PROMETHEUS_RETENTION:?copy .env.example to .env, or run make env}
+    volumes:
+      - prometheusdata:/prometheus
+    ports:
+      - "127.0.0.1:${PROMETHEUS_HOST_PORT:?copy .env.example to .env, or run make env}:${PROMETHEUS_HTTP_PORT:?copy .env.example to .env, or run make env}"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  grafana:
+    build:
+      context: backend
+      target: grafana
+    environment:
+      GF_SERVER_HTTP_PORT: ${GRAFANA_HTTP_PORT:?copy .env.example to .env, or run make env}
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:?copy .env.example to .env, or run make env}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?copy .env.example to .env, or run make env}
+      # Where the provisioned datasource finds Prometheus.
+      PROMETHEUS_HOST: ${PROMETHEUS_HOST:?copy .env.example to .env, or run make env}
+      PROMETHEUS_HTTP_PORT: ${PROMETHEUS_HTTP_PORT:?copy .env.example to .env, or run make env}
+    volumes:
+      - grafanadata:/var/lib/grafana
+    ports:
+      - "127.0.0.1:${GRAFANA_HOST_PORT:?copy .env.example to .env, or run make env}:${GRAFANA_HTTP_PORT:?copy .env.example to .env, or run make env}"
+    depends_on:
+      prometheus:
+        condition: service_healthy
+
+  # --- Identity service (identity/Dockerfile): users, capability grants, sign-in tokens (ADR 0011) ---
 
   # One-shot: makes the token signing keypair on first start, never replacing it.
   # The private key goes where only identity mounts it (identity derives its own
@@ -92,9 +118,7 @@ services:
   identity-keys:
     build:
       context: identity
-      target: identity
-    command: ["python", "-m", "config.keygen"]
-    user: "0" # volumes start root-owned; keygen hands the private key to the app user
+      target: keygen
     env_file: .env
     volumes:
       - identity-private-key:/run/keys/private
@@ -104,7 +128,9 @@ services:
   # Identity's own database, in its own container (ADR 0004): a migration mistake
   # on one side can't touch the other. The image creates the database itself.
   identity-postgres:
-    image: postgres:18-alpine
+    build:
+      context: identity
+      target: postgres
     environment:
       POSTGRES_USER: ${IDENTITY_POSTGRES_USER:?copy .env.example to .env, or run make env}
       POSTGRES_PASSWORD: ${IDENTITY_POSTGRES_PASSWORD:?copy .env.example to .env, or run make env}
@@ -115,19 +141,13 @@ services:
       - "127.0.0.1:${IDENTITY_POSTGRES_HOST_PORT:?copy .env.example to .env, or run make env}:${IDENTITY_POSTGRES_PORT:?copy .env.example to .env, or run make env}"
     volumes:
       - identitypgdata:/var/lib/postgresql
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
-      interval: 2s
-      timeout: 3s
-      retries: 15
 
   # One-shot: applies identity's migrations, then creates the demo accounts that
   # don't exist yet (never undoing an admin's changes).
   identity-migrate:
     build:
       context: identity
-      target: identity
-    command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py seed"]
+      target: migrate
     env_file: .env
     volumes:
       - identity-private-key:/run/keys/private:ro
@@ -138,88 +158,44 @@ services:
         condition: service_healthy
     restart: "no"
 
-  # Sign-in, refresh, sign-out and the Django admin. Not published on the host:
-  # the console reaches it through nginx on its own origin.
+  # Sign-in, refresh, sign-out, the users API and the Django admin. Not published
+  # on the host: the console reaches it through nginx on its own origin.
   identity:
     build:
       context: identity
       target: identity
-    command:
-      - sh
-      - -c
-      - >-
-        python manage.py collectstatic --noinput --verbosity 0 &&
-        exec gunicorn config.wsgi --bind 0.0.0.0:$${IDENTITY_HTTP_PORT} --workers 2
     env_file: .env
     volumes:
       - identity-private-key:/run/keys/private:ro
     depends_on:
       identity-migrate:
         condition: service_completed_successfully
-    healthcheck:
-      test:
-        - CMD-SHELL
-        - >-
-          python -c "import os, urllib.request;
-          urllib.request.urlopen('http://localhost:' + os.environ['IDENTITY_HTTP_PORT'] + '/healthz', timeout=2)"
-      interval: 5s
-      timeout: 3s
-      retries: 5
-      start_period: 10s
 
-  prometheus:
-    image: prom/prometheus:v3.5.0
-    # Prometheus can't read the environment in its config, so the template is
-    # filled first (the backend's port, from .env).
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - >-
-        sed "s/\$${BACKEND_HTTP_PORT}/$${BACKEND_HTTP_PORT}/" /etc/prometheus/prometheus.yml.template > /prometheus/prometheus.yml &&
-        exec /bin/prometheus --config.file=/prometheus/prometheus.yml --storage.tsdb.path=/prometheus
-        --storage.tsdb.retention.time=2d
+  # --- Console (frontend/Dockerfile) ---
+
+  frontend:
+    build:
+      context: frontend
+      target: runtime
+      args:
+        # Where the console links for the Grafana dashboard: the host people open
+        # the stack on, and Grafana's host port.
+        VITE_GRAFANA_URL: http://${PUBLIC_HOST:?copy .env.example to .env, or run make env}:${GRAFANA_HOST_PORT:?copy .env.example to .env, or run make env}
     environment:
+      FRONTEND_HTTP_PORT: ${FRONTEND_HTTP_PORT:?copy .env.example to .env, or run make env}
+      # Where nginx proxies the API (backend) and sign-in, users and the admin (identity).
+      BACKEND_HOST: ${BACKEND_HOST:?copy .env.example to .env, or run make env}
       BACKEND_HTTP_PORT: ${BACKEND_HTTP_PORT:?copy .env.example to .env, or run make env}
-    volumes:
-      - ./backend/infrastructure/prometheus/prometheus.yml.template:/etc/prometheus/prometheus.yml.template:ro
-      - prometheusdata:/prometheus
+      IDENTITY_HOST: ${IDENTITY_HOST:?copy .env.example to .env, or run make env}
+      IDENTITY_HTTP_PORT: ${IDENTITY_HTTP_PORT:?copy .env.example to .env, or run make env}
     ports:
-      - "127.0.0.1:${PROMETHEUS_HOST_PORT:?copy .env.example to .env, or run make env}:9090"
+      - "${FRONTEND_HOST_PORT:?copy .env.example to .env, or run make env}:${FRONTEND_HTTP_PORT:?copy .env.example to .env, or run make env}"
     depends_on:
       backend:
         condition: service_healthy
-    healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9090/-/ready || exit 1"]
-      interval: 5s
-      timeout: 3s
-      retries: 5
-
-  grafana:
-    image: grafana/grafana:12.1.1
-    environment:
-      GF_SECURITY_ADMIN_USER: admin
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?copy .env.example to .env, or run make env}
-      # Anyone who can reach it may view (read-only), so anyone opens the
-      # dashboard straight from the console; editing needs the admin.
-      GF_AUTH_ANONYMOUS_ENABLED: "true"
-      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
-      GF_USERS_ALLOW_SIGN_UP: "false"
-      GF_ANALYTICS_REPORTING_ENABLED: "false"
-      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
-      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/plant-overview.json
-    volumes:
-      - ./backend/infrastructure/grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./backend/infrastructure/grafana/dashboards:/var/lib/grafana/dashboards:ro
-      - grafanadata:/var/lib/grafana
-    ports:
-      - "127.0.0.1:${GRAFANA_HOST_PORT:?copy .env.example to .env, or run make env}:3000"
-    depends_on:
-      prometheus:
+      # nginx resolves its upstreams at start, so it waits for both.
+      identity:
         condition: service_healthy
-    healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/api/health || exit 1"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
 
 volumes:
   pgdata:

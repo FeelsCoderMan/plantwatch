@@ -6,6 +6,6 @@ datasources:
     uid: prometheus
     type: prometheus
     access: proxy
-    url: http://prometheus:9090
+    url: http://${PROMETHEUS_HOST}:${PROMETHEUS_HTTP_PORT} # from .env; Grafana expands it
     isDefault: true
     editable: false

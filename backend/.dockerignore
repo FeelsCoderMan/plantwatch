@@ -1,6 +1,3 @@
 .env
 *.test
 coverage.*
-# Config for the containers Compose runs beside the backend (Prometheus,
-# Grafana); the Go build never needs it.
-infrastructure/

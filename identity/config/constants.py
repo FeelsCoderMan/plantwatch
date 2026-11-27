@@ -32,9 +32,9 @@ PRIVATE_KEY_MODE = 0o600
 PUBLIC_KEY_MODE = 0o644
 KEY_PATH_VARIABLES = ("IDENTITY_PRIVATE_KEY_PATH", "IDENTITY_PUBLIC_KEY_PATH")
 
-# The identity image's app user (Dockerfile), who must read the private key.
-APP_UID = 10001
-APP_GID = 10001
+# The identity image's app user and group ids, who must read the private key:
+# set once by the Dockerfile (ENV), not by .env (ADR 0013).
+APP_USER_VARIABLES = ("APP_UID", "APP_GID")
 
 # A duration as Go writes it: one or more number-and-unit pairs (1h30m).
 DURATION_PATTERN = r"(?:\d+[hms])+"

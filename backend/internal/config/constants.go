@@ -26,3 +26,6 @@ const (
 	minUnitID = 1   // lowest device unit ID
 	maxUnitID = 247 // highest device unit ID
 )
+
+// prometheusScheme is how the backend reaches Prometheus on the Compose network (plain HTTP).
+const prometheusScheme = "http://"

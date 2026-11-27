@@ -18,7 +18,7 @@ make env && docker compose up                 # .env with freshly generated secr
 
 Then open the console at http://localhost:13000 and sign in (see [Test credentials](#test-credentials-and-capabilities)). Grafana is at http://localhost:13001.
 
-**One file configures everything:** the repo-root `.env`. Docker Compose substitutes `${…}` from it and hands it to every container, so each value is defined once. Every setting is required and nothing has a built-in default: a missing one stops Compose, or the service, with a message naming it. The secrets in `.env.example` start with `dev-only-`. They are placeholders for a local demo, never real secrets. `make env` copies the file and replaces each of them with a random value (it never overwrites an existing `.env`). Use it, or replace them yourself, for anything beyond a local demo.
+**One file configures everything:** the repo-root `.env`. Docker Compose substitutes `${…}` from it and hands it to every container, so each value is defined once. **How each container is built and started** (image version, user, start command, healthcheck) is written once too, in its system's Dockerfile: `backend/`, `identity/` or `frontend/` (ADR 0013); the one compose file at the root only wires them together. Every setting is required and nothing has a built-in default: a missing one stops Compose, or the service, with a message naming it. The secrets in `.env.example` start with `dev-only-`. They are placeholders for a local demo, never real secrets. `make env` copies the file and replaces each of them with a random value (it never overwrites an existing `.env`). Use it, or replace them yourself, for anything beyond a local demo.
 
 ## Architecture
 
@@ -37,7 +37,7 @@ flowchart LR
   prometheus["Prometheus"] -->|"scrapes /metrics"| backend
   backend -->|"one fixed query:<br/>poll success"| prometheus
   grafana["Grafana<br/>Plant overview"] --> prometheus
-  you([make fault / temp]) -->|"admin API"| sim
+  you([make backend-fault / backend-temp]) -->|"admin API"| sim
 ```
 
 The identity service signs every session token with a private key only it holds; the backend checks them with the public key alone and never calls identity on a request, so an identity outage can't stop the device backend or end a session already issued ([Sessions](#sessions-and-revocation)). The backend and the Simulator are separate processes built from one Go module, so both read the same register map. They meet only over Modbus TCP sockets. Each Device has its own port, behind a proxy that can inject Faults on the wire.
@@ -65,7 +65,7 @@ The identity service signs every session token with a private key only it holds;
 | `config/` | Environment → typed settings for each binary; imported only by `cmd` and `app` | |
 | `simulator/` | The stand-in hardware: a separate application, outside the plant's layers | the Devices' models, Modbus servers, fault proxy, admin API |
 
-Outside `internal/`, **`backend/infrastructure/`** holds no Go code: the config Compose mounts into the containers that run beside the backend, `prometheus/` (the scrape config) and `grafana/` (the datasource, provisioning and the Plant overview dashboard).
+Outside `internal/`, **`backend/infrastructure/`** holds no Go code: the config `backend/Dockerfile`'s `prometheus` and `grafana` targets copy into their images, `prometheus/` (the scrape config template and its start script) and `grafana/` (the datasource, provisioning and the Plant overview dashboard). The same Dockerfile also has the `postgres` target (the device database), as identity's has its own.
 
 `cmd/<binary>/main.go` only handles signals, loads config and calls its app. Imports point one way: `pkg ← domain ← service ← transport ← app ← cmd`, with repository, adapter and infrastructure beside the services and wired in by `app`. **golangci-lint (`depguard`) fails the build** on an import in any other direction. It also fails on a third-party library used outside the layer that wraps it: gin only in `transport`, GORM only in `infrastructure/postgres` and `repository`, the Modbus library only in `adapter/modbusclient` and the Simulator, and so on.
 
@@ -92,6 +92,7 @@ Outside `internal/`, **`backend/infrastructure/`** holds no Go code: the config 
 | **PostgreSQL** (not TimescaleDB or InfluxDB) | One container holds the time series, Events and configuration; users and their grants live in the identity service's own database. At 1 Hz and a few series (about 170k rows a day), plain Postgres is enough, with an index on device, quantity and time |
 | **GORM with an explicit, append-only migration chain** (gormigrate; no AutoMigrate, no raw SQL) | Fresh and upgraded databases run the same chain, and a mistake fails loudly instead of being skipped |
 | **Configuration only from the environment**, with no defaults in code | A missing value is a startup error that names it, never a silent fallback |
+| **Dockerfiles own build and run; `.env` owns every value** (three Dockerfiles, one compose file) | A version, start command or healthcheck is changed in one Dockerfile, a value in `.env`. Postgres, Prometheus and Grafana are targets of the backend's and identity's Dockerfiles, so even their versions are written once; tests start the database image their Dockerfile names, and guard tests keep `go.mod` and `.python-version` in step (ADR 0013) |
 | **Polling never waits for storage** | A full queue drops that Poll's batch with a warning. A blocked poller would poll late and make a healthy Device look Degraded |
 | **Device status in memory; its changes recorded as Events** | Status is rebuilt within one Poll after a restart, and every change is in the Event log. See [Known limitations](#known-limitations) |
 | **The session in an HttpOnly cookie** (not browser storage) | Page script can never read it, and the WebSocket upgrade carries it. CSRF is handled by `SameSite=Strict` plus an `Origin` check on every state-changing request |
@@ -184,7 +185,7 @@ curl -s -b jar http://localhost:13000/api/devices
 
 **Seeing a revocation take effect:** sign in to the console as `operator`; in http://localhost:13000/admin/ (as `admin`) open the user `operator`, tick **Revoke** on *Switch relays* (`write:relay`) and save. Within 5 minutes the console's relay buttons disappear without a reload, and a relay switch with that session gets `403`. For a quicker demo set `ACCESS_TOKEN_TTL=1m` in `.env` and run `docker compose up -d identity`. Every grant and revoke, with who did it and when, is in the admin's *Capability grants* list.
 
-Upgrading an older `.env`: `make env` appends the variables it lacks (`JWT_PUBLIC_KEY_PATH` and the identity ones). Leftover `JWT_SIGNING_KEY` and `JWT_TTL` lines are no longer read and can be deleted.
+Upgrading an older `.env`: `make env` appends the variables it lacks (`JWT_PUBLIC_KEY_PATH` and the identity ones). Leftover `JWT_SIGNING_KEY`, `JWT_TTL` and `PROMETHEUS_URL` lines are no longer read and can be deleted.
 
 Known limits: sign-in has no rate limiting; `SESSION_COOKIE_SECURE` is `false` because the stack serves plain HTTP (set it `true` behind HTTPS).
 
@@ -267,10 +268,10 @@ Each Device's public port is a **fault-injecting TCP proxy** in front of its Mod
 | `corrupt` | Breaks each response's function code, so the frame is detectably malformed (Modbus TCP has no checksum, so altered data bytes would read as plausible wrong values) | `malformed_response` |
 
 ```sh
-make fault MODE=drop              # fault the Sensor (DEVICE=sensor is the default)
-make fault DEVICE=relay_card MODE=drop
-make fault MODE=delay DELAY_MS=300
-make fault MODE=none              # clear it
+make backend-fault MODE=drop DEVICE=sensor              # fault the Sensor
+make backend-fault MODE=drop DEVICE=relay_card
+make backend-fault MODE=delay DEVICE=sensor DELAY_MS=300
+make backend-fault MODE=none DEVICE=sensor              # clear it
 curl -s 127.0.0.1:8081/devices/sensor/fault                     # read the current Fault
 curl -s -X PUT 127.0.0.1:8081/devices/sensor/fault -d '{"mode":"corrupt"}'
 ```
@@ -280,14 +281,14 @@ curl -s -X PUT 127.0.0.1:8081/devices/sensor/fault -d '{"mode":"corrupt"}'
 For trying [Fan control](#fan-control), the admin API also drives the Sensor's temperature (humidity keeps walking). The simulated room is **open loop**: the fan doesn't cool it, so a sweep behaves the same every time.
 
 ```sh
-make temp HOLD=31                 # hold at 31 °C at once
-make temp RAMP=25 RATE=0.5        # move to 25 °C at 0.5 °C/s, then hold there
-make temp WALK=1                  # back to the random walk
-make sweep                        # settle at 25 °C, then 25 → 32 → 25 °C (about 40 s), then walk
+make backend-temp HOLD=31                      # hold at 31 °C at once
+make backend-temp RAMP=25 RATE=0.5             # move to 25 °C at 0.5 °C/s, then hold there
+make backend-temp WALK=1                       # back to the random walk
+make backend-sweep FROM=25 TO=32 RATE=0.5      # hold at 25 °C, then 25 → 32 → 25 °C (about 40 s), then walk
 curl -s 127.0.0.1:8081/devices/sensor/temperature               # how it's driven, and where it is
 ```
 
-`make sweep` first settles at 25 °C, so a fan left on turns off before the sweep starts; from its "the sweep starts now" line on, the Events tab shows exactly one switch on and one off. `PUT /devices/sensor/temperature` takes `{"mode":"hold","value":31}`, `{"mode":"ramp","to":25,"per_second":0.5}` or `{"mode":"walk"}`. Temperatures must lie in 18–35 °C (`out_of_range`), a rate in (0, 5] °C/s (`invalid_rate`).
+`make backend-sweep` first holds at FROM (below the Band), so a fan left on turns off before the sweep starts; from its "the sweep starts now" line on, the Events tab shows exactly one switch on and one off. `PUT /devices/sensor/temperature` takes `{"mode":"hold","value":31}`, `{"mode":"ramp","to":25,"per_second":0.5}` or `{"mode":"walk"}`. Temperatures must lie in 18–35 °C (`out_of_range`), a rate in (0, 5] °C/s (`invalid_rate`).
 
 The admin API follows the same response rules as the backend: the Fault as `{"mode":"delay","delay_ms":300}` on success; on a `400`, error codes `required` / `invalid_mode` (field `mode`), `required` (field `delay_ms`: delay mode without it) / `invalid_delay` (field `delay_ms`: out of range, or given for a mode that doesn't delay) or `invalid_json`; `404` for an unknown Device.
 
@@ -309,9 +310,9 @@ The backend exposes Prometheus metrics at **`GET /metrics`** (unauthenticated). 
 
 Plus the client library's Go and process metrics.
 
-**Grafana** (http://localhost:13001) opens on the provisioned **Plant overview** dashboard: temperature and humidity, Device status, poll success and p95 latency, poll failures by reason, relay states, Fan control switches, live connections, dropped work, and HTTP rate and p95 per route. Anyone who can reach it may view; editing needs `admin` with `GRAFANA_ADMIN_PASSWORD` from `.env` (generated by `make env`). The datasource and the dashboard come from files in `backend/infrastructure/grafana/`; the dashboard's Prometheus is a variable, so `backend/infrastructure/grafana/dashboards/plant-overview.json` imports into any Grafana. Prometheus's own UI is at http://localhost:9090 (2 days of data).
+**Grafana** (http://localhost:13001) opens on the provisioned **Plant overview** dashboard: temperature and humidity, Device status, poll success and p95 latency, poll failures by reason, relay states, Fan control switches, live connections, dropped work, and HTTP rate and p95 per route. Anyone who can reach it may view; editing needs `GRAFANA_ADMIN_USER` (`admin`) with `GRAFANA_ADMIN_PASSWORD` from `.env` (generated by `make env`). The datasource and the dashboard come from files in `backend/infrastructure/grafana/`; the dashboard's Prometheus is a variable, so `backend/infrastructure/grafana/dashboards/plant-overview.json` imports into any Grafana. Prometheus's own UI is at http://localhost:9090 (2 days of data).
 
-**In the console**, each Device's line says how many of its Polls were answered in the last 5 minutes, e.g. "99.7 % of Polls answered in the last 5 minutes (Prometheus)". The backend asks Prometheus one fixed question for it (`GET /api/metrics/poll-success`, `read:device_status`; `PROMETHEUS_URL` in `.env`), every 15 s; "Open the Grafana dashboard" in the header opens the dashboard. Until Prometheus has data the line says so, and if Prometheus can't be reached it says "Can't reach Prometheus."
+**In the console**, each Device's line says how many of its Polls were answered in the last 5 minutes, e.g. "99.7 % of Polls answered in the last 5 minutes (Prometheus)". The backend asks Prometheus one fixed question for it (`GET /api/metrics/poll-success`, `read:device_status`; `PROMETHEUS_HOST` and `PROMETHEUS_HTTP_PORT` in `.env`), every 15 s; "Open the Grafana dashboard" in the header opens the dashboard. Until Prometheus has data the line says so, and if Prometheus can't be reached it says "Can't reach Prometheus."
 
 ## Fan control
 
@@ -324,7 +325,7 @@ The backend switches the fan Channel (`AUTO_FAN_CHANNEL` in `.env`, Channel 1 "F
 - **It acts for the plant:** a switch and its Event, and a stored change's Event, are carried out even if the person who triggered them has gone (a closed tab, a cancelled request), within 5 s. Changes are applied in the order they were stored.
 - **Two people editing:** each save names the version it started from. If someone saved meanwhile, the save is refused and the console asks first, showing their setting (who, when) and yours: "Save my changes" or "Keep their changes"; Esc goes back to the form. A change pushed while a form is open never moves what that form's save is based on.
 
-To see it, sign in as `operator`, then `make sweep`. The Events tab shows one switch on and one off.
+To see it, sign in as `operator`, then `make backend-sweep FROM=25 TO=32 RATE=0.5`. The Events tab shows one switch on and one off.
 
 ## Assumptions
 
@@ -350,7 +351,7 @@ The console opens one WebSocket per browser tab. **On every connect, including r
 
 ## Console (frontend)
 
-A React + TypeScript app built with Vite and served by nginx. The browser talks only to nginx, which forwards `/api` to the backend, so there's no CORS and no backend hostname in the app. Compose passes it its ports from the same `.env`.
+A React + TypeScript app built with Vite and served by nginx. The browser talks only to nginx, which forwards `/api` to the backend, so there's no CORS and no backend hostname in the app. Compose passes it its ports from the same `.env`, and builds its Grafana link from `PUBLIC_HOST` and `GRAFANA_HOST_PORT`.
 
 **Colour is state, never decoration**, and never colour alone: every coloured state also carries its word (WCAG 1.4.1). Green is healthy or on (Online, Receiving live updates, a relay that is On), amber needs attention (Degraded, Connecting, Stale, Holding), red is a fault (Offline, Live updates lost, failures), blue is automatic (Fan control in Auto, and the relay it drives), grey is neutral or not known (Manual, Off, Waiting for the first poll, Unknown, which is also hatched so it can't pass for a confirmed Off). The layout is one centred column; every container shares its width.
 
@@ -390,17 +391,21 @@ The typeface is **B612** (designed for Airbus cockpit displays), bundled with th
 
 ## Make targets
 
+Each system has its own Makefile (`backend/`, `frontend/`, `identity/`). The root Makefile runs any of their targets as `<system>-<target>`, and they mix in one call: `make backend-test frontend-lint identity-test`. Nothing has a default: a target stops with a message naming what it needs.
+
 | Target | Does |
 |---|---|
-| `make env` | Create `.env` from `.env.example` with generated secrets (never overwrites) |
+| `make env` | Create `.env` from `.env.example` with generated secrets (never overwrites; appends variables an existing `.env` lacks) |
 | `make up` / `make down` | Build and start / stop the stack |
-| `make test` | Every test: `backend-test` (`go test -race`, incl. database tests against a throwaway Postgres; Docker required, `go test -short` skips them) and `frontend-test` (Vitest) |
-| `make lint` | `backend-lint` (golangci-lint) and `frontend-lint` (type-check, ESLint, Prettier) |
-| `make temp HOLD=…` / `RAMP=… [RATE=…]` / `WALK=1` | Drive the simulated temperature (see [Driving the temperature](#driving-the-temperature)) |
-| `make sweep` | ramp 25 → 32 → 25 °C across Fan control's Band |
-| `make fault MODE=…` | Inject a Fault into a simulated Device (`DEVICE=sensor`, optional `DELAY_MS`); `MODE=none` clears it (see [Faults](#faults)) |
-| `make fmt` | `gofmt` the backend |
-| `make migrate-up` / `make migrate-down` | Apply pending migrations / roll back the last one |
+| `make test` | Every system's tests: `backend-test`, `frontend-test`, `identity-test` |
+| `make lint` | Every system's checks: `backend-lint`, `frontend-lint`, `identity-lint` |
+| `make backend-test` / `backend-lint` / `backend-fmt` | `go test -race` (database tests against a throwaway Postgres; Docker required, `go test -short` skips them) / golangci-lint / `gofmt` |
+| `make backend-fault MODE=… DEVICE=…` | Inject a Fault into a simulated Device (`DELAY_MS` with `MODE=delay`); `MODE=none` clears it (see [Faults](#faults)) |
+| `make backend-temp HOLD=…` / `RAMP=… RATE=…` / `WALK=1` | Drive the simulated temperature (see [Driving the temperature](#driving-the-temperature)) |
+| `make backend-sweep FROM=… TO=… RATE=…` | FROM → TO → FROM across Fan control's Band |
+| `make backend-migrate-up` / `backend-migrate-down` | Apply pending migrations / roll back the last one |
+| `make frontend-test` / `frontend-lint` | Vitest / type-check, ESLint and Prettier, in the frontend Dockerfile's own `deps` stage |
+| `make identity-test` / `identity-lint` | pytest against a throwaway Postgres / ruff, `mypy --strict` and import-linter (need uv) |
 
 ## Migration CLI
 
@@ -420,9 +425,9 @@ make test     # backend (go test -race ./..., incl. database tests), frontend (V
 make lint     # golangci-lint (incl. the layer rules); the frontend's type-check, ESLint and Prettier; identity's ruff, mypy --strict and import layers
 ```
 
-- **Backend:** `cd backend && go test -race ./...` runs everything, including the database tests. Those start a throwaway Postgres in Docker (testcontainers), and `go test -short ./...` skips them. `make backend-test` finds Docker by itself, including Docker Desktop's own socket. To run `go test` directly with Docker Desktop, point `DOCKER_HOST` at its socket first, e.g. `export DOCKER_HOST=$(docker context inspect --format '{{.Endpoints.docker.Host}}')`.
+- **Backend:** `cd backend && go test -race ./...` (or `make -C backend test`) runs everything, including the database tests. Those start a throwaway Postgres in Docker (testcontainers), and `go test -short ./...` skips them. `make backend-test` finds Docker by itself, including Docker Desktop's own socket. To run `go test` directly with Docker Desktop, point `DOCKER_HOST` at its socket first, e.g. `export DOCKER_HOST=$(docker context inspect --format '{{.Endpoints.docker.Host}}')`.
 - **Identity:** `make identity-test` runs pytest against a throwaway Postgres in Docker (testcontainers), with a throwaway RSA keypair; `make identity-lint` runs ruff, `mypy --strict` and import-linter. Both need [uv](https://docs.astral.sh/uv/), which fetches Python 3.13 itself.
-- **Frontend:** `make frontend-test` runs Vitest in the pinned Node image. With Node installed: `cd frontend && npm ci && npm test`.
+- **Frontend:** `make frontend-test` runs Vitest in the frontend Dockerfile's `deps` stage, so its Node is the image's. With Node installed: `cd frontend && npm ci && npm test`.
 - **What they cover:**
   - Control logic: the hysteresis rule as a table (including a 27/30 °C sweep), and the Fan control controller with fakes.
   - Polling: the shared loop's schedule, backoff and commands; the Device health model; relay switching with read-back against a fake card; and every Fault mode against the real Simulator.

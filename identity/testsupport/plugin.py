@@ -11,19 +11,21 @@ from testcontainers.postgres import PostgresContainer
 
 from config.keygen import ensure_keypair
 from testsupport.constants import (
+    IDENTITY_DOCKERFILE,
     KEYS_DIR_PREFIX,
-    POSTGRES_IMAGE,
     POSTGRES_PORT,
+    POSTGRES_STAGE,
     PRIVATE_KEY_FILE,
     PUBLIC_KEY_FILE,
     TEST_ENV,
 )
+from testsupport.dockerfiles import stage_image
 
 _keys = Path(tempfile.mkdtemp(prefix=KEYS_DIR_PREFIX))
 _private, _public = _keys / PRIVATE_KEY_FILE, _keys / PUBLIC_KEY_FILE
 ensure_keypair(_private, _public)
 
-_postgres = PostgresContainer(POSTGRES_IMAGE)
+_postgres = PostgresContainer(stage_image(IDENTITY_DOCKERFILE, POSTGRES_STAGE))
 _postgres.start()
 atexit.register(_postgres.stop)
 

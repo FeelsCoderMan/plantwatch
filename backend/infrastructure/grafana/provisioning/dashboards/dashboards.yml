@@ -1,4 +1,4 @@
-# Loads every dashboard JSON in backend/infrastructure/grafana/dashboards/ (mounted read-only).
+# Loads every dashboard JSON in backend/infrastructure/grafana/dashboards/ (copied into the image at /etc/grafana/dashboards).
 apiVersion: 1
 providers:
   - name: plant
@@ -7,4 +7,4 @@ providers:
     disableDeletion: true
     allowUiUpdates: false
     options:
-      path: /var/lib/grafana/dashboards
+      path: /etc/grafana/dashboards

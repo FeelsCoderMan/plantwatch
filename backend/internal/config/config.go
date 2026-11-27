@@ -137,7 +137,7 @@ func readServer(r *env.Reader) Server {
 		Log: readLog(r), HTTP: readHTTP(r), Postgres: readPostgres(r), Modbus: readModbus(r), Auth: readAuth(r),
 		RelayLabels:    env.Parse(r, "RELAY_LABELS", parseRelayLabels),
 		AutoFanChannel: env.Parse(r, "AUTO_FAN_CHANNEL", parseChannel),
-		PrometheusURL:  env.Parse(r, "PROMETHEUS_URL", parseHTTPURL),
+		PrometheusURL:  readPrometheusURL(r),
 	}
 }
 
@@ -153,6 +153,14 @@ func readSimulator(r *env.Reader) Simulator {
 		SensorTick: env.Parse(r, "SIM_SENSOR_TICK", env.PositiveDuration),
 		AdminPort:  env.Parse(r, "SIM_ADMIN_PORT", env.Port),
 	}
+}
+
+// readPrometheusURL reads where Prometheus listens (its compose service and
+// port, like Postgres's) and returns the URL the backend asks it at.
+func readPrometheusURL(r *env.Reader) string {
+	host := r.String("PROMETHEUS_HOST")
+	port := env.Parse(r, "PROMETHEUS_HTTP_PORT", env.Port)
+	return prometheusScheme + net.JoinHostPort(host, strconv.Itoa(port))
 }
 
 // readAuth reads where the identity service's public key is.

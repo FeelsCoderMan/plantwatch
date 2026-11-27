@@ -14,13 +14,15 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 SECRET_KEY = env.required("IDENTITY_SECRET_KEY")
 DEBUG = False
-ALLOWED_HOSTS = env.required_list("IDENTITY_ALLOWED_HOSTS")
+# The hosts the service answers to, both from .env: the one people open the
+# console on (nginx passes it through), and its own name on the Compose network
+# (its healthcheck asks there).
+PUBLIC_HOST = env.required("PUBLIC_HOST")
+ALLOWED_HOSTS = [PUBLIC_HOST, env.required("IDENTITY_HOST")]
 
-# The admin posts forms from the console's origin: nginx on FRONTEND_HOST_PORT,
-# under any of the host names the service answers to.
-CSRF_TRUSTED_ORIGINS = [
-    f"http://{host}:{env.required('FRONTEND_HOST_PORT')}" for host in ALLOWED_HOSTS
-]
+# The admin posts forms only from the console's own origin: nginx on
+# FRONTEND_HOST_PORT, on the public host.
+CSRF_TRUSTED_ORIGINS = [f"http://{PUBLIC_HOST}:{env.required('FRONTEND_HOST_PORT')}"]
 
 INSTALLED_APPS = [
     "django.contrib.admin",

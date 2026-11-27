@@ -18,8 +18,12 @@ func StartPostgres(t *testing.T) postgres.Options {
 	if testing.Short() {
 		t.Skip("needs Docker for Postgres; skipped with -short")
 	}
+	image, err := StageImage(BackendDockerfile(), postgresStage)
+	if err != nil {
+		t.Fatalf("postgres image: %v", err)
+	}
 	ctx := context.Background()
-	ctr, err := tcpostgres.Run(ctx, postgresImage,
+	ctr, err := tcpostgres.Run(ctx, image,
 		tcpostgres.WithDatabase(postgresDB),
 		tcpostgres.WithUsername(postgresUser),
 		tcpostgres.WithPassword(postgresPassword),
