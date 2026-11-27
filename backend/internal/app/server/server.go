@@ -33,8 +33,8 @@ func Run(ctx context.Context, cfg config.Server, log *logger.Logger) int {
 	}
 	defer closeDB()
 
-	sessions := newSessions(db, cfg.Auth)
-	if err := seedDemoUsers(ctx, sessions, cfg.Auth); err != nil {
+	verifier, err := newVerifier(cfg.Auth)
+	if err != nil {
 		return config.StartupFailed(ctx, log, err)
 	}
 	parts, err := assemble(ctx, cfg, db, log)
@@ -44,7 +44,7 @@ func Run(ctx context.Context, cfg config.Server, log *logger.Logger) int {
 	stopIngest := startIngest(ctx, cfg.Modbus, parts, log)
 	defer stopIngest() // runs before closeDB, so the last writes still reach the database
 
-	if err := serve(ctx, cfg.HTTP, handlerGroups(parts, sessions), parts.hub.Shutdown, log); err != nil {
+	if err := serve(ctx, cfg.HTTP, handlerGroups(parts, verifier), parts.hub.Shutdown, log); err != nil {
 		log.Error(ctx, eventServerFailed, "server stopped with error", err)
 		return config.ExitFailure
 	}

@@ -4,6 +4,8 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/testutil/testtokens"
 )
 
 // Live endpoint tests.
@@ -17,13 +19,14 @@ const (
 	stuckPause      = 3 * time.Second  // read nothing for longer than the server's 2 s write time limit
 )
 
-// testSigningKey signs session tokens in tests.
-var testSigningKey = []byte("test signing key, 32 bytes long.")
+// identityService stands in for the identity service: it signs the tests'
+// session tokens (RS256, its claims), and testAccess trusts its public key.
+var identityService = testtokens.New()
 
-// Session timings in tests.
-const (
-	sessionTTL = time.Hour       // how long a test session lasts
-	clockSlack = 5 * time.Second // how far a computed expiry may be from the expected one
+// everyRead and everyCapability are what a viewer and an operator hold.
+var (
+	everyRead       = testtokens.Reads
+	everyCapability = testtokens.Catalog
 )
 
 // shortSession expires during a test, well before disconnectWait. Token

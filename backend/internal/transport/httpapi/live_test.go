@@ -17,7 +17,6 @@ import (
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/access"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/device"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/measurement"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/tokens"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/transport/httpapi"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/transport/livehub"
@@ -168,7 +167,7 @@ func startLiveServer(t *testing.T, hub *livehub.Hub, log *logger.Logger) *httpte
 // dialLive opens a WebSocket to the live endpoint.
 func dialLive(t *testing.T, srv *httptest.Server) *websocket.Conn {
 	t.Helper()
-	conn, status, err := dialAs(t, srv, issue(t, tokens.NewHS256(testSigningKey, time.Hour), access.RoleOperator))
+	conn, status, err := dialAs(t, srv, identityService.Access(t, "operator", everyCapability, time.Hour))
 	if err != nil {
 		t.Fatalf("dial: %v (HTTP %d)", err, status)
 	}
@@ -308,12 +307,12 @@ func TestLiveSessions(t *testing.T) {
 		},
 		"a viewer's session stays open": {
 			token: func(t *testing.T) string {
-				return issue(t, tokens.NewHS256(testSigningKey, time.Hour), access.RoleViewer)
+				return identityService.Access(t, "viewer", everyRead, time.Hour)
 			},
 		},
 		"a session about to expire is closed with 4401 when it does": {
 			token: func(t *testing.T) string {
-				return issue(t, tokens.NewHS256(testSigningKey, shortSession), access.RoleViewer)
+				return identityService.Access(t, "viewer", everyRead, shortSession)
 			},
 			wantClose: sessionExpiredClose,
 		},

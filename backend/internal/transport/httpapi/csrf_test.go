@@ -4,14 +4,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/google/go-cmp/cmp"
 
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/password"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/tokens"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/service/session"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/transport/httpapi"
 )
 
@@ -25,35 +21,34 @@ func TestCrossSiteRequestsAreRefused(t *testing.T) {
 		wantStatus int
 	}{
 		"a POST from the console's own origin": {
-			method: http.MethodPost, path: "/api/auth/logout", origin: "http://example.com",
-			wantStatus: http.StatusNoContent,
+			method: http.MethodPost, path: "/api/nowhere", origin: "http://example.com",
+			wantStatus: http.StatusNotFound, // let through: no such route
 		},
 		"a POST from another site": {
-			method: http.MethodPost, path: "/api/auth/logout", origin: "http://evil.example",
+			method: http.MethodPost, path: "/api/nowhere", origin: "http://evil.example",
 			wantStatus: http.StatusForbidden,
 		},
 		"a POST from the same host on another port": {
-			method: http.MethodPost, path: "/api/auth/logout", origin: "http://example.com:8080",
+			method: http.MethodPost, path: "/api/nowhere", origin: "http://example.com:8080",
 			wantStatus: http.StatusForbidden,
 		},
 		"a POST without an Origin": {
-			method: http.MethodPost, path: "/api/auth/logout",
+			method: http.MethodPost, path: "/api/nowhere",
 			wantStatus: http.StatusForbidden,
 		},
 		"a POST from an opaque origin": {
-			method: http.MethodPost, path: "/api/auth/logout", origin: "null",
+			method: http.MethodPost, path: "/api/nowhere", origin: "null",
 			wantStatus: http.StatusForbidden,
 		},
 		"a GET needs no Origin": {
-			method: http.MethodGet, path: "/api/auth/me",
+			method: http.MethodGet, path: "/api/devices",
 			wantStatus: http.StatusUnauthorized, // refused for having no session, not for its origin
 		},
 	}
 
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			router := httpapi.NewRouter(logger.Discard(),
-				httpapi.NewAuth(session.New(fakeUsers{}, password.NewBcrypt(), tokens.NewHS256(testSigningKey, time.Hour)), httpapi.CookieSettings{}, testAccess()))
+			router := httpapi.NewRouter(logger.Discard(), httpapi.NewDevices(fakeDevices{}, testAccess()))
 			req := httptest.NewRequestWithContext(t.Context(), tc.method, tc.path, nil) // host: example.com
 			if tc.origin != "" {
 				req.Header.Set("Origin", tc.origin)
@@ -67,4 +62,10 @@ func TestCrossSiteRequestsAreRefused(t *testing.T) {
 			}
 		})
 	}
+}
+
+// sameOrigin gives req the console's own Origin (the host it is sent to).
+func sameOrigin(req *http.Request) *http.Request {
+	req.Header.Set("Origin", "http://"+req.Host)
+	return req
 }

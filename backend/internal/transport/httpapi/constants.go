@@ -81,18 +81,12 @@ const (
 	liveTypeFanControl   = "fan_control"   // Fan control's settings changed
 )
 
-// SessionCookie is the HttpOnly cookie holding the session token (ADR 0009).
+// SessionCookie is the HttpOnly cookie holding the session token (ADR 0009),
+// set by the identity service (ADR 0011).
 const SessionCookie = "plantwatch_session"
 
 // identityKey is the gin context key for the signed-in Identity.
 const identityKey = "identity"
-
-// sessionCookiePath scopes the session cookie to the API (ADR 0009).
-const sessionCookiePath = "/api"
-
-// maxCredentialsBytes caps a sign-in body: credentials are tiny, so a larger
-// body is refused without being read.
-const maxCredentialsBytes = 4 << 10
 
 // Fan control (PUT /api/fan-control).
 const (

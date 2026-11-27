@@ -11,10 +11,14 @@ services:
     environment:
       FRONTEND_HTTP_PORT: ${FRONTEND_HTTP_PORT:?copy .env.example to .env, or run make env}
       BACKEND_HTTP_PORT: ${BACKEND_HTTP_PORT:?copy .env.example to .env, or run make env} # the only backend value this container sees
+      IDENTITY_HTTP_PORT: ${IDENTITY_HTTP_PORT:?copy .env.example to .env, or run make env} # sign-in and the admin go to identity
     ports:
       - "${FRONTEND_HOST_PORT:?copy .env.example to .env, or run make env}:${FRONTEND_HTTP_PORT:?copy .env.example to .env, or run make env}"
     depends_on:
       backend:
+        condition: service_healthy
+      # nginx resolves its upstreams at start, so it waits for both.
+      identity:
         condition: service_healthy
     healthcheck:
       # 127.0.0.1, not localhost: localhost resolves to IPv6 first, and nginx listens on IPv4.

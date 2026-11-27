@@ -17,6 +17,7 @@ import (
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/tokens"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/service/polling"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/testutil/testtokens"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/transport/httpapi"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/transport/livehub"
 )
@@ -33,9 +34,6 @@ var routeGuards = map[string]guard{
 	"GET /healthz":                  {public: true},
 	"GET /readyz":                   {public: true},
 	"GET /metrics":                  {public: true}, // Prometheus scrapes it without a session
-	"POST /api/auth/login":          {public: true},
-	"POST /api/auth/logout":         {public: true},
-	"GET /api/auth/me":              {},
 	"GET /api/measurements":         {needs: []access.Capability{access.ReadSensor}},
 	"GET /api/measurements/latest":  {needs: []access.Capability{access.ReadSensor}},
 	"GET /api/devices":              {needs: []access.Capability{access.ReadDeviceStatus}},
@@ -49,8 +47,8 @@ var routeGuards = map[string]guard{
 }
 
 func TestEveryRouteIsGuarded(t *testing.T) {
-	tokens := tokens.NewHS256([]byte("route table test key, 32 bytes."), time.Hour)
-	router := testRouter(tokens)
+	identity := testtokens.New()
+	router := testRouter(t, identity)
 
 	mounted := map[string]bool{}
 	for _, r := range router.Routes() {
@@ -78,7 +76,7 @@ func TestEveryRouteIsGuarded(t *testing.T) {
 		})
 		for _, needed := range g.needs {
 			t.Run(key+" without "+string(needed), func(t *testing.T) {
-				assertStatus(t, router, key, sessionWithout(t, tokens, needed), http.StatusForbidden)
+				assertStatus(t, router, key, sessionWithout(t, identity, needed), http.StatusForbidden)
 			})
 		}
 	}
@@ -86,25 +84,26 @@ func TestEveryRouteIsGuarded(t *testing.T) {
 
 // testRouter mounts the server's real handler groups; their stores are never
 // reached, because every probe here is refused before its handler runs.
-func testRouter(tokens *tokens.HS256) *gin.Engine {
+func testRouter(t *testing.T, identity *testtokens.Issuer) *gin.Engine {
+	t.Helper()
+	verifier, err := tokens.NewRS256(identity.PublicKeyPEM())
+	if err != nil {
+		t.Fatalf("NewRS256: %v", err)
+	}
 	board := polling.NewStatusBoard([]device.Device{device.Sensor}, fanOut{}, nil, logger.Discard())
 	hub := livehub.NewHub(1)
 	parts := serverParts{
 		hub: hub, board: board, relayLabels: make([]string, device.RelayChannels),
 		metrics: metrics.New(polledDevices, make([]string, device.RelayChannels), hub.Subscribers),
 	}
-	return httpapi.NewRouter(logger.Discard(), handlerGroups(parts, sessions{tokens: tokens})...)
+	return httpapi.NewRouter(logger.Discard(), handlerGroups(parts, verifier)...)
 }
 
 // sessionWithout signs a session holding the whole catalog except missing.
-func sessionWithout(t *testing.T, tokens *tokens.HS256, missing access.Capability) string {
+func sessionWithout(t *testing.T, identity *testtokens.Issuer, missing access.Capability) string {
 	t.Helper()
-	caps := slices.DeleteFunc(access.RoleOperator.Capabilities(), func(c access.Capability) bool { return c == missing })
-	token, _, err := tokens.Issue("tester", caps)
-	if err != nil {
-		t.Fatalf("issue: %v", err)
-	}
-	return token
+	caps := slices.DeleteFunc(slices.Clone(testtokens.Catalog), func(c access.Capability) bool { return c == missing })
+	return identity.Access(t, "tester", caps, time.Hour)
 }
 
 // assertStatus sends "METHOD path" with session token ("" = none), from the

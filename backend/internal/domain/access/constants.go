@@ -1,7 +1,8 @@
 package access
 
 // The Capability catalog (one flat string each). Part of the token and API contract:
-// Django's identity service mirrors this list exactly.
+// the identity service (identity/access/constants.py) holds the same list,
+// plus read:users and write:users, which are its own.
 const (
 	ReadSensor       Capability = "read:sensor"        // Sensor Measurements and their history
 	ReadRelay        Capability = "read:relay"         // relay states
@@ -14,16 +15,4 @@ const (
 	WriteFanSpeed   Capability = "write:fan_speed"  // set the fan speed
 	WriteThresholds Capability = "write:thresholds" // change control thresholds
 	WriteReset      Capability = "write:reset"      // reset a remote controller
-)
-
-// The Core Roles.
-const (
-	RoleViewer   Role = "viewer"   // every read:* Capability
-	RoleOperator Role = "operator" // every read:* and write:* Capability
-)
-
-// readCapabilities and writeCapabilities are the catalog, in order.
-var (
-	readCapabilities  = []Capability{ReadSensor, ReadRelay, ReadThermocouple, ReadFanSpeed, ReadEvents, ReadDeviceStatus}
-	writeCapabilities = []Capability{WriteRelay, WriteFanSpeed, WriteThresholds, WriteReset}
 )

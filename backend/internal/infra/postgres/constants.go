@@ -17,8 +17,6 @@ const (
 	pgxDriverName = "pgx"
 	// measurementsTable holds one row per Measurement.
 	measurementsTable = "measurements"
-	// usersTable holds the Users who can sign in.
-	usersTable = "users"
 	// eventsTable holds the Event log.
 	eventsTable = "events"
 	// fanControlsTable holds Fan control's saved settings, one row per rule.
@@ -29,13 +27,6 @@ const (
 const (
 	columnID = "id" // the Event's row ID, a tiebreak for equal times
 	columnAt = "at" // when the Event happened
-)
-
-// Column names of usersTable, for GORM's query builder.
-const (
-	columnUsername     = "username"
-	columnPasswordHash = "password_hash"
-	columnRole         = "role"
 )
 
 // Column names of measurementsTable, for GORM's query builder.

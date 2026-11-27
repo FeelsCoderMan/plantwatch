@@ -49,6 +49,7 @@ func all() []*gormigrate.Migration {
 		createUsers(),
 		createEvents(),
 		createFanControls(),
+		dropUsers(),
 	}
 }
 

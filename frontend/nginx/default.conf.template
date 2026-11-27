@@ -1,5 +1,6 @@
 # Filled at container start by the nginx image's templates mechanism:
-# ${FRONTEND_HTTP_PORT} and ${BACKEND_HTTP_PORT} come from the environment.
+# ${FRONTEND_HTTP_PORT}, ${BACKEND_HTTP_PORT} and ${IDENTITY_HTTP_PORT} come
+# from the environment.
 server {
     listen ${FRONTEND_HTTP_PORT};
     root /usr/share/nginx/html;
@@ -12,6 +13,36 @@ server {
         # state-changing request whose Origin doesn't match the Host it sees (ADR 0009).
         proxy_set_header Host $http_host;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+
+    # Sign-in, refresh, sign-out and "who am I", and user
+    # management: the identity service (ADR 0011), on this same origin, so its
+    # HttpOnly cookies and Origin check work as the backend's do (ADR 0009).
+    location /api/auth/ {
+        proxy_pass http://identity:${IDENTITY_HTTP_PORT};
+        proxy_connect_timeout 2s;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+
+    location /api/users/ {
+        proxy_pass http://identity:${IDENTITY_HTTP_PORT};
+        proxy_connect_timeout 2s;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+
+    # The Django admin (users and their capability grants) and its own files.
+    # The console's files are under /assets/, so /static/ is free for it.
+    location /admin/ {
+        proxy_pass http://identity:${IDENTITY_HTTP_PORT};
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+
+    location /static/ {
+        proxy_pass http://identity:${IDENTITY_HTTP_PORT};
+        proxy_set_header Host $http_host;
     }
 
     # Live updates: a WebSocket, upgraded through the proxy. Host keeps its

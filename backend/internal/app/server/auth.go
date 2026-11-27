@@ -1,32 +1,19 @@
 package server
 
 import (
-	"context"
+	"fmt"
+	"os"
 
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/config"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/access"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/password"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/postgres"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/tokens"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/service/session"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/transport/httpapi"
 )
 
-// newSessions builds sign-in, the session signer and the cookie settings from a.
-func newSessions(db *postgres.DB, a config.Auth) sessions {
-	signer := tokens.NewHS256(a.SigningKey, a.TokenTTL)
-	return sessions{
-		tokens:  signer,
-		signIn:  session.New(postgres.NewUsers(db), password.NewBcrypt(), signer),
-		cookies: httpapi.CookieSettings{Secure: a.CookieSecure},
+// newVerifier reads the identity service's public key once, at start: a
+// missing or unreadable key stops the server (ADR 0011).
+func newVerifier(a config.Auth) (*tokens.RS256, error) {
+	key, err := os.ReadFile(a.PublicKeyPath)
+	if err != nil {
+		return nil, fmt.Errorf("read JWT_PUBLIC_KEY_PATH: %w", err)
 	}
-}
-
-// seedDemoUsers adds the demo viewer and operator, or updates their
-// passwords, so the configured demo passwords always work (demo only).
-func seedDemoUsers(ctx context.Context, s sessions, a config.Auth) error {
-	return s.signIn.Seed(ctx, []access.DemoUser{
-		{Username: demoViewer, Password: a.ViewerPassword, Role: access.RoleViewer},
-		{Username: demoOperator, Password: a.OperatorPassword, Role: access.RoleOperator},
-	})
+	return tokens.NewRS256(key)
 }

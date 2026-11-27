@@ -6,8 +6,8 @@ import (
 )
 
 // users202611250002 is the users table as this migration creates it. Frozen:
-// later schema changes get new migrations, never edits here. A later one moves
-// Users to the identity service and drops this table.
+// later schema changes get new migrations, never edits here. 202611270001
+// drops it: Users moved to the identity service.
 type users202611250002 struct {
 	ID           uint64 `gorm:"primaryKey;autoIncrement"`
 	Username     string `gorm:"not null;uniqueIndex"`

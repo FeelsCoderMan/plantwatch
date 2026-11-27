@@ -100,17 +100,9 @@ func TestLoadServer(t *testing.T) {
 			change:       map[string]string{"POSTGRES_SSLMODE": "verify-full"},
 			wantProblems: []string{"POSTGRES_SSLMODE"},
 		},
-		"signing key missing": {
-			remove:       []string{"JWT_SIGNING_KEY"},
-			wantProblems: []string{"JWT_SIGNING_KEY"},
-		},
-		"signing key too short to be safe": {
-			change:       map[string]string{"JWT_SIGNING_KEY": "short-key"},
-			wantProblems: []string{"JWT_SIGNING_KEY"},
-		},
-		"cookie security not a boolean": {
-			change:       map[string]string{"SESSION_COOKIE_SECURE": "maybe"},
-			wantProblems: []string{"SESSION_COOKIE_SECURE"},
+		"the identity service's public key path missing": {
+			remove:       []string{"JWT_PUBLIC_KEY_PATH"},
+			wantProblems: []string{"JWT_PUBLIC_KEY_PATH"},
 		},
 		"labels for fewer than eight Channels": {
 			change:       map[string]string{"RELAY_LABELS": "Fan 1,Heater"},
@@ -147,10 +139,6 @@ func TestLoadServer(t *testing.T) {
 				AutoFanChannel: 1,
 				PrometheusURL:  "http://prometheus:9090",
 			},
-		},
-		"a demo password missing": {
-			remove:       []string{"SEED_OPERATOR_PASSWORD"},
-			wantProblems: []string{"SEED_OPERATOR_PASSWORD"},
 		},
 		"every problem reported at once": {
 			remove:       []string{"POSTGRES_HOST"},
@@ -324,22 +312,12 @@ func validVars() map[string]string {
 		"MODBUS_SIM_HOST":          "modbus-sim",
 		"MODBUS_POLL_INTERVAL":     "1s",
 		"MODBUS_REQUEST_TIMEOUT":   "500ms",
-		"JWT_SIGNING_KEY":          "0123456789abcdef0123456789abcdef",
-		"JWT_TTL":                  "8h",
-		"SESSION_COOKIE_SECURE":    "false",
-		"SEED_VIEWER_PASSWORD":     "viewer-demo",
-		"SEED_OPERATOR_PASSWORD":   "operator-demo",
+		"JWT_PUBLIC_KEY_PATH":      "/run/keys/public/public.pem",
 	}
 }
 
 // wantAuth is the Auth section validVars describes.
-var wantAuth = config.Auth{
-	SigningKey:       []byte("0123456789abcdef0123456789abcdef"),
-	TokenTTL:         8 * time.Hour,
-	CookieSecure:     false,
-	ViewerPassword:   "viewer-demo",
-	OperatorPassword: "operator-demo",
-}
+var wantAuth = config.Auth{PublicKeyPath: "/run/keys/public/public.pem"}
 
 func lookupFrom(vars map[string]string) func(string) (string, bool) {
 	return func(key string) (string, bool) {

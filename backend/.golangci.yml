@@ -184,16 +184,10 @@ linters:
               desc: "Modbus is infra/modbusclient's (and the Simulator's)"
         jwt-only-in-tokens:
           list-mode: lax
-          files: ["$all", "!$test", "!**/internal/infra/tokens/**"]
+          files: ["$all", "!$test", "!**/internal/infra/tokens/**", "!**/internal/testutil/testtokens/**"]
           deny:
             - pkg: "github.com/golang-jwt/jwt"
-              desc: "session tokens are infra/tokens'"
-        bcrypt-only-in-password:
-          list-mode: lax
-          files: ["$all", "!$test", "!**/internal/infra/password/**"]
-          deny:
-            - pkg: "golang.org/x/crypto/bcrypt"
-              desc: "password hashing is infra/password's"
+              desc: "session tokens are infra/tokens' (and testutil/testtokens mints them for tests)"
         prometheus-only-in-metrics:
           list-mode: lax
           files: ["$all", "!$test", "!**/internal/infra/metrics/**"]

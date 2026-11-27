@@ -108,7 +108,7 @@ func TestChangingFanControl(t *testing.T) {
 			wantBody:   `{"channel":1,"label":"Fan 1","mode":"auto","lower":27,"upper":30,"version":0,"updated_by":null,"updated_at":null}`,
 		},
 		"changing needs write:thresholds": {
-			caps:       access.RoleViewer.Capabilities(),
+			caps:       everyRead,
 			body:       `{"mode":"manual","lower":27,"upper":30,"version":0}`,
 			wantStatus: http.StatusForbidden,
 		},

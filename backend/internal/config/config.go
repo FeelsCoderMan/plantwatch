@@ -27,14 +27,10 @@ type Server struct {
 	PrometheusURL  string   // where the backend asks Prometheus its fixed questions
 }
 
-// Auth is how sessions are signed and kept, and the demo Users' passwords
-// (ADR 0009). Signing moves to the identity service later.
+// Auth is how sessions are checked: the identity service signs them, this
+// backend holds only its public key (ADR 0011).
 type Auth struct {
-	SigningKey       []byte        // HS256 key, at least minSigningKeyBytes
-	TokenTTL         time.Duration // how long a session lasts
-	CookieSecure     bool          // send the session cookie over HTTPS only
-	ViewerPassword   string        // the seeded viewer's password (demo only)
-	OperatorPassword string        // the seeded operator's password (demo only)
+	PublicKeyPath string // the identity service's public key, PEM
 }
 
 // Modbus is how the backend reaches and Polls the Devices.
@@ -159,15 +155,9 @@ func readSimulator(r *env.Reader) Simulator {
 	}
 }
 
-// readAuth reads the session and demo-User settings.
+// readAuth reads where the identity service's public key is.
 func readAuth(r *env.Reader) Auth {
-	return Auth{
-		SigningKey:       env.Parse(r, "JWT_SIGNING_KEY", parseSigningKey),
-		TokenTTL:         env.Parse(r, "JWT_TTL", env.PositiveDuration),
-		CookieSecure:     env.Parse(r, "SESSION_COOKIE_SECURE", env.Bool),
-		ViewerPassword:   r.String("SEED_VIEWER_PASSWORD"),
-		OperatorPassword: r.String("SEED_OPERATOR_PASSWORD"),
-	}
+	return Auth{PublicKeyPath: r.String("JWT_PUBLIC_KEY_PATH")}
 }
 
 // readModbus reads the backend's polling settings and checks the request

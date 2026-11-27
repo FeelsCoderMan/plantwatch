@@ -152,7 +152,7 @@ func TestSwitchingRelays(t *testing.T) {
 			if diff := cmp.Diff(tc.wantStatus, rec.Code); diff != "" {
 				t.Fatalf("status mismatch (-want +got):\n%s", diff)
 			}
-			if diff := cmp.Diff(decodeBodyWithoutExpiry(t, tc.wantBody), decodeBodyWithoutExpiry(t, rec.Body.String())); diff != "" {
+			if diff := cmp.Diff(decodeBody(t, tc.wantBody), decodeBody(t, rec.Body.String())); diff != "" {
 				t.Fatalf("body mismatch (-want +got):\n%s", diff)
 			}
 			if diff := cmp.Diff(tc.wantEvent.events(), journal.recorded(), cmpopts.IgnoreFields(audit.Event{}, "ID", "At"), sameJSON); diff != "" {
@@ -305,4 +305,13 @@ func TestTheFanChannelBelongsToFanControlInAuto(t *testing.T) {
 			}
 		})
 	}
+}
+
+// decodeBody parses a JSON body; an empty body is nil (a bare status).
+func decodeBody(t *testing.T, s string) any {
+	t.Helper()
+	if s == "" {
+		return nil
+	}
+	return decodeJSON(t, s)
 }
