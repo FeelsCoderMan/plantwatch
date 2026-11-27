@@ -1,4 +1,4 @@
-// Package promquery is the infra wrapper around Prometheus's HTTP API: it
+// Package promquery is the adapter around Prometheus's HTTP API: it
 // asks the platform's fixed questions and never forwards a caller's own query.
 package promquery
 

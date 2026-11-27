@@ -11,10 +11,10 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/adapter/metrics"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/adapter/tokens"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/access"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/device"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/metrics"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/tokens"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/service/polling"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/testutil/testtokens"

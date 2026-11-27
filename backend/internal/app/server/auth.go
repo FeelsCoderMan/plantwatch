@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/adapter/tokens"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/config"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/tokens"
 )
 
 // newVerifier reads the identity service's public key once, at start: a

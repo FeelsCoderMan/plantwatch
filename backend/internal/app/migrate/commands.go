@@ -3,7 +3,7 @@ package migrate
 import (
 	"context"
 
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/postgres"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/infrastructure/postgres"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
 )
 

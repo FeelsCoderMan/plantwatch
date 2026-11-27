@@ -1,4 +1,4 @@
-// Package modbusclient is the infra wrapper around Modbus TCP: one client per
+// Package modbusclient is the adapter around Modbus TCP: one client per
 // Device, each keeping a long-lived connection, speaking in the plant's terms
 // (Sensor values, relay Channels) and classifying every failure into a
 // device.PollError.

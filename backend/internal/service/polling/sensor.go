@@ -1,7 +1,7 @@
 // Package polling is the service that Polls every Device: one Loop per
 // Device on a shared schedule, the status board holding every Device's
 // health, and the Sensor's and relay card's Poll steps. It reaches the
-// hardware only through the field-client interfaces below (infra/modbusclient).
+// hardware only through the field-client interfaces below (adapter/modbusclient).
 package polling
 
 import (

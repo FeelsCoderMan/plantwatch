@@ -8,7 +8,7 @@ import (
 	tcpostgres "github.com/testcontainers/testcontainers-go/modules/postgres"
 	"github.com/testcontainers/testcontainers-go/wait"
 
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/postgres"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/infrastructure/postgres"
 )
 
 // StartPostgres runs a throwaway Postgres for the test and returns settings to

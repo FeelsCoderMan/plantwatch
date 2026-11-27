@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/adapter/metrics"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/device"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/measurement"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/metrics"
 )
 
 // The committed dashboard imports anywhere (its Prometheus is a variable)

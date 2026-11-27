@@ -27,7 +27,7 @@ func SwitchErrorCode(err error) ErrorCode {
 }
 
 // PollError is why talking to a Device failed: the code clients see, and the
-// full cause for the log. Field clients (infra/modbusclient) classify every
+// full cause for the log. Field clients (adapter/modbusclient) classify every
 // failure into one.
 type PollError struct {
 	Code  ErrorCode

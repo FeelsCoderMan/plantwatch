@@ -8,7 +8,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/control"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/postgres"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/infrastructure/postgres"
 )
 
 func TestFanControlSettings(t *testing.T) {

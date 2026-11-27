@@ -9,9 +9,9 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/adapter/promquery"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/access"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/device"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/promquery"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/transport/httpapi"
 )

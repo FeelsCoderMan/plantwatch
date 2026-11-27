@@ -1,4 +1,4 @@
-// Package tokens is the infra wrapper around JSON Web Tokens: it verifies the
+// Package tokens is the adapter around JSON Web Tokens: it verifies the
 // session tokens the identity service issues (ADR 0011). It can't issue one:
 // it holds only the identity service's public key.
 package tokens

@@ -1,4 +1,4 @@
-// Package metrics is the infra wrapper around the Prometheus client: what the
+// Package metrics is the adapter around the Prometheus client: what the
 // platform exposes to Prometheus (Polls, Device status, the latest values,
 // relay states, Fan control's switches, HTTP requests and dropped work). Each
 // method is named for what happened; the services call them through the

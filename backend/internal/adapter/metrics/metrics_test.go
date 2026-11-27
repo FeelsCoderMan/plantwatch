@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/adapter/metrics"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/audit"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/control"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/device"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/measurement"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/metrics"
 )
 
 var labels = []string{"Fan 1", "Heater", "Lighting", "Aux Power", "Pump", "Alarm", "Spare 7", "Spare 8"}

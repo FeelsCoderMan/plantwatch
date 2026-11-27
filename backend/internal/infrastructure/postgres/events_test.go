@@ -11,7 +11,7 @@ import (
 
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/audit"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/device"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/postgres"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/infrastructure/postgres"
 )
 
 func TestEvents(t *testing.T) {

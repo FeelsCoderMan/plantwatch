@@ -8,7 +8,7 @@ import (
 	"io"
 
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/config"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/postgres"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/infrastructure/postgres"
 )
 
 // Run resolves args (without the program name) to a command and runs it

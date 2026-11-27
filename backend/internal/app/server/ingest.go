@@ -4,10 +4,10 @@ import (
 	"context"
 	"sync"
 
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/adapter/modbusclient"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/config"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/measurement"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/modbusclient"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/postgres"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/infrastructure/postgres"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/service/ingest"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/service/polling"

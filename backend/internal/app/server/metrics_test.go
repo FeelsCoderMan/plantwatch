@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/adapter/metrics"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/audit"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/control"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/device"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/measurement"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/metrics"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/service/journal"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/service/polling"

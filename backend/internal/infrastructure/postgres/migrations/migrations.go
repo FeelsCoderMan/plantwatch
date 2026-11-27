@@ -1,4 +1,4 @@
-// Package migrations is the infra wrapper around gormigrate: the device
+// Package migrations is the infrastructure around gormigrate: the device
 // database's migration chain and its runner. It runs only through
 // postgres.DB's MigrateUp and MigrateDown, for the migrate app, never by the
 // server.

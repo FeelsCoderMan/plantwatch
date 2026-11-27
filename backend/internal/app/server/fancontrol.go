@@ -8,7 +8,7 @@ import (
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/config"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/control"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/device"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/postgres"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/infrastructure/postgres"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/service/fancontrol"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/service/journal"

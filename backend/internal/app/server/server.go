@@ -1,7 +1,7 @@
 // Package server is the app that assembles the device-facing backend: it
-// builds infra, hands it to the services and the HTTP API, and runs them
-// until shutdown. It is the only package that knows every layer; cmd/server
-// only calls Run.
+// connects the infrastructure, builds the adapters and repositories, hands
+// them to the services and the HTTP API, and runs them until shutdown. It is
+// the only package that knows every layer; cmd/server only calls Run.
 package server
 
 import (
@@ -9,11 +9,11 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/adapter/metrics"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/adapter/modbusclient"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/adapter/promquery"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/config"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/metrics"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/modbusclient"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/postgres"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/promquery"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/infrastructure/postgres"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/httpserver"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/service/fancontrol"

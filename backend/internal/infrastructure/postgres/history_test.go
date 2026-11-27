@@ -9,8 +9,8 @@ import (
 
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/device"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/measurement"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/postgres"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/postgres/migrations"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/infrastructure/postgres"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/infrastructure/postgres/migrations"
 )
 
 func TestMeasurements_History(t *testing.T) {

@@ -1,9 +1,9 @@
 package server
 
 import (
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/metrics"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/postgres"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/promquery"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/adapter/metrics"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/adapter/promquery"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/infrastructure/postgres"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/service/fancontrol"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/service/journal"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/service/polling"

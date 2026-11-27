@@ -1,4 +1,4 @@
-// Package postgres is the infra wrapper around PostgreSQL through GORM: the
+// Package postgres is the infrastructure around PostgreSQL through GORM: the
 // connection to the device database and one repository per table
 // (Measurements, Users, Events, Fan control settings).
 package postgres
@@ -14,7 +14,7 @@ import (
 	"gorm.io/gorm"
 	gormlogger "gorm.io/gorm/logger"
 
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/postgres/migrations"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/infrastructure/postgres/migrations"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
 )
 

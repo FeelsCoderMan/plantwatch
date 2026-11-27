@@ -14,8 +14,8 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/adapter/tokens"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/access"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/tokens"
 )
 
 // Issuer signs tokens with its own throwaway RSA key.

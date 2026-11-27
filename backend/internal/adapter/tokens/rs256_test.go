@@ -10,8 +10,8 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/adapter/tokens"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/access"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/tokens"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/testutil/testtokens"
 )
 

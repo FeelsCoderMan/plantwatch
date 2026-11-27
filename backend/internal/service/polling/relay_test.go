@@ -9,8 +9,8 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/simonvetter/modbus"
 
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/adapter/modbusclient"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/device"
-	"github.com/FeelsCoderMan/plantwatch/backend/internal/infra/modbusclient"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/service/polling"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/simulator"
