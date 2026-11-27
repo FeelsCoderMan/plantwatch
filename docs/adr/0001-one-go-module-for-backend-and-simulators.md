@@ -1,0 +1,3 @@
+# One Go module for the backend and the device simulators
+
+The Go backend and the Modbus/TCP device simulators live in a single Go module under `backend/`, as separate binaries (`cmd/backend`, `cmd/modbus-sim`, later `cmd/reset-sim`). The repo is split only along the backend / frontend line (plus `identity/` for the Python service). We chose one module so the simulators and the backend import the same register-map package, the single source of truth; separate modules would have forced either a published shared package or a duplicated map. The simulators still run as separate processes and talk to the backend only over real sockets — sharing code is not sharing a process.

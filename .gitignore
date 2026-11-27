@@ -4,10 +4,7 @@ AGENTS.md
 .claude/
 docs/agents/
 .scratch/
-GLOSSARY.md
 GLOSSARY-MAP.md
-docs/adr/
-CODING_STANDARDS.md
 
 # --- Secrets ---
 .env

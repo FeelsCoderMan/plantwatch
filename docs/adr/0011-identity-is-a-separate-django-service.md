@@ -1,0 +1,11 @@
+# Identity is a separate Django service that signs RS256 tokens
+
+Users, Capability grants and sign-in tokens live in their own service, `identity/` (Django 5.2 LTS, DRF, simplejwt), and nothing else does: it has no device knowledge, no Modbus, no rules, no device endpoints. It signs RS256 tokens with a private key only it holds; the Go backend has just the public half and verifies every token locally, never calling identity on a request, so an identity outage can't take down sessions already issued. We chose RS256 over a shared HS256 secret because the backend can then check tokens without being able to mint them. Grants are append-only rows (who granted, who revoked, when), so the table is its own audit log; "admin", "operator" and "viewer" are presets that create grants, never a stored role.
+
+## Consequences
+
+- The keypair is generated on first start by a one-shot service into two volumes: the private key where only identity mounts it, the public key where only the backend mounts it; identity derives its own verifying key from the private one. Nothing is committed, and `cp .env.example .env && docker compose up` keeps working. There is one key and no `kid`; rotation is a known limitation (README).
+- Access tokens last 5 minutes and refresh tokens 8 hours (rotated, the old one blacklisted). A refresh reads the grants again, so a revoked Capability is gone within 5 minutes; that is the documented propagation window. Logout ends the refresh token at once; an access token already issued lives out its minutes.
+- The tokens travel in the same HttpOnly, SameSite=Strict cookies on the console's own origin (ADR 0009): `plantwatch_session` (access, Path=/api) and `plantwatch_refresh` (Path=/api/auth), served through nginx, with the same Origin check on writes.
+- Identity has its own database in its own container (ADR 0004), its schema only through Django migrations.
+- The backend accepts only these tokens (RS256, issuer `plantwatch-identity`, audience `plantwatch-backend`, `token_type` `access`) and has no sign-in of its own; its `users` table is dropped. The console refreshes the access token at 80% of its life and once after a `401`; only a refused refresh ends a session, never an unreachable identity service.
