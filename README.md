@@ -26,9 +26,13 @@ Then open the console at http://localhost:13000 and sign in (see [Test credentia
 flowchart LR
   browser([Browser]) -->|"HTTP, WebSocket"| frontend["frontend<br/>nginx + React console"]
   frontend -->|"/api, /api/ws"| backend["backend (Go)<br/>polling · Fan control · Event log · REST + WebSocket"]
+  frontend -->|"/api/auth, /admin"| identity["identity (Django)<br/>users · Capability grants · RS256 tokens"]
+  identity --> idb[("identity-postgres<br/>users, grants")]
+  keys["identity-keys (one-shot)"] -.->|"private key"| identity
+  keys -.->|"public key only"| backend
   backend -->|"Modbus TCP<br/>5020 Sensor, 5021 relay card"| proxy["fault proxies"]
   proxy --> sim["modbus-sim<br/>simulated Devices"]
-  backend --> db[("Postgres<br/>Measurements, Events,<br/>Fan control, Users")]
+  backend --> db[("Postgres<br/>Measurements, Events,<br/>Fan control")]
   migrate["migrate (one-shot)"] --> db
   prometheus["Prometheus"] -->|"scrapes /metrics"| backend
   backend -->|"one fixed query:<br/>poll success"| prometheus
@@ -36,15 +40,23 @@ flowchart LR
   you([make fault / temp]) -->|"admin API"| sim
 ```
 
-The backend and the Simulator are separate processes built from one Go module, so both read the same register map. They meet only over Modbus TCP sockets. Each Device has its own port, behind a proxy that can inject Faults on the wire.
+The identity service signs every session token with a private key only it holds; the backend checks them with the public key alone and never calls identity on a request, so an identity outage can't stop the device backend or end a session already issued ([Sessions](#sessions-and-revocation)). The backend and the Simulator are separate processes built from one Go module, so both read the same register map. They meet only over Modbus TCP sockets. Each Device has its own port, behind a proxy that can inject Faults on the wire.
+
+**Identity layers** (`identity/`, Django). The same one-way rule, enforced by import-linter:
+
+| Package | Holds |
+|---|---|
+| `access/` | The domain: the Capability catalog and presets, `User`, `CapabilityGrant`, `AccountChange`, the grant rules, sessions and tokens, the seed command, and the Django admin |
+| `api/` | HTTP only: the sign-in endpoints, cookies, the Origin check, the error shape. Imports `access`, never the reverse |
+| `config/` | Settings (from the environment only), routing, request logging, the key generator: the composition root |
 
 **Backend layers** (`backend/internal`). The folder says what role a package has; the package name says which part of the plant, or which technology, it covers.
 
 | Layer | Holds | Examples |
 |---|---|---|
-| `domain/` | The plant's types and rules; standard library only, no I/O | `device` (status, health, backoff), `measurement`, `registers` (the register map), `access` (Roles, Capabilities), `audit` (Events), `control` (the hysteresis rule) |
-| `service/` | Use cases: orchestration, goroutines, queues. Each declares the interfaces it needs | `polling` (one `Loop` for every Device), `ingest`, `journal`, `fancontrol`, `session` (sign-in) |
-| `infra/` | One wrapper per technology, satisfying those interfaces | `postgres` (GORM), `modbusclient`, `tokens` (JWT), `password` (bcrypt), `metrics`, `promquery` (Prometheus) |
+| `domain/` | The plant's types and rules; standard library only, no I/O | `device` (status, health, backoff), `measurement`, `registers` (the register map), `access` (the Capability catalog, a session's Identity), `audit` (Events), `control` (the hysteresis rule) |
+| `service/` | Use cases: orchestration, goroutines, queues. Each declares the interfaces it needs | `polling` (one `Loop` for every Device), `ingest`, `journal`, `fancontrol` (sign-in lives in the identity service) |
+| `infra/` | One wrapper per technology, satisfying those interfaces | `postgres` (GORM), `modbusclient`, `tokens` (checks RS256 session tokens; can't issue one), `metrics`, `promquery` (Prometheus) |
 | `transport/` | How the outside world calls in; no business rules | `httpapi` (gin routes, middleware, WebSocket), `livehub` (fan-out to consoles) |
 | `app/` | One package per binary: builds infra, hands it to the services and transport, runs them | `server`, `modbussim`, `migrate` |
 | `pkg/` | The plant-agnostic toolkit used across the project | `logger`, `env`, `apperror`, `httperror`, `httpserver` |
@@ -73,13 +85,15 @@ The backend and the Simulator are separate processes built from one Go module, s
 | **Faults come from a TCP proxy** in front of each Device | Real bytes on the wire: dropped connections, and held-back or malformed frames, which a Modbus handler can't produce |
 | **A Modbus library** (`simonvetter/modbus`) on both sides | Hand-rolling a client hardened against malformed frames would cost 3–4 h. One library keeps encoding identical on both sides, and the proxy still works at the byte level |
 | **HTTP with gin** | Route groups make each resource and its Capability guard read as one block (`HandlerGroup`). Its middleware chain carries request logging, recovery and the Origin check. The route-table test lists every mounted route from the engine, so no route ships unguarded |
-| **PostgreSQL** (not TimescaleDB or InfluxDB) | One container holds the time series, Events, configuration and Users. At 1 Hz and a few series (about 170k rows a day), plain Postgres is enough, with an index on device, quantity and time |
+| **PostgreSQL** (not TimescaleDB or InfluxDB) | One container holds the time series, Events and configuration; users and their grants live in the identity service's own database. At 1 Hz and a few series (about 170k rows a day), plain Postgres is enough, with an index on device, quantity and time |
 | **GORM with an explicit, append-only migration chain** (gormigrate; no AutoMigrate, no raw SQL) | Fresh and upgraded databases run the same chain, and a mistake fails loudly instead of being skipped |
 | **Configuration only from the environment**, with no defaults in code | A missing value is a startup error that names it, never a silent fallback |
 | **Polling never waits for storage** | A full queue drops that Poll's batch with a warning. A blocked poller would poll late and make a healthy Device look Degraded |
 | **Device status in memory; its changes recorded as Events** | Status is rebuilt within one Poll after a restart, and every change is in the Event log. See [Known limitations](#known-limitations) |
 | **The session in an HttpOnly cookie** (not browser storage) | Page script can never read it, and the WebSocket upgrade carries it. CSRF is handled by `SameSite=Strict` plus an `Origin` check on every state-changing request |
-| **Capabilities, not roles, in the token** | Roles are named sets of Capabilities, and every route checks the specific Capability it needs. A separate identity service would change who issues the token, not the routes |
+| **Capabilities, not roles, in the token** | Roles are named sets of Capabilities, and every route checks the specific Capability it needs. \"Viewer\", \"Operator\" and \"Admin\" exist only as presets that create grants; nothing stores a role, so nothing can disagree with the grants |
+| **A separate Django identity service, RS256 tokens** | Users and grants are its only concern; the backend keeps every device rule. Only identity holds the private key, so the backend can check every token without being able to mint one, and without a request-time call: an identity outage doesn't end sessions already issued |
+| **Short access tokens, refreshed** (5 min; a session lasts 8 h from sign-in) | A revoked Capability is gone at the next refresh, within 5 minutes, without the backend asking anyone on each request |
 | **Fan control acts only on fresh data**, through the operator's path | It holds without a fresh temperature, or while the relay card isn't Online. It switches with the same coil write and read-back an operator uses |
 | **Layered packages with enforced import rules**, backend and frontend | The path says what role code has, and the linters catch a wrong turn before review does |
 | **Patterns only where they remove something**: one polling loop for every Device, one constructor per Event type, typed tables for live messages and Event sentences, the Fan control form as a state machine | Each one replaced a growing `if` chain, a structure written twice, or a long parameter list. A pattern is added only when a second variant exists or is scheduled |
@@ -104,18 +118,15 @@ The backend and the Simulator are separate processes built from one Go module, s
 | `migrate` | — | One-shot: applies migrations, then exits; `backend` starts only if it succeeds |
 | `prometheus` | 9090 on `127.0.0.1` only (`PROMETHEUS_HOST_PORT`) | Scrapes the backend's `/metrics` every 5 s, keeps 2 days |
 | `grafana` | **13001** on `127.0.0.1` only (`GRAFANA_HOST_PORT`) | The Plant overview dashboard; anonymous viewing, `admin` to edit (see [Metrics and Grafana](#metrics-and-grafana)) |
-| `identity` | — (not published; `IDENTITY_HTTP_PORT` inside the network) | The identity service (`identity/`, Django): users, Capability grants, RS256 sign-in tokens, and the Django admin. Built and running; the console still signs in through the Go backend until the switch-over, when nginx routes `/api/auth/` and `/admin/` to it |
+| `identity` | — (not published; `IDENTITY_HTTP_PORT` inside the network) | The identity service (`identity/`, Django): users, Capability grants, RS256 sign-in tokens, and the Django admin. nginx routes `/api/auth/`, `/api/users/`, `/admin/` and `/static/` to it on the console's own origin |
 | `identity-postgres` | 5433 on `127.0.0.1` only (`IDENTITY_POSTGRES_HOST_PORT`) | The identity service's own database, in its own container, so a bad migration in one leaves the other alone |
-| `identity-keys` | — | One-shot: makes the token signing keypair on first start and never replaces it. The private key lives in a volume only `identity` mounts; the public key in one only the Go backend will mount. Nothing is committed |
+| `identity-keys` | — | One-shot: makes the token signing keypair on first start and never replaces it. The private key lives in a volume only `identity` mounts; the public key in one only the Go backend mounts. Nothing is committed |
 | `identity-migrate` | — | One-shot: applies the identity migrations, then creates the demo accounts (`admin`, `operator`, `viewer`) if they don't exist yet, so a restart never undoes an admin's changes |
 
 The backend uses host port 18080 rather than 8080, because 8080 is often already taken on development machines. Change it in `.env`.
 
 | Endpoint | Needs | Meaning |
 |---|---|---|
-| `POST /api/auth/login` | public | Sign in: `{"username","password"}`. Sets the session cookie and answers `{"username","perms":[…],"expires_at":"…"}`; a wrong username or password is the same bare `401` |
-| `POST /api/auth/logout` | public | Sign out: clears the session cookie; bare `204` |
-| `GET /api/auth/me` | any session | Who is signed in: the same object as sign-in answers |
 | `GET /healthz` | public | 200 while the process is up (never checks dependencies) |
 | `GET /readyz` | public | 200 when the database answers, 503 otherwise |
 | `GET /api/measurements/latest` | `read:sensor` | The newest Measurement per Device and Quantity, e.g. `[{"device":"sensor","quantity":"temperature","value":26.4,"unit":"°C","measured_at":"…"}]`; `[]` before the first Poll |
@@ -129,23 +140,38 @@ The backend uses host port 18080 rather than 8080, because 8080 is often already
 | `GET /api/events?limit=` | `read:events` | The newest Events (default 50, 1–200), newest first: `[{"id","at","type","actor","device","details":{…}}]` |
 | `GET /api/ws` | `read:sensor` + `read:device_status` + `read:relay` + `read:events` | WebSocket of live updates: every Poll as one text message, `{"type":"measurements","data":[…]}`, each element shaped like `/latest`'s. Each Device status change is pushed as `{"type":"device_status","data":{…}}`, shaped like one `/api/devices` element; changed relay states as `{"type":"relay_states","data":[…]}`, shaped like `/api/relays`; each new Event as `{"type":"event","data":{…}}`, shaped like one `/api/events` element; a Fan control change as `{"type":"fan_control","data":{…}}`, shaped like `/api/fan-control`. Clients ignore types they don't know |
 
+**Identity service endpoints** (served by `identity`, through nginx on the console's origin):
+
+| Endpoint | Needs | Meaning |
+|---|---|---|
+| `POST /api/auth/login` | public | Sign in: `{"username","password"}`. Sets both session cookies and answers `{"username","perms":[…],"expires_at":"…"}` (`expires_at`: the access token's end). A wrong username or password is the same bare `401`; a missing field is `400` with `required`, a body that isn't a JSON object `400` `invalid_json` |
+| `POST /api/auth/refresh` | the refresh cookie | A new access token with the grants read again, and a new refresh token (the used one is refused from then on); the same answer as sign-in. Refused: a bare `401` that clears both cookies |
+| `POST /api/auth/logout` | public | Sign out: ends the refresh token and clears both cookies; bare `204` |
+| `GET /api/auth/me` | the access cookie | Who is signed in: the same object as sign-in answers |
+| `GET /admin/` | an admin | The Django admin: users, their Capability grants (grant, Revoke, never delete), and read-only grant and account-change histories |
+
 ### Test credentials and Capabilities
 
-| Username | Password | Role | May |
+| Username | Password | Preset | May |
 |---|---|---|---|
-| `viewer` | `viewer-demo` | viewer | every `read:*` Capability |
-| `operator` | `operator-demo` | operator | every `read:*` and `write:*` Capability |
+| `viewer` | `viewer-demo` (`SEED_VIEWER_PASSWORD`) | Viewer | every `read:*` Capability |
+| `operator` | `operator-demo` (`SEED_OPERATOR_PASSWORD`) | Operator | every `read:*` and `write:*` Capability |
+| `admin` | `IDENTITY_ADMIN_PASSWORD` in your `.env` (`make env` generates it) | Admin | everything an operator may, plus `read:users` and `write:users`; also signs in to the Django admin at http://localhost:13000/admin/ |
 
-These are **demo credentials**, set in `.env` (`SEED_VIEWER_PASSWORD`, `SEED_OPERATOR_PASSWORD`) and applied, bcrypt-hashed, every time the backend starts; change them for any real deployment. The Capability catalog: `read:sensor`, `read:relay`, `read:thermocouple`, `read:fan_speed`, `read:events`, `read:device_status`, `write:relay`, `write:fan_speed`, `write:thresholds`, `write:reset` (the write Capabilities' endpoints come later).
+These are **demo accounts**, created once by the identity service (passwords hashed with Django's default hasher) when they don't exist yet: a restart never undoes a revocation or a password change made in the admin. Change them for any real deployment. A preset is only a shortcut that creates grants; what a user may do is their grants alone. The admin is Django's own `is_staff`/`is_superuser` rather than a custom `is_platform_admin` flag, because the admin site already checks `is_staff`, and a second flag could disagree with it. The Capability catalog: `read:sensor`, `read:relay`, `read:thermocouple`, `read:fan_speed`, `read:events`, `read:device_status`, `write:relay`, `write:fan_speed`, `write:thresholds`, `write:reset` (the write Capabilities' endpoints come later); the identity service adds `read:users` and `write:users` for managing users.
 
-**Sessions.** Signing in sets an **HttpOnly, `SameSite=Strict` cookie** (`plantwatch_session`, path `/api`) holding an HS256 JWT signed with `JWT_SIGNING_KEY` and valid for `JWT_TTL` (8 h). Script on the page can never read it, and the WebSocket sends it on its upgrade. No valid session gets a bare `401`; a session without the route's Capability gets a bare `403`. Every state-changing request (`POST`, `PUT`, `PATCH`, `DELETE`) must carry an `Origin` whose host and port match the host it was sent to, or it gets a bare `403` (CSRF); the check runs before routing, so a state-changing request to an unknown path from elsewhere also answers `403`, not `404`. A sign-in body larger than 4 KB is refused unread (`400`, `invalid_json`). The live WebSocket is closed with code `4401` when its session expires. From the command line:
+<a id="sessions-and-revocation"></a>**Sessions and revocation.** Signing in sets two **HttpOnly, `SameSite=Strict` cookies**: `plantwatch_session` (path `/api`), an RS256 access token valid for `ACCESS_TOKEN_TTL` (5 min), and `plantwatch_refresh` (path `/api/auth`), which ends the session 8 hours after sign-in (`REFRESH_TOKEN_TTL`; refreshing never extends it). The backend accepts only an access token the identity service signed for it (`iss` `plantwatch-identity`, `aud` `plantwatch-backend`, `token_type` `access`, unexpired), checked against the public key it reads at start (`JWT_PUBLIC_KEY_PATH`); it refuses to start without that key. The console refreshes the access token at 80% of its life, and after any `401` refreshes once and retries; a refreshed session reconnects the live updates quietly. **A revoked Capability is gone at the next refresh, so within 5 minutes**; signing out ends the refresh token at once, while an access token already issued lives out its minutes. Script on the page can never read it, and the WebSocket sends it on its upgrade. No valid session gets a bare `401`; a session without the route's Capability gets a bare `403`. Every state-changing request (`POST`, `PUT`, `PATCH`, `DELETE`) must carry an `Origin` whose host and port match the host it was sent to, or it gets a bare `403` (CSRF); the check runs before routing, so a state-changing request to an unknown path from elsewhere also answers `403`, not `404`. A sign-in body larger than 4 KB is refused unread (`400`, `invalid_json`). The live WebSocket is closed with code `4401` when its access token expires (the console refreshes, then reconnects). From the command line:
 
 ```sh
 curl -s -c jar -H 'Origin: http://localhost:13000' -d '{"username":"operator","password":"operator-demo"}' http://localhost:13000/api/auth/login
 curl -s -b jar http://localhost:13000/api/devices
 ```
 
-Known limits: signing out clears the cookie but the token itself stays valid until it expires (no revocation before the identity service); sign-in has no rate limiting; `SESSION_COOKIE_SECURE` is `false` because the stack serves plain HTTP (set it `true` behind HTTPS).
+**Seeing a revocation take effect:** sign in to the console as `operator`; in http://localhost:13000/admin/ (as `admin`) open the user `operator`, tick **Revoke** on *Switch relays* (`write:relay`) and save. Within 5 minutes the console's relay buttons disappear without a reload, and a relay switch with that session gets `403`. For a quicker demo set `ACCESS_TOKEN_TTL=1m` in `.env` and run `docker compose up -d identity`. Every grant and revoke, with who did it and when, is in the admin's *Capability grants* list.
+
+Upgrading an older `.env`: `make env` appends the variables it lacks (`JWT_PUBLIC_KEY_PATH` and the identity ones). Leftover `JWT_SIGNING_KEY` and `JWT_TTL` lines are no longer read and can be deleted.
+
+Known limits: sign-in has no rate limiting; `SESSION_COOKIE_SECURE` is `false` because the stack serves plain HTTP (set it `true` behind HTTPS).
 
 **Response rules.** A success returns the payload and nothing else. A failure returns its status code. When the status alone can't say what went wrong (a `400`), the body adds **error codes, never messages**: one problem is an object, several are an array.
 
@@ -325,7 +351,8 @@ A React + TypeScript app built with Vite and served by nginx. The browser talks 
 | Tabs | **Dashboard** (opens on sign-in: Devices, instruments, relays) and **Events** under the header; ← / → move between them. Events shows only with `read:events` |
 | Events tab | Fetched the first time the tab is opened: the newest 50, newest first, each with its local date and time (e.g. "2026-11-25 10:42:07", year first so a log spanning days reads unambiguously) and a sentence ("operator turned Fan 1 on", "Sensor went Offline: No answer within the time limit."), problems in red. New Events join at the top; after a reconnect the ones missed meanwhile are fetched again. A refused fetch ends the session; any other failure is said in the tab |
 | Not signed in | A sign-in card in the middle of the page: Username, Password, "Sign in". A refusal says only "Wrong username or password." |
-| Session ended (expired or refused) | Back to the sign-in form with "Your session has ended. Sign in again." |
+| Session ended (refresh refused, or 8 hours after sign-in) | Back to the sign-in form with "Your session has ended. Sign in again." An unreachable identity service never signs anyone out: the console keeps the session and tries the refresh again |
+| A Capability the live stream needs was revoked | The status line says "Your account can no longer see live updates." and the stream stops; the rest of the console keeps working |
 | Normal | Values in large type with their unit and the time they were measured; status line "Receiving live updates" |
 | Device strip | One line per Device above the instruments: its name, status and "Last seen" time; a green "Online" (with a green edge), a grey "Waiting for the first poll" when Unknown, an amber "Degraded" or red "Offline" chip and edge, with the reason (e.g. "No answer within the time limit.") otherwise |
 | Live connection lost | Status line with a red "Live updates lost, reconnecting"; the last values stay and turn Stale by age |
@@ -383,7 +410,9 @@ make lint     # golangci-lint (incl. the layer rules); the frontend's type-check
 - **What they cover:**
   - Control logic: the hysteresis rule as a table (including a 27/30 °C sweep), and the Fan control controller with fakes.
   - Polling: the shared loop's schedule, backoff and commands; the Device health model; relay switching with read-back against a fake card; and every Fault mode against the real Simulator.
-  - Access: Capability checks on every route (a route-table test fails if a new route forgets its guard), sign-in, sessions, CSRF and the WebSocket's session expiry.
+  - Access: Capability checks on every route (a route-table test fails if a new route forgets its guard), the RS256 token check (forged, expired, wrong issuer or audience, a refresh token), CSRF and the WebSocket's session expiry.
+  - Identity: sign-in, refresh and sign-out with their cookies and claims, grants read again on refresh, the grant rules, the admin pages, the seed and the key generator (pytest).
+  - The console's session: refreshing ahead of time and on a 401, a refused refresh ending the session, an unreachable identity service keeping it, and a revoked live Capability.
   - Storage: the Postgres repositories and the migration chain (up, down, up).
   - Metrics: what `/metrics` exposes, and that every metric the Grafana dashboard queries exists.
   - The console: its components through the rendered UI, its live-state reducer, the Event sentences and the Fan control form's state machine.
@@ -393,8 +422,9 @@ make lint     # golangci-lint (incl. the layer rules); the frontend's type-check
 - **Measurements and Events are kept forever.** At 1 Hz that is about 170k Measurement rows a day. The plan: a retention job that deletes Measurements older than a configurable age (e.g. `MEASUREMENT_RETENTION=30d`, run hourly), or TimescaleDB with a retention policy if the volume grows.
 - **Device status isn't a table of its own**. The current status lives in memory, and every change is stored as a `device_status_changed` Event, so the history is in the Event log. After a restart each Device starts Unknown and settles within one Poll. Next step: a `device_states` table written on every change, and read at start.
 - **The console's first render is slow with a full Trend window.** With 10 minutes of history (about 1,200 points) the first paint takes several seconds on a slow machine, after which the console updates normally. Next step: downsample the Trend, or draw it after the first paint.
-- **Sessions:** signing out clears the cookie, but the token stays valid until it expires (8 h; no revocation before the identity service). Sign-in has no rate limiting. `SESSION_COOKIE_SECURE` is `false` because the stack serves plain HTTP.
-- **The live stream needs every read Capability.** Filtering it per message by Capability arrives with fine-grained Capabilities.
+- **Revocation takes up to 5 minutes**, the access token's life: the backend checks tokens on its own, without asking the identity service per request. Signing out ends the refresh token at once, but an access token already issued lives out its minutes. Sign-in has no rate limiting.
+- **An identity outage:** sessions already issued keep working until their access token runs out (at most 5 minutes), then requests fail with "Can't connect to the server." until identity is back; nobody can sign in meanwhile. The device backend itself keeps polling throughout.
+- **The live stream needs every read Capability.** A session missing one sees "Your account can no longer see live updates." Filtering the stream per message by Capability arrives with fine-grained Capabilities.
 - **One signing key, never rotated.** The identity service signs every token with one RSA key, made on first start, and tokens carry no `kid` (key ID). Rotating it today means replacing both key files and restarting, which ends every session. Next step: a `kid` in each token, the Go backend accepting a small set of public keys by `kid`, and a rotation that adds the new key before retiring the old one.
 - **One Fan control rule** (one fan, one Band). A second zone would be a second rule, and the data model already keys rules by name.
 - **The simulated room is open loop:** the fan doesn't cool it, so a temperature sweep behaves the same every time.
