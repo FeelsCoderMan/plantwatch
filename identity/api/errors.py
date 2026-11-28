@@ -1,7 +1,8 @@
 """Turns every API failure into rule 8's shape: the status alone, or error
-codes when the status is ambiguous; never DRF's {"detail": "…"} prose. An
-unexpected failure's cause rides on the answer to the one request log record
-(config.middleware), never logged here as well."""
+codes when the status is ambiguous; never DRF's {"detail": "…"} prose. Each
+refusal of the domain rules is answered by one table, so no view catches
+one. An unexpected failure's cause rides on the answer to the one request
+log record (config.middleware), never logged here as well."""
 
 from typing import Any
 
@@ -9,9 +10,31 @@ from django.http import Http404, HttpRequest, HttpResponse
 from rest_framework import exceptions, status
 from rest_framework.response import Response
 
-from api.constants import CAUSE_ATTRIBUTE, CODE_INVALID_JSON
+from access import exceptions as refusals
+from api.constants import CAUSE_ATTRIBUTE, PASSWORD_CODES, ErrorCode
 
 Problem = dict[str, str]
+
+# Each refusal of the domain rules the API answers: its status, its code, and
+# the input it is about (None: the request as a whole). Here, not in
+# constants.py: it is keyed by the rules' exceptions. PasswordRejected is
+# answered apart: one problem per rule it breaks.
+REFUSALS: dict[type[Exception], tuple[int, ErrorCode, str | None]] = {
+    refusals.UsernameTaken: (status.HTTP_400_BAD_REQUEST, ErrorCode.USERNAME_TAKEN, "username"),
+    refusals.InvalidUsername: (status.HTTP_400_BAD_REQUEST, ErrorCode.INVALID_USERNAME, "username"),
+    refusals.CapabilitiesChanged: (status.HTTP_409_CONFLICT, ErrorCode.CAPABILITIES_CHANGED, None),
+    refusals.CannotChangeOwnManagement: (
+        status.HTTP_409_CONFLICT,
+        ErrorCode.CANNOT_CHANGE_OWN_MANAGEMENT,
+        None,
+    ),
+    refusals.CannotDeactivateSelf: (
+        status.HTTP_409_CONFLICT,
+        ErrorCode.CANNOT_DEACTIVATE_SELF,
+        None,
+    ),
+    refusals.LastUserManager: (status.HTTP_409_CONFLICT, ErrorCode.LAST_USER_MANAGER, None),
+}
 
 
 class Invalid(exceptions.APIException):
@@ -30,24 +53,9 @@ class Unauthorized(exceptions.APIException):
     status_code = status.HTTP_401_UNAUTHORIZED
 
 
-class Conflict(exceptions.APIException):
-    """A 409 carrying the one code that says what clashed."""
-
-    status_code = status.HTTP_409_CONFLICT
-
-    def __init__(self, code: str) -> None:
-        super().__init__()
-        self.problems: list[Problem] = [{"error_code": code}]
-
-
-def field_problem(field: str, code: str) -> Invalid:
-    """A 400 about one input: its field and what's wrong with it."""
-    return Invalid([{"field": field, "error_code": code}])
-
-
 def invalid_json() -> Invalid:
     """The body isn't the JSON object expected."""
-    return Invalid([{"error_code": CODE_INVALID_JSON}])
+    return Invalid([{"error_code": ErrorCode.INVALID_JSON}])
 
 
 def handle(exc: Exception, context: dict[str, Any]) -> Response:
@@ -56,7 +64,11 @@ def handle(exc: Exception, context: dict[str, Any]) -> Response:
         exc = invalid_json()
     if isinstance(exc, Http404):
         exc = exceptions.NotFound()
-    if isinstance(exc, Invalid | Conflict):
+    if isinstance(exc, refusals.PasswordRejected):
+        exc = Invalid(password_problems(exc))
+    if type(exc) in REFUSALS:
+        return _refusal(exc)
+    if isinstance(exc, Invalid):
         return Response(_one_or_many(exc.problems), status=exc.status_code)
     if isinstance(exc, exceptions.APIException):
         return Response(status=exc.status_code)
@@ -65,9 +77,10 @@ def handle(exc: Exception, context: dict[str, Any]) -> Response:
     return response
 
 
-def _one_or_many(problems: list[Problem]) -> Problem | list[Problem]:
-    """One problem as an object, several as an array (rule 8)."""
-    return problems[0] if len(problems) == 1 else problems
+def password_problems(rejected: refusals.PasswordRejected) -> list[Problem]:
+    """Every password rule broken, each as its code (one Django adds later
+    is sent as password_rejected: ours are contract)."""
+    return [{"field": "password", "error_code": _password_code(rule)} for rule in rejected.rules]
 
 
 def attach_cause(carrier: HttpResponse | HttpRequest, cause: BaseException) -> None:
@@ -80,3 +93,22 @@ def cause_of(carrier: HttpResponse | HttpRequest) -> BaseException | None:
     """The failure attached to carrier, if any."""
     cause = getattr(carrier, CAUSE_ATTRIBUTE, None)
     return cause if isinstance(cause, BaseException) else None
+
+
+def _refusal(refused: Exception) -> Response:
+    """A domain refusal as its status and its one problem."""
+    status_code, code, field = REFUSALS[type(refused)]
+    problem: Problem = {"error_code": code}
+    if field is not None:
+        problem = {"field": field, **problem}
+    return Response(problem, status=status_code)
+
+
+def _password_code(rule: str) -> str:
+    """Our code for a broken password rule."""
+    return rule if rule in PASSWORD_CODES else ErrorCode.PASSWORD_REJECTED
+
+
+def _one_or_many(problems: list[Problem]) -> Problem | list[Problem]:
+    """One problem as an object, several as an array (rule 8)."""
+    return problems[0] if len(problems) == 1 else problems

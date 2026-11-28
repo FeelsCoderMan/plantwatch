@@ -1,7 +1,6 @@
 """Sign-in, refresh, sign-out and "who am I" (ADR 0009, ADR 0011)."""
 
 import logging
-from typing import Any
 
 from rest_framework import status
 from rest_framework.request import Request
@@ -11,18 +10,11 @@ from rest_framework.views import APIView
 from access import exceptions, sessions
 from access.sessions import Session
 from api.authentication import CookieJWTAuthentication
-from api.bodies import text_fields
-from api.constants import (
-    CREDENTIAL_FIELDS,
-    LOG_SIGN_IN,
-    OUTCOME_ACCEPTED,
-    OUTCOME_REFUSED,
-    REFRESH_COOKIE,
-    TIMESTAMP_FORMAT,
-)
+from api.constants import LOG_SIGN_IN, OUTCOME_ACCEPTED, OUTCOME_REFUSED, REFRESH_COOKIE
 from api.cookies import clear_session, set_session
 from api.errors import Unauthorized
 from api.permissions import HasSession, SameOriginWrites
+from api.serializers import Credentials, read, session_answer
 
 log = logging.getLogger(__name__)
 
@@ -39,9 +31,9 @@ class Login(AuthView):
     def post(self, request: Request) -> Response:
         """Checks the password and starts a session. An unknown username and a
         wrong password get the same bare 401."""
-        credentials = text_fields(request, CREDENTIAL_FIELDS)
+        credentials = read(Credentials, request)
         username, password = credentials["username"], credentials["password"]
-        try:
+        try:  # caught here, not in api/errors.py: a refused sign-in is logged
             session = sessions.sign_in(username, password)
         except exceptions.Refused:
             log.info(LOG_SIGN_IN, extra={"username": username, "outcome": OUTCOME_REFUSED})
@@ -54,7 +46,7 @@ class Refresh(AuthView):
     def post(self, request: Request) -> Response:
         """Exchanges the refresh cookie for a new pair, with the grants read
         again; a refused refresh clears both cookies."""
-        try:
+        try:  # caught here, not in api/errors.py: a refused refresh clears the cookies
             session = sessions.renew(request.COOKIES.get(REFRESH_COOKIE.name, ""))
         except exceptions.Refused:
             response = Response(status=status.HTTP_401_UNAUTHORIZED)
@@ -81,7 +73,7 @@ class Me(APIView):
 
     def get(self, request: Request) -> Response:
         """Who is signed in, with what, until when."""
-        return Response(_session_body(_session_of(request)))
+        return Response(session_answer(_session_of(request)))
 
 
 def _session_of(request: Request) -> Session:
@@ -94,15 +86,6 @@ def _session_of(request: Request) -> Session:
 
 def _started(session: Session) -> Response:
     """The answer to a sign-in or refresh: the session, with its cookies."""
-    response = Response(_session_body(session))
+    response = Response(session_answer(session))
     set_session(response, session)
     return response
-
-
-def _session_body(session: Session) -> dict[str, Any]:
-    """A session as the API shows it (the same shape the Go backend used)."""
-    return {
-        "username": session.username,
-        "perms": session.perms,
-        "expires_at": session.expires_at.strftime(TIMESTAMP_FORMAT),
-    }
