@@ -1,5 +1,7 @@
 # Fan control rules come from configuration; only their settings change at runtime
 
+_Amended: for now configuration allows one rule (README: Fan control, "To extend: several rules", says the limit and how to raise it). Everything below is built and stays._
+
 A Fan control rule's wiring (its id and the relay Channels it drives) is read from `FAN_CONTROL_RULES` at start-up, like every other setting (ADR 0003). Its Mode and Band are runtime settings: changed from the console with `write:thresholds`, saved in Postgres per `rule_id`, applied at once. Nobody creates or deletes rules from the console.
 
 Rules and Channels are n-to-n: a rule may drive several Channels, and a Channel may carry several rules. Two rules sharing a Channel must not conflict, meaning no temperature makes one say on and the other off. Because Bands change at runtime, the check runs at start-up (after loading saved Bands) and on every save, as well as config's structural checks.

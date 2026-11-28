@@ -48,7 +48,13 @@ func parseFanControlRules(s string) ([]FanControlRule, []string) {
 			rules = append(rules, rule)
 		}
 	}
-	if reason, tooMany := tooManyRules(distinctRuleIDs(rules)); tooMany {
+	ids := distinctRuleIDs(rules)
+	for _, id := range ids {
+		if reason, tooMany := tooManyChannels(id, channelCount(rules, id)); tooMany {
+			problems = append(problems, reason)
+		}
+	}
+	if reason, tooMany := tooManyRules(ids); tooMany {
 		problems = append(problems, reason)
 	}
 	return rules, problems
@@ -88,7 +94,27 @@ func tooManyRules(ids []string) (string, bool) {
 	if len(ids) <= maxFanControlRules {
 		return "", false
 	}
-	return fmt.Sprintf("at most %d rules are supported, found %d (%s)", maxFanControlRules, len(ids), strings.Join(ids, ", ")), true
+	return fmt.Sprintf("too many rules: at most %d, found %d (%s)", maxFanControlRules, len(ids), strings.Join(ids, ", ")), true
+}
+
+// tooManyChannels reports, with its reason, whether n Channels for rule id
+// are more than one rule may drive.
+func tooManyChannels(id string, n int) (string, bool) {
+	if n <= maxChannelsPerRule {
+		return "", false
+	}
+	return fmt.Sprintf("rule %q drives too many Channels: at most %d, found %d", id, maxChannelsPerRule, n), true
+}
+
+// channelCount counts the Channels rules give rule id.
+func channelCount(rules []FanControlRule, id string) int {
+	n := 0
+	for _, r := range rules {
+		if r.ID == id {
+			n++
+		}
+	}
+	return n
 }
 
 // isRuleID reports whether id is 1 to maxRuleIDLength lowercase letters,

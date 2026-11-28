@@ -355,19 +355,23 @@ func TestFanControlRules(t *testing.T) {
 		want        []config.FanControlRule
 		wantReasons []string
 	}{
-		"several rules, in configured order": {
-			rules: "fan-1:1,booster:7",
-			want:  []config.FanControlRule{{ID: "fan-1", Channel: 1}, {ID: "booster", Channel: 7}},
+		"one rule driving one Channel": {
+			rules: " fan-1:1 ",
+			want:  []config.FanControlRule{{ID: "fan-1", Channel: 1}},
 		},
-		"a rule driving two Channels, and a Channel with two rules": {
-			rules: "fan-1:1, fan-1:7 ,booster:7",
-			want:  []config.FanControlRule{{ID: "fan-1", Channel: 1}, {ID: "fan-1", Channel: 7}, {ID: "booster", Channel: 7}},
+		"a second rule is more than is supported": {
+			rules:       "fan-1:1,booster:7",
+			wantReasons: []string{"too many rules: at most 1, found 2 (fan-1, booster)"},
 		},
-		"five rules is the most": {
-			rules: "a:1,b:2,c:3,d:4,e:5,e:6",
-			want: []config.FanControlRule{
-				{ID: "a", Channel: 1}, {ID: "b", Channel: 2}, {ID: "c", Channel: 3},
-				{ID: "d", Channel: 4}, {ID: "e", Channel: 5}, {ID: "e", Channel: 6},
+		"a rule driving a second Channel is more than is supported": {
+			rules:       "fan-1:1,fan-1:7",
+			wantReasons: []string{`rule "fan-1" drives too many Channels: at most 1, found 2`},
+		},
+		"both limits at once": {
+			rules: "fan-1:1,fan-1:7,booster:7",
+			wantReasons: []string{
+				`rule "fan-1" drives too many Channels: at most 1, found 2`,
+				"too many rules: at most 1, found 2 (fan-1, booster)",
 			},
 		},
 		"an entry that isn't id:channel": {
@@ -405,10 +409,6 @@ func TestFanControlRules(t *testing.T) {
 		"the same entry twice": {
 			rules:       "fan-1:1,fan-1:1",
 			wantReasons: []string{`entry "fan-1:1" is listed twice`},
-		},
-		"more than five rules": {
-			rules:       "a:1,b:2,c:3,d:4,e:5,f:6",
-			wantReasons: []string{"at most 5 rules are supported, found 6 (a, b, c, d, e, f)"},
 		},
 		"every problem reported at once": {
 			rules: "fan-1:1,Fan 2:3,pump:9,fan-1:1,heater",
