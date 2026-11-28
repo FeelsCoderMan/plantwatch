@@ -322,7 +322,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (rule) (increase(plantwatch_fan_auto_switches_total{on=\"true\"}[$__range]))",
+          "expr": "round(sum by (rule) (increase(plantwatch_fan_auto_switches_total{on=\"true\"}[$__range])))",
           "legendFormat": "{{rule}} turned on"
         },
         {
@@ -331,13 +331,14 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum by (rule) (increase(plantwatch_fan_auto_switches_total{on=\"false\"}[$__range]))",
+          "expr": "round(sum by (rule) (increase(plantwatch_fan_auto_switches_total{on=\"false\"}[$__range])))",
           "legendFormat": "{{rule}} turned off"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "decimals": 0
         },
         "overrides": []
       },
@@ -411,8 +412,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "increase(plantwatch_measurements_dropped_total[$__range])",
-          "legendFormat": "Poll batches"
+          "expr": "round(increase(plantwatch_measurements_dropped_total[$__range]))",
+          "legendFormat": "Readings not saved"
         },
         {
           "refId": "B",
@@ -420,13 +421,14 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "increase(plantwatch_status_events_dropped_total[$__range])",
-          "legendFormat": "status Events"
+          "expr": "round(increase(plantwatch_status_events_dropped_total[$__range]))",
+          "legendFormat": "Status changes not logged"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "decimals": 0
         },
         "overrides": []
       },
@@ -438,7 +440,7 @@
         },
         "textMode": "value_and_name"
       },
-      "description": "Work dropped because storage fell behind (ADR 0007). Should stay 0."
+      "description": "Work the server dropped because storage fell behind (ADR 0007), in the time range shown. Readings not saved: Polls whose readings never reached the history. Status changes not logged: Device status changes missing from the Event log. Both should stay 0."
     },
     {
       "id": 11,

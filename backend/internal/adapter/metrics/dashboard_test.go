@@ -18,14 +18,7 @@ import (
 // and only asks for metrics the backend exposes, so a rename can't leave a
 // panel silently empty.
 func TestDashboard(t *testing.T) {
-	raw, err := os.ReadFile(dashboardFile)
-	if err != nil {
-		t.Fatalf("read dashboard: %v", err)
-	}
-	var d dashboard
-	if err := json.Unmarshal(raw, &d); err != nil {
-		t.Fatalf("dashboard isn't JSON: %v", err)
-	}
+	d := loadDashboard(t)
 	if d.UID != "plant-overview" {
 		t.Errorf("uid = %q, want plant-overview (the console links to it)", d.UID)
 	}
@@ -68,18 +61,26 @@ type dashboard struct {
 			Query string `json:"query"`
 		} `json:"list"`
 	} `json:"templating"`
-	Panels []struct {
-		Title      string `json:"title"`
-		Datasource struct {
-			UID string `json:"uid"`
-		} `json:"datasource"`
-		Targets []target `json:"targets"`
-	} `json:"panels"`
+	Panels []panel `json:"panels"`
 }
 
-// Fan control's switches are shown per rule: every query of the switch
-// counter keeps its rule label, so two rules' switches never add up as one.
-func TestDashboardShowsFanSwitchesPerRule(t *testing.T) {
+// panel is one of the dashboard's panels.
+type panel struct {
+	Title      string `json:"title"`
+	Datasource struct {
+		UID string `json:"uid"`
+	} `json:"datasource"`
+	Targets     []target `json:"targets"`
+	FieldConfig struct {
+		Defaults struct {
+			Decimals *int `json:"decimals"`
+		} `json:"defaults"`
+	} `json:"fieldConfig"`
+}
+
+// loadDashboard reads and parses the committed dashboard.
+func loadDashboard(t *testing.T) dashboard {
+	t.Helper()
 	raw, err := os.ReadFile(dashboardFile)
 	if err != nil {
 		t.Fatalf("read dashboard: %v", err)
@@ -88,6 +89,13 @@ func TestDashboardShowsFanSwitchesPerRule(t *testing.T) {
 	if err := json.Unmarshal(raw, &d); err != nil {
 		t.Fatalf("dashboard isn't JSON: %v", err)
 	}
+	return d
+}
+
+// Fan control's switches are shown per rule: every query of the switch
+// counter keeps its rule label, so two rules' switches never add up as one.
+func TestDashboardShowsFanSwitchesPerRule(t *testing.T) {
+	d := loadDashboard(t)
 	var checked int
 	for _, p := range d.Panels {
 		for _, tg := range p.Targets {
@@ -103,6 +111,70 @@ func TestDashboardShowsFanSwitchesPerRule(t *testing.T) {
 	if checked == 0 {
 		t.Fatal("no panel queries Fan control's switches")
 	}
+}
+
+// A panel counting things (an increase of a counter) shows whole numbers:
+// increase() extrapolates to the range's edges (1 switch reads 1.0014), so
+// each such query is rounded and the panel shows no decimals.
+func TestDashboardCountsAreWholeNumbers(t *testing.T) {
+	d := loadDashboard(t)
+	var checked int
+	for _, p := range d.Panels {
+		if !slices.ContainsFunc(p.Targets, isCount) {
+			continue
+		}
+		checked++
+		if !showsWholeNumbers(p) {
+			t.Errorf("panel %q counts things but doesn't set 0 decimals", p.Title)
+		}
+		for _, tg := range p.Targets {
+			if isUnroundedCount(tg) {
+				t.Errorf("panel %q query %q counts things but isn't rounded", p.Title, tg.Expr)
+			}
+		}
+	}
+	if checked == 0 {
+		t.Fatal("no panel counts anything")
+	}
+}
+
+// isCount reports whether tg counts things: an increase of a counter.
+func isCount(tg target) bool {
+	return strings.Contains(tg.Expr, "increase(")
+}
+
+// isUnroundedCount reports whether tg counts things without rounding the
+// whole count.
+func isUnroundedCount(tg target) bool {
+	return isCount(tg) && !isWrappedIn(tg.Expr, "round")
+}
+
+// isWrappedIn reports whether expr is one call of fn around everything else:
+// "round(sum(increase(x)))" is, "round(x) + increase(y)" isn't.
+func isWrappedIn(expr, fn string) bool {
+	inner, ok := strings.CutPrefix(expr, fn+"(")
+	if !ok {
+		return false
+	}
+	depth := 1
+	for i, c := range inner {
+		switch c {
+		case '(':
+			depth++
+		case ')':
+			depth--
+		}
+		if depth == 0 {
+			return i == len(inner)-1 // fn's own closing parenthesis ends expr
+		}
+	}
+	return false
+}
+
+// showsWholeNumbers reports whether p shows its values with no decimals.
+func showsWholeNumbers(p panel) bool {
+	decimals := p.FieldConfig.Defaults.Decimals
+	return decimals != nil && *decimals == 0
 }
 
 func hasDatasourceVariable(d dashboard) bool {
