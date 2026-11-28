@@ -8,7 +8,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from access import sessions
+from access import exceptions, sessions
 from access.sessions import Session
 from api.bodies import text_fields
 from api.constants import (
@@ -41,7 +41,7 @@ class Login(AuthView):
         username, password = credentials["username"], credentials["password"]
         try:
             session = sessions.sign_in(username, password)
-        except sessions.Refused:
+        except exceptions.Refused:
             log.info(LOG_SIGN_IN, extra={"username": username, "outcome": OUTCOME_REFUSED})
             raise Unauthorized from None
         log.info(LOG_SIGN_IN, extra={"username": username, "outcome": OUTCOME_ACCEPTED})
@@ -54,7 +54,7 @@ class Refresh(AuthView):
         again; a refused refresh clears both cookies."""
         try:
             session = sessions.renew(request.COOKIES.get(REFRESH_COOKIE.name, ""))
-        except sessions.Refused:
+        except exceptions.Refused:
             response = Response(status=status.HTTP_401_UNAUTHORIZED)
             clear_session(response)
             return response
@@ -76,7 +76,7 @@ class Me(AuthView):
         """Who is signed in, with what, until when."""
         try:
             session = sessions.from_access_token(request.COOKIES.get(SESSION_COOKIE.name, ""))
-        except sessions.Refused:
+        except exceptions.Refused:
             raise Unauthorized from None
         return Response(_session_body(session))
 

@@ -9,7 +9,7 @@ from collections.abc import Callable
 import pytest
 from django.db import connection, transaction
 
-from access import accounts
+from access import accounts, exceptions
 from access.constants import Capability, Preset
 from access.grants import apply_preset, holders, holds
 from access.models import User
@@ -48,7 +48,7 @@ def deactivate(last: User, by: User) -> None:
 def test_the_last_user_manager_keeps_manage_users(action: Callable[[User, User], None]) -> None:
     last = make_user("last", Preset.ADMIN)
 
-    with pytest.raises(accounts.LastUserManager):
+    with pytest.raises(exceptions.LastUserManager):
         action(last, make_user("other"))
 
 
@@ -93,7 +93,7 @@ def test_two_user_managers_acting_on_each_other_at_once_leave_one(
         first_done.wait()
         try:
             action(User.objects.get(pk=alice.pk), bob)
-        except accounts.LastUserManager:
+        except exceptions.LastUserManager:
             refused.append(True)
         finally:
             connection.close()

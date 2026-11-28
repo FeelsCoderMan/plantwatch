@@ -17,7 +17,7 @@ from django.db.models import Model, QuerySet
 from django.forms import BaseInlineFormSet
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 
-from access import accounts
+from access import accounts, exceptions
 from access.constants import ADMIN_SEEN_FIELDS, ADMIN_TEXT, Capability
 from access.models import AccountChange, CapabilityGrant, User
 
@@ -30,11 +30,11 @@ if TYPE_CHECKING:
 # Here, not in constants.py: it is keyed by the rules' exceptions, and
 # constants.py imports nothing of ours.
 REFUSAL_TEXT_KEYS: dict[type[Exception], str] = {
-    accounts.CannotDeactivateSelf: "cannot_deactivate_self",
-    accounts.CannotChangeOwnManagement: "cannot_change_own_management",
-    accounts.LastUserManager: "last_user_manager",
-    accounts.CapabilitiesChanged: "capabilities_changed",
-    accounts.ActivationChanged: "activation_changed",
+    exceptions.CannotDeactivateSelf: "cannot_deactivate_self",
+    exceptions.CannotChangeOwnManagement: "cannot_change_own_management",
+    exceptions.LastUserManager: "last_user_manager",
+    exceptions.CapabilitiesChanged: "capabilities_changed",
+    exceptions.ActivationChanged: "activation_changed",
 }
 # The same refusals, as the exceptions an except clause catches.
 REFUSALS_HANDLED = tuple(REFUSAL_TEXT_KEYS)

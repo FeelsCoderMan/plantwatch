@@ -13,15 +13,11 @@ from access.constants import (
     Capability,
     Preset,
 )
+from access.exceptions import (
+    AlreadyRevoked,
+    GrantExists,
+)
 from access.models import CapabilityGrant, User
-
-
-class GrantExists(Exception):
-    """The user already holds this capability."""
-
-
-class AlreadyRevoked(Exception):
-    """The grant was revoked before."""
 
 
 def grant(

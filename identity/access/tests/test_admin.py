@@ -13,7 +13,7 @@ from django.db import connection, transaction
 from django.forms import CheckboxInput
 from django.test import Client
 
-from access import accounts, sessions
+from access import accounts, exceptions, sessions
 from access.constants import Capability
 from access.grants import active_capabilities, grant, holders
 from access.models import AccountChange, CapabilityGrant, User
@@ -213,7 +213,7 @@ def test_a_password_reset_in_the_admin_ends_the_users_sessions(client: Client, b
     )
 
     assert answer.status_code == 302
-    with pytest.raises(sessions.Refused):
+    with pytest.raises(exceptions.Refused):
         sessions.renew(session.refresh)
 
 
@@ -229,7 +229,7 @@ def test_deactivating_a_user_in_the_admin_ends_their_sessions(
     assert answer.status_code == 302
     bob.refresh_from_db()
     accounts.reactivate(bob, by=boss)  # back on: only an ended session refuses the refresh
-    with pytest.raises(sessions.Refused):
+    with pytest.raises(exceptions.Refused):
         sessions.renew(session.refresh)
 
 

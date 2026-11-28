@@ -11,7 +11,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from access import accounts, sessions
+from access import accounts, exceptions, sessions
 from access.accounts import everyone, find
 from access.constants import GROUPS, PRESET_CAPABILITIES, Capability, Preset
 from access.grants import active_capabilities, holds
@@ -60,11 +60,11 @@ class UserList(UsersView):
         fields = text_fields(request, NEW_USER_FIELDS)
         try:
             user = accounts.create(fields["username"], fields["password"], by=by)
-        except accounts.UsernameTaken:
+        except exceptions.UsernameTaken:
             raise field_problem("username", CODE_USERNAME_TAKEN) from None
-        except accounts.InvalidUsername:
+        except exceptions.InvalidUsername:
             raise field_problem("username", CODE_INVALID_USERNAME) from None
-        except accounts.PasswordRejected as e:
+        except exceptions.PasswordRejected as e:
             raise _password_problems(e) from None
         return Response(_user_body(user), status=status.HTTP_201_CREATED)
 
@@ -106,11 +106,11 @@ class UserCapabilities(UsersView):
         wanted, version = _capabilities_body(request)
         try:
             saved = accounts.set_capabilities(user, wanted, version, by=by)
-        except accounts.CapabilitiesChanged:
+        except exceptions.CapabilitiesChanged:
             raise Conflict(CODE_CAPABILITIES_CHANGED) from None
-        except accounts.CannotChangeOwnManagement:
+        except exceptions.CannotChangeOwnManagement:
             raise Conflict(CODE_CANNOT_CHANGE_OWN_MANAGEMENT) from None
-        except accounts.LastUserManager:
+        except exceptions.LastUserManager:
             raise Conflict(CODE_LAST_USER_MANAGER) from None
         return Response(_user_body(saved))
 
@@ -123,7 +123,7 @@ class Password(UsersView):
         password = text_fields(request, PASSWORD_FIELDS)["password"]
         try:
             accounts.reset_password(user, password, by=by)
-        except accounts.PasswordRejected as e:
+        except exceptions.PasswordRejected as e:
             raise _password_problems(e) from None
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -134,9 +134,9 @@ class Deactivate(UsersView):
         by = _caller(request, Capability.WRITE_USERS)
         try:
             user = accounts.deactivate(_target(username), by=by)
-        except accounts.CannotDeactivateSelf:
+        except exceptions.CannotDeactivateSelf:
             raise Conflict(CODE_CANNOT_DEACTIVATE_SELF) from None
-        except accounts.LastUserManager:
+        except exceptions.LastUserManager:
             raise Conflict(CODE_LAST_USER_MANAGER) from None
         return Response(_user_body(user))
 
@@ -162,7 +162,7 @@ def _caller(request: Request, needs: Capability) -> User:
     a session or for a deactivated user, 403 without the capability."""
     try:
         session = sessions.from_access_token(request.COOKIES.get(SESSION_COOKIE.name, ""))
-    except sessions.Refused:
+    except exceptions.Refused:
         raise Unauthorized from None
     user = find(session.username)
     if not sessions.is_usable(user):
@@ -190,7 +190,7 @@ def _target(username: str) -> User:
     return user
 
 
-def _password_problems(rejected: accounts.PasswordRejected) -> Invalid:
+def _password_problems(rejected: exceptions.PasswordRejected) -> Invalid:
     """Every password rule broken, each as its code."""
     return Invalid(
         [{"field": "password", "error_code": _password_code(rule)} for rule in rejected.rules]

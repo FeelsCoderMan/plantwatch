@@ -6,9 +6,8 @@ import pytest
 from django.db import IntegrityError
 
 from access.constants import Capability, Preset
+from access.exceptions import AlreadyRevoked, GrantExists
 from access.grants import (
-    AlreadyRevoked,
-    GrantExists,
     active_capabilities,
     apply_preset,
     grant,

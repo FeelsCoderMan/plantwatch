@@ -23,12 +23,11 @@ from access.constants import (
     USER_ID_CLAIM,
     USERNAME_CLAIM,
 )
+from access.exceptions import (
+    Refused,
+)
 from access.grants import active_capabilities
 from access.models import User
-
-
-class Refused(Exception):
-    """The credentials or token don't start or continue a session."""
 
 
 @dataclass(frozen=True)
