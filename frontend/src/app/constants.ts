@@ -24,10 +24,10 @@ export const CONNECTION_STATES = {
       "The live connection dropped. The console reconnects by itself; the last values stay and turn Stale.",
   },
   notAllowed: {
-    label: "Your account can no longer see live updates.",
+    label: "Your account can't see live updates.",
     tone: "caution",
     meaning:
-      "Your account has lost access to live updates. Ask an admin to restore it; the rest of the console keeps working, and live updates come back once it is restored.",
+      "Your account has no access to live updates. Ask an admin for it; the rest of the console keeps working, and live updates start once it is granted.",
   },
 } as const satisfies Record<Connection, LegendEntry>;
 
@@ -64,6 +64,19 @@ export const TAB_NEEDS = {
   events: "read:events",
   admin: "read:users",
 } as const satisfies Partial<Record<ConsoleTab, Capability>>;
+
+// What each Dashboard section needs the session to hold.
+export const SECTION_NEEDS = {
+  devices: "read:device_status",
+  measurements: "read:sensor",
+  fanControl: "read:relay", // the fans are relay Channels
+  relays: "read:relay",
+} as const satisfies Record<string, Capability>;
+
+// What the Dashboard says to a session that may read none of its sections.
+export const DASHBOARD_TEXT = {
+  nothingShared: "Nothing has been shared with you yet. Ask your administrator for access.",
+} as const;
 
 // ARROW_STEPS maps ← / → in a tab list to one tab back / forward.
 export const ARROW_STEPS: Readonly<Record<string, number>> = { ArrowLeft: -1, ArrowRight: 1 };

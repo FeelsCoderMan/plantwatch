@@ -1,7 +1,7 @@
 import { asError, BackendUnreachableError, isSessionRefused } from "@/api/errors";
 import { fetchEvents } from "@/api/events";
 import { readLiveMessage, type LiveMessage } from "@/api/live";
-import type { Channel, FanControl, Session } from "@/api/schema";
+import type { Capability, Channel, FanControl, Session } from "@/api/schema";
 import { fetchSession, onSessionRenewed } from "@/api/session";
 import type { Backoff } from "@/live/backoff";
 import { fetchBackFill, isRefusedForSession, withFilledGap } from "@/live/backFill";
@@ -54,9 +54,13 @@ export class LiveFeed {
   private running = false;
   private stopRenewals: (() => void) | undefined; // stops hearing about renewed sessions
   private stopRenewing: (() => void) | undefined; // stops a refresh being retried after a 4401
+  private capabilities: readonly Capability[]; // the session's, kept current by every renewal
 
-  constructor(options: LiveOptions) {
+  // The session's Capabilities decide whether it may watch at all, and what
+  // each back-fill asks for.
+  constructor(options: LiveOptions, capabilities: readonly Capability[]) {
     this.options = options;
+    this.capabilities = capabilities;
     this.connection = new LiveConnection(options.requestTimeoutMs, options.backoff, {
       onOpen: () => {
         this.update((s) => ({ ...s, connection: "live" }));
@@ -78,13 +82,18 @@ export class LiveFeed {
 
   readonly getState = this.store.getState;
 
-  // start connects; calling it after stop connects again. From now on every
-  // renewed session reconnects with its new access token.
+  // start connects, unless the session may watch nothing the stream carries;
+  // calling it after stop connects again. From now on every renewed session
+  // reconnects with its new access token.
   start(): void {
     this.running = true;
     this.stopRenewals ??= onSessionRenewed((session) => {
       this.renewed(session);
     });
+    if (!canWatchLive(this.capabilities)) {
+      this.disallow();
+      return;
+    }
     this.connection.open();
   }
 
@@ -129,7 +138,8 @@ export class LiveFeed {
     if (!this.running) {
       return;
     }
-    if (!canWatchLive(session)) {
+    this.capabilities = session.capabilities;
+    if (!canWatchLive(this.capabilities)) {
       this.disallow();
       return;
     }
@@ -191,6 +201,7 @@ export class LiveFeed {
       this.moment(),
       this.options.requestTimeoutMs,
       controller.signal,
+      this.capabilities,
     );
     if (controller.signal.aborted) {
       return;
@@ -256,7 +267,8 @@ export class LiveFeed {
     }
     try {
       const session = await fetchSession(this.options.requestTimeoutMs);
-      if (isShutOut(session, this.running)) {
+      this.capabilities = session.capabilities;
+      if (isShutOut(this.capabilities, this.running)) {
         this.disallow(); // the handshake was refused for a missing Capability
       }
     } catch (error) {
@@ -291,14 +303,14 @@ function afterClose(connection: Connection): Connection {
   return connection === "connecting" ? "connecting" : "lost";
 }
 
-// canWatchLive reports whether session holds every Capability the live stream needs.
-function canWatchLive(session: Session): boolean {
-  return LIVE_CAPABILITIES.every((c) => session.capabilities.includes(c));
+// canWatchLive reports whether capabilities hold any one the live stream carries.
+function canWatchLive(capabilities: readonly Capability[]): boolean {
+  return LIVE_CAPABILITIES.some((c) => capabilities.includes(c));
 }
 
 // isShutOut reports whether a running feed's session may not watch live updates.
-function isShutOut(session: Session, running: boolean): boolean {
-  return running && !canWatchLive(session);
+function isShutOut(capabilities: readonly Capability[], running: boolean): boolean {
+  return running && !canWatchLive(capabilities);
 }
 
 // afterAllowed is the state a renewed, allowed session reconnects from:

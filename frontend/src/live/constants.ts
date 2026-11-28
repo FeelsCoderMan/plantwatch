@@ -15,8 +15,18 @@ export const EVENTS_SHOWN = 50;
 // first load shouldn't cost the Trend its history.
 export const HISTORY_TIMEOUT_FACTOR = 5;
 
-// The Capabilities the live stream needs (the backend's /api/ws guard): a
-// session without every one of them can't watch live updates.
+// What each back-fill request needs the session to hold (the backend's guard
+// on its route): one the session may not read is never sent.
+export const BACK_FILL_NEEDS = {
+  devices: "read:device_status",
+  latest: "read:sensor",
+  history: "read:sensor",
+  relays: "read:relay",
+  fanControls: "read:relay",
+} as const satisfies Record<string, Capability>;
+
+// The Capabilities the live stream carries (the backend's /api/ws guard): a
+// session holding any one of them watches live updates, of what it may read.
 export const LIVE_CAPABILITIES: readonly Capability[] = [
   "read:sensor",
   "read:device_status",

@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse, type HttpResponseResolver } from "msw";
+import { LIVE_CAPABILITIES } from "@/live/constants";
 import { FRESH, NOW } from "@/test/constants";
 import { serveLive, type LiveServer } from "@/test/live";
 import {
@@ -138,7 +139,29 @@ const sessionCases: SessionCase[] = [
     ],
   },
   {
-    name: "a reconnect refused for a revoked live Capability stops live updates, plainly",
+    name: "a reconnect refused after every live Capability was revoked stops live updates, plainly",
+    me: [
+      signedIn,
+      () =>
+        HttpResponse.json({
+          ...OPERATOR,
+          perms: OPERATOR.perms.filter(isNotLiveRead),
+        }),
+    ],
+    steps: [
+      { shows: ["Sign out", "26.0"] },
+      {
+        act: (live) => {
+          live.refuse(true);
+          live.dropAll();
+        },
+        shows: ["Your account can't see live updates."],
+        hides: ["Your session has ended"],
+      },
+    ],
+  },
+  {
+    name: "a reconnect refused while one live Capability remains keeps reconnecting",
     me: [
       signedIn,
       () =>
@@ -154,8 +177,8 @@ const sessionCases: SessionCase[] = [
           live.refuse(true);
           live.dropAll();
         },
-        shows: ["Your account can no longer see live updates."],
-        hides: ["Your session has ended"],
+        shows: ["Live updates lost, reconnecting"],
+        hides: ["Your account can't see live updates.", "Your session has ended"],
       },
     ],
   },
@@ -237,7 +260,16 @@ describe("keeping the session", () => {
       wantRefreshes: 3,
     },
     {
-      name: "losing a read the live stream needs stops it with a plain message",
+      name: "losing every read the live stream carries stops it with a plain message",
+      me: sessionAs("operator", READS, SOON),
+      refresh: [sessionAs("operator", READS.filter(isNotLiveRead))],
+      latest: [latestValue],
+      shows: ["Your account can't see live updates."],
+      hides: ["Sign in", "Receiving live updates"],
+      wantRefreshes: 1,
+    },
+    {
+      name: "losing one read the live stream carries keeps it live",
       me: sessionAs("operator", READS, SOON),
       refresh: [
         sessionAs(
@@ -246,8 +278,8 @@ describe("keeping the session", () => {
         ),
       ],
       latest: [latestValue],
-      shows: ["Your account can no longer see live updates."],
-      hides: ["Sign in", "Receiving live updates"],
+      shows: ["Receiving live updates"],
+      hides: ["Sign in", "Your account can't see live updates."],
       wantRefreshes: 1,
     },
   ])("$name", async ({ me, refresh, latest, shows, hides, wantRefreshes }) => {
@@ -311,3 +343,8 @@ describe("keeping the session", () => {
     expect(refreshes()).toBe(1);
   });
 });
+
+// isNotLiveRead reports whether perm is none of the Capabilities the live stream carries.
+function isNotLiveRead(perm: string): boolean {
+  return !LIVE_CAPABILITIES.some((c) => c === perm);
+}

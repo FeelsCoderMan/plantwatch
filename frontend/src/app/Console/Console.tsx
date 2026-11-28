@@ -1,5 +1,11 @@
 import { useCallback, useState } from "react";
-import { CONSOLE_TABS, TAB_NEEDS, type ConsoleTab } from "@/app/constants";
+import {
+  CONSOLE_TABS,
+  DASHBOARD_TEXT,
+  SECTION_NEEDS,
+  TAB_NEEDS,
+  type ConsoleTab,
+} from "@/app/constants";
 import type { SessionControls } from "@/app/SessionGate/SessionGate";
 import { Shell } from "@/app/Shell/Shell";
 import { StatusLine } from "@/app/StatusLine/StatusLine";
@@ -31,8 +37,9 @@ type Props = {
 
 // Console is the signed-in screen: a welcome and the connection's status in
 // the header (Sign out beside the theme switch), then the tabs: the Dashboard
-// (Devices, instruments, relays; opened on sign-in) and, for a session that
-// may read them, Events and the Admin panel, each fetched only when opened.
+// (opened on sign-in: Devices, instruments, relays, each only for a session
+// that may read it, or one line when it may read none) and, for a session
+// that may read them, Events and the Admin panel, each fetched only when opened.
 // Leaving the Admin panel with unsaved changes asks first. One live
 // connection feeds the Dashboard and Events, and ends the session when the
 // backend refuses it.
@@ -43,10 +50,13 @@ export function Console({
   pollSuccessRefreshMs,
   staleAfterMs,
 }: Props) {
-  const [tab, setTab] = useState<ConsoleTab>("dashboard");
+  const [chosenTab, setTab] = useState<ConsoleTab>("dashboard");
   const [unsaved, setUnsaved] = useState(0); // the Admin panel's unsaved changes
   const [leavingFor, setLeavingFor] = useState<ConsoleTab>(); // a tab waiting on the discard question
   const tabs = CONSOLE_TABS.filter((t) => mayOpen(t.id, controls.session));
+  // A tab the session can no longer open (a refresh took its Capability) shows the Dashboard.
+  const tab = mayOpen(chosenTab, controls.session) ? chosenTab : "dashboard";
+  const shows = sectionsShown(controls.session);
   const onUnsavedChange = useCallback((count: number) => {
     setUnsaved(count);
   }, []);
@@ -60,7 +70,10 @@ export function Console({
     setTab(next);
   }
   return (
-    <LiveProvider options={{ ...live, onSessionEnded: controls.sessionEnded }}>
+    <LiveProvider
+      options={{ ...live, onSessionEnded: controls.sessionEnded }}
+      capabilities={controls.session.capabilities}
+    >
       <Shell
         status={
           <>
@@ -74,21 +87,30 @@ export function Console({
       >
         <Tabs label="Console" tabs={tabs} selected={tab} onSelect={select} />
         <TabPanel id="dashboard" selected={tab === "dashboard"}>
-          <DeviceStrip
-            requestTimeoutMs={live.requestTimeoutMs}
-            pollSuccessRefreshMs={pollSuccessRefreshMs}
-          />
-          <MeasurementsPanel refreshIntervalMs={refreshIntervalMs} staleAfterMs={staleAfterMs} />
-          <FanControlPanel
-            canChange={can(controls.session, "write:thresholds")}
-            refreshIntervalMs={refreshIntervalMs}
-            requestTimeoutMs={live.requestTimeoutMs}
-            staleAfterMs={staleAfterMs}
-          />
-          <RelayPanel
-            canSwitch={can(controls.session, "write:relay")}
-            requestTimeoutMs={live.requestTimeoutMs}
-          />
+          {shows.devices && (
+            <DeviceStrip
+              requestTimeoutMs={live.requestTimeoutMs}
+              pollSuccessRefreshMs={pollSuccessRefreshMs}
+            />
+          )}
+          {shows.measurements && (
+            <MeasurementsPanel refreshIntervalMs={refreshIntervalMs} staleAfterMs={staleAfterMs} />
+          )}
+          {shows.fanControl && (
+            <FanControlPanel
+              canChange={can(controls.session, "write:thresholds")}
+              refreshIntervalMs={refreshIntervalMs}
+              requestTimeoutMs={live.requestTimeoutMs}
+              staleAfterMs={staleAfterMs}
+            />
+          )}
+          {shows.relays && (
+            <RelayPanel
+              canSwitch={can(controls.session, "write:relay")}
+              requestTimeoutMs={live.requestTimeoutMs}
+            />
+          )}
+          {showsNothing(shows) && <p className={styles.note}>{DASHBOARD_TEXT.nothingShared}</p>}
         </TabPanel>
         {tabs.some((t) => t.id === "events") && (
           <TabPanel id="events" selected={tab === "events"}>
@@ -128,6 +150,24 @@ export function Console({
 // isLeavingUnsaved reports whether moving to next leaves Admin panel changes unsaved.
 function isLeavingUnsaved(tab: ConsoleTab, next: ConsoleTab, unsaved: number): boolean {
   return tab === "admin" && next !== "admin" && unsaved > 0;
+}
+
+// Section names one of the Dashboard's sections.
+type Section = keyof typeof SECTION_NEEDS;
+
+// sectionsShown says, for each Dashboard section in SECTION_NEEDS, whether
+// the session may read it (a new section is one entry there).
+function sectionsShown(session: Session): Record<Section, boolean> {
+  const entries = Object.entries(SECTION_NEEDS).map(([section, need]) => [
+    section,
+    can(session, need),
+  ]);
+  return Object.fromEntries(entries) as Record<Section, boolean>; // one entry per key of SECTION_NEEDS
+}
+
+// showsNothing reports whether the session may read none of the Dashboard's sections.
+function showsNothing(shows: Record<Section, boolean>): boolean {
+  return !Object.values(shows).some(Boolean);
 }
 
 // mayOpen reports whether the session may open a tab: the Dashboard always;

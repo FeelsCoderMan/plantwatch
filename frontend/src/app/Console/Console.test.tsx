@@ -1,6 +1,7 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { CONNECTION_STATES, DASHBOARD_TEXT } from "@/app/constants";
 import { http, HttpResponse, type HttpResponseResolver } from "msw";
-import { FRESH, OPERATOR_PERMS, TEST_GRAFANA_URL } from "@/test/constants";
+import { FRESH, NOW, OPERATOR_PERMS, TEST_GRAFANA_URL, VIEWER_PERMS } from "@/test/constants";
 import { serveLive } from "@/test/live";
 import {
   byTextOrLabel,
@@ -201,6 +202,97 @@ describe("Console tabs", () => {
     expect(screen.queryByRole("tab", { name: "Events" })).toBeNull();
   });
 });
+
+// The Dashboard's sections, by their accessible names.
+const SECTIONS = ["Devices", "Latest measurements", "Fan control", "Relays"];
+
+// Each Dashboard section shows only for a session holding its own read
+// Capability, or one line when it holds none; the live stream opens for any
+// one Capability it carries.
+describe("Dashboard per Capability", () => {
+  it.each([
+    { perms: ["read:device_status"], shown: ["Devices"], live: true },
+    { perms: ["read:sensor"], shown: ["Latest measurements"], live: true },
+    { perms: ["read:relay"], shown: ["Fan control", "Relays"], live: true },
+    {
+      perms: ["read:sensor", "read:relay"],
+      shown: ["Latest measurements", "Fan control", "Relays"],
+      live: true,
+    },
+    { perms: VIEWER_PERMS, shown: SECTIONS, live: true },
+    { perms: ["read:events"], shown: [], live: true },
+    { perms: [], shown: [], live: false },
+    { perms: ["read:users"], shown: [], live: false },
+    { perms: ["write:relay"], shown: [], live: false },
+  ])("$perms: shows $shown, live: $live", async ({ perms, shown, live }) => {
+    const liveServer = startConsole(perms);
+    renderApp();
+
+    await screen.findByRole("tab", { name: "Dashboard" });
+    if (live) {
+      await waitFor(() => {
+        expect(liveServer.connections()).toBeGreaterThan(0);
+      });
+    } else {
+      expect(await screen.findByText(CONNECTION_STATES.notAllowed.label)).toBeVisible();
+      expect(liveServer.connections()).toBe(0);
+    }
+    expect(shownSections()).toEqual(shown);
+    expect(screen.queryByText(DASHBOARD_TEXT.nothingShared) !== null).toBe(isEmpty(shown));
+  });
+
+  it("asks only for what the session may read, so a refused request never shows as a problem", async () => {
+    startConsole(["read:sensor"]);
+    let deviceCalls = 0;
+    server.use(
+      http.get("/api/devices", () => {
+        deviceCalls++;
+        return new HttpResponse(null, { status: 403 });
+      }),
+    );
+    renderApp();
+
+    await expectScreen(
+      byTextOrLabel,
+      ["Temperature"],
+      ["The server ran into a problem. Try again shortly."],
+    );
+    expect(deviceCalls).toBe(0);
+  });
+
+  it("a refresh that takes away Events while they are open shows the Dashboard", async () => {
+    startAt();
+    serveInOrder([() => HttpResponse.json([temperature(26, FRESH)])]);
+    serveEventsCounting([switched]);
+    const soon = new Date(NOW.getTime() + 300).toISOString(); // refreshed after 240 ms (80%)
+    serveSession([sessionAs("operator", OPERATOR_PERMS, soon)], undefined, [
+      sessionAs(
+        "operator",
+        OPERATOR_PERMS.filter((p) => p !== "read:events"),
+      ),
+    ]);
+    serveLive();
+    renderApp();
+    fireEvent.click(await screen.findByRole("tab", { name: "Events" }));
+    expect(await screen.findByText("operator turned Fan 1 on")).toBeVisible();
+
+    await waitFor(() => {
+      expect(screen.queryByRole("tab", { name: "Events" })).toBeNull();
+    });
+    expect(screen.getByRole("tab", { name: "Dashboard" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("region", { name: "Relays" })).toBeVisible();
+  });
+});
+
+// shownSections names the Dashboard sections on screen, in SECTIONS' order.
+function shownSections(): string[] {
+  return SECTIONS.filter((name) => screen.queryByRole("region", { name }) !== null);
+}
+
+// isEmpty reports whether no section is expected.
+function isEmpty(sections: readonly string[]): boolean {
+  return sections.length === 0;
+}
 
 // Each section's "ⓘ" explains, in place, every state that section can show.
 describe("State explanations", () => {

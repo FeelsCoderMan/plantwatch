@@ -1,3 +1,4 @@
+import { CAPABILITIES } from "@/api/constants";
 import { render, screen } from "@testing-library/react";
 import { http, HttpResponse, type HttpResponseResolver } from "msw";
 import { Console } from "@/app/Console/Console";
@@ -183,7 +184,7 @@ const options = liveOptions(REQUEST_TIMEOUT_MS, {
 // with test timings. The backend must be faked first (serveInOrder, serveLive).
 export function renderConsole() {
   render(
-    <LiveProvider options={options}>
+    <LiveProvider options={options} capabilities={CAPABILITIES}>
       <StatusLine />
       <DeviceStrip
         requestTimeoutMs={REQUEST_TIMEOUT_MS}

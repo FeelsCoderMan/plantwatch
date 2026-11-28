@@ -6,16 +6,21 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
+import type { Capability } from "@/api/schema";
 import { LiveFeed, type LiveOptions, type LiveState } from "@/live/liveFeed";
 
 const LiveContext = createContext<LiveFeed | undefined>(undefined);
 
-type Props = { options: LiveOptions; children: ReactNode };
+type Props = {
+  options: LiveOptions;
+  capabilities: readonly Capability[]; // the session's at sign-in; renewals update the feed itself
+  children: ReactNode;
+};
 
 // LiveProvider keeps one live connection for everything inside it: the status
 // line and the panel share it, so a browser tab opens one WebSocket.
-export function LiveProvider({ options, children }: Props) {
-  const [feed] = useState(() => new LiveFeed(options));
+export function LiveProvider({ options, capabilities, children }: Props) {
+  const [feed] = useState(() => new LiveFeed(options, capabilities));
   useEffect(() => {
     feed.start();
     return () => {
