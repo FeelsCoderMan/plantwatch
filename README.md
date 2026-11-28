@@ -212,7 +212,7 @@ Known limits: sign-in has no rate limiting; `SESSION_COOKIE_SECURE` is `false` b
 | `relay_rejected` | The relay card refused the write (a Modbus exception) |
 | `readback_mismatch` | The card answered, but reading the coil back shows the old state |
 
-**Event types.** Each Event has an Actor (a username, or `system`) and `details` by type: `relay_switched` `{channel, label, on}`; `relay_switch_failed` `{channel, label, wanted, error_code}`; `device_status_changed` `{from, to, last_error}` (Actor `system`); `fan_auto_switched` `{rule, channel, label, on, temperature, threshold}` (Actor `system`: a Fan control rule switched a fan, with the temperature that crossed its threshold; `rule` is absent from Events recorded before rules had ids); `fan_control_changed` `{rule, from: {mode, lower, upper}, to: {…}}` (who changed which rule, from what to what: the settings' history). Events are kept forever. An operator's Event is written within the request; status Events go through a bounded queue (64), so a slow database never delays a Poll.
+**Event types.** Each Event has an Actor (a username, or `system`) and `details` by type: `relay_switched` `{channel, label, on}`; `relay_switch_failed` `{channel, label, wanted, error_code}`; `device_status_changed` `{from, to, last_error}` (Actor `system`); `fan_auto_switched` `{rule, channel, label, on, temperature, threshold}` (Actor `system`: a Fan control rule switched a fan, with the temperature that crossed its threshold; `rule` is absent from Events recorded before rules had ids); `fan_control_changed` `{rule, from: {mode, lower, upper}, to: {…}}` (who changed which rule, from what to what: the settings' history). Events are kept forever. Each stored Event is also one backend log line (`event_name` `event_recorded`, with `event_id`, `type`, `actor`, `device` and `details`), except a Device status change, which polling logs as it happens (`device status changed`, with its cause); follow both with `docker compose logs -f backend | grep -E 'event_recorded|device_status_changed'`. An operator's Event is written within the request; status Events go through a bounded queue (64), so a slow database never delays a Poll.
 
 | Device error code (`last_error`) | Meaning |
 |---|---|
@@ -327,7 +327,7 @@ The backend switches fan Channels from the Sensor's temperature, with **hysteres
 - **It acts for the plant:** a switch and its Event, and a stored change's Event, are carried out even if the person who triggered them has gone (a closed tab, a cancelled request), within 5 s. Changes are applied in the order they were stored.
 - **Two people editing:** each save names the version it started from. If someone saved meanwhile, the save is refused and the console asks first, showing their setting (who, when) and yours: "Save my changes" or "Keep their changes"; Esc goes back to the form. A change pushed while a form is open never moves what that form's save is based on.
 
-To see it, sign in as `operator`, then `make backend-sweep FROM=25 TO=32 RATE=0.5`. The Events tab shows one switch on and one off.
+To see it, sign in as `operator`, then `make backend-sweep FROM=25 TO=32 RATE=0.5`. The Events tab shows one switch on and one off, and so does the backend's log: `docker compose logs -f backend | grep fan_auto_switched`.
 
 ### To extend: several rules
 

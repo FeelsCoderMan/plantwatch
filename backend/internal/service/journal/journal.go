@@ -66,11 +66,20 @@ type noDrops struct{}
 
 func (noDrops) StatusEventDropped() {}
 
-// Record stores e now and pushes it live.
+// Record stores e now, logs it (a Device status change is logged by polling
+// already) and pushes it live.
 func (j *Journal) Record(ctx context.Context, e audit.Event) (audit.Event, error) {
 	stored, err := j.store.Append(ctx, e)
 	if err != nil {
 		return audit.Event{}, fmt.Errorf("record %s event: %w", e.Type, err)
+	}
+	if !isStatusChange(stored) {
+		j.log.Info(ctx, eventRecorded, "event recorded",
+			logger.Any("event_id", stored.ID),
+			logger.String("type", string(stored.Type)),
+			logger.String("actor", string(stored.Actor)),
+			logger.String("device", string(stored.Device)),
+			logger.Any("details", stored.Details))
 	}
 	if err := j.live.PublishEvent(stored); err != nil {
 		j.log.Error(ctx, eventPublishFailed, "publishing an event failed", err, logger.String("type", string(e.Type)))
@@ -124,4 +133,10 @@ func (j *Journal) write(ctx context.Context, e audit.Event) {
 	if _, err := j.Record(ctx, e); err != nil {
 		j.log.Error(ctx, eventRecordFailed, "recording an event failed", err, logger.String("type", string(e.Type)))
 	}
+}
+
+// isStatusChange reports whether e is a Device status change, which has its
+// own log line already: polling logs it as it happens, with its cause.
+func isStatusChange(e audit.Event) bool {
+	return e.Type == audit.TypeDeviceStatusChanged
 }
