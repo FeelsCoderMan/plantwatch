@@ -21,7 +21,13 @@ from access.constants import Capability
 from access.models import User
 from access.sessions import IssuedSession, Session
 from api.authentication import CookieJWTAuthentication
-from api.constants import LOG_SIGN_IN, OUTCOME_ACCEPTED, OUTCOME_REFUSED, REFRESH_COOKIE
+from api.constants import (
+    LOG_SIGN_IN,
+    OUTCOME_ACCEPTED,
+    OUTCOME_REFUSED,
+    REFRESH_COOKIE,
+    USERNAME_PATH_PATTERN,
+)
 from api.cookies import clear_session, set_session
 from api.errors import Unauthorized
 from api.permissions import HasCapability, HasSession, SameOriginWrites
@@ -34,14 +40,26 @@ from api.serializers import (
     NewUser,
     UserAnswer,
     catalog,
-    read,
+    read_body,
+    read_query,
     session_answer,
 )
 
 log = logging.getLogger(__name__)
 
 
-class SessionViewSet(viewsets.ViewSet):
+class ApiViewSet(viewsets.ViewSet):
+    """What every viewset here shares: the session is read only when a
+    permission asks who is calling (so a write from another origin is refused,
+    403, before any token is looked at), and OPTIONS isn't answered (405)."""
+
+    metadata_class = None
+
+    def perform_authentication(self, request: Request) -> None:
+        """Nothing up front: request.user is read on first use."""
+
+
+class SessionViewSet(ApiViewSet):
     """Sign-in, refresh, sign-out and "who am I". Writes only from the page's
     own origin; no session is read on the way in, except by "me" (a stale
     cookie never stops a sign-in)."""
@@ -53,7 +71,7 @@ class SessionViewSet(viewsets.ViewSet):
     def login(self, request: Request) -> Response:
         """Checks the password and starts a session. An unknown username and a
         wrong password get the same bare 401."""
-        credentials = read(Credentials, request)
+        credentials = read_body(Credentials, request)
         username, password = credentials["username"], credentials["password"]
         try:  # caught here, not in api/errors.py: a refused sign-in is logged
             session = sessions.sign_in(username, password)
@@ -95,7 +113,7 @@ class SessionViewSet(viewsets.ViewSet):
         return Response(session_answer(_session_of(request)))
 
 
-class UserViewSet(viewsets.ViewSet):
+class UserViewSet(ApiViewSet):
     """The Admin panel's users. Every call checks the caller's grants in this
     service's own database, so a revoked capability is refused at once, even
     with an access token still valid."""
@@ -103,7 +121,7 @@ class UserViewSet(viewsets.ViewSet):
     authentication_classes = (CookieJWTAuthentication,)
     permission_classes = (SameOriginWrites, HasCapability)
     lookup_field = "username"
-    lookup_value_regex = "[^/]+"  # any username: letters, digits and @ . + - _
+    lookup_value_regex = USERNAME_PATH_PATTERN
     # What each action needs (HasCapability refuses one left out).
     capabilities: ClassVar[dict[str, Capability]] = {
         "list": Capability.READ_USERS,
@@ -123,7 +141,7 @@ class UserViewSet(viewsets.ViewSet):
 
     def create(self, request: Request) -> Response:
         """Creates a user holding nothing yet (step 1 of Add user)."""
-        new = read(NewUser, request)
+        new = read_body(NewUser, request)
         user = accounts.create(new["username"], new["password"], by=_signed_in(request))
         return Response(UserAnswer(user).data, status=status.HTTP_201_CREATED)
 
@@ -140,7 +158,7 @@ class UserViewSet(viewsets.ViewSet):
     def set_capabilities(self, request: Request, username: str) -> Response:
         """Saves what the user holds, based on the version the editor began from."""
         user = _target(username)
-        save = read(CapabilitiesSave, request)
+        save = read_body(CapabilitiesSave, request)
         saved = accounts.set_capabilities(
             user, save["capabilities"], save["version"], by=_signed_in(request)
         )
@@ -150,7 +168,7 @@ class UserViewSet(viewsets.ViewSet):
     def reset_password(self, request: Request, username: str) -> Response:
         """Sets a new password; the user's sessions end."""
         user = _target(username)
-        password = read(NewPassword, request)["password"]
+        password = read_body(NewPassword, request)["password"]
         accounts.reset_password(user, password, by=_signed_in(request))
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -170,7 +188,7 @@ class UserViewSet(viewsets.ViewSet):
     def history(self, request: Request, username: str) -> Response:
         """The user's history, newest first, a page at a time (?before=, ?limit=)."""
         user = _target(username)
-        page = read(HistoryPage, request, query=True)
+        page = read_query(HistoryPage, request)
         entries = accounts.history(user, page.get("before"), page["limit"])
         return Response(EntryAnswer(entries, many=True).data)
 

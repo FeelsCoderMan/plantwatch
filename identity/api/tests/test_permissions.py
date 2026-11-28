@@ -17,10 +17,17 @@ pytestmark = pytest.mark.django_db
 
 @dataclass
 class StandInView:
-    """A view as HasCapability sees it: the action asked for, and the table."""
+    """A view as HasCapability sees it: the action asked for, the table, and
+    the actions it answers (as a viewset's methods)."""
 
     action: str
     capabilities: dict[str, Capability] = field(default_factory=dict)
+
+    def list(self) -> None:
+        """An action this view answers."""
+
+    def destroy(self) -> None:
+        """Another action this view answers."""
 
 
 @pytest.fixture
@@ -37,6 +44,7 @@ def admin_user() -> User:
         pytest.param({"list": Capability.READ_USERS}, "list", True, id="listed and held"),
         pytest.param({"list": Capability.READ_USERS}, "destroy", False, id="left out of the table"),
         pytest.param({}, "list", False, id="an empty table"),
+        pytest.param({}, "metadata", True, id="one it doesn't answer: left to DRF's 405"),
     ],
 )
 def test_an_action_needs_what_its_views_table_says(

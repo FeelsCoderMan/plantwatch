@@ -8,7 +8,7 @@ from rest_framework import serializers
 from api.serializers import Input, StrictField
 
 
-def every_input() -> list[type[Input]]:
+def every_input() -> list[type[Input[object]]]:
     """Every input serializer, however deep its base."""
     found, todo = [], list(Input.__subclasses__())
     while todo:

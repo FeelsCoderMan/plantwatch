@@ -6,7 +6,7 @@ names for it."""
 from typing import Any, TypeGuard
 from urllib.parse import urlsplit
 
-from rest_framework.exceptions import NotAuthenticated
+from rest_framework.exceptions import NotAuthenticated, PermissionDenied
 from rest_framework.permissions import SAFE_METHODS, BasePermission
 from rest_framework.request import Request
 from rest_framework.views import APIView
@@ -15,13 +15,16 @@ from access.constants import Capability
 from access.grants import holds
 from access.models import User
 from access.sessions import Session
+from api.constants import ORIGIN_HEADER
 
 
 class SameOriginWrites(BasePermission):
     """Refuses (403) a write whose Origin is missing or names another host."""
 
     def has_permission(self, request: Request, view: APIView) -> bool:
-        return request.method in SAFE_METHODS or from_own_origin(request)
+        if request.method not in SAFE_METHODS and not _from_own_origin(request):
+            raise PermissionDenied  # 403 whoever is calling: no session is read first
+        return True
 
 
 class HasCapability(BasePermission):
@@ -33,12 +36,12 @@ class HasCapability(BasePermission):
 
     def has_permission(self, request: Request, view: APIView) -> bool:
         action = getattr(view, "action", None)
-        if action is None:  # no action takes this method: DRF answers 405
+        if not _is_answered(action, view):  # nothing answers this method: DRF says 405
             return True
         user = request.user
-        if not is_usable_user(user):
+        if not _is_usable_user(user):
             raise NotAuthenticated
-        needs = capability_for(view, action)
+        needs = _capability_for(view, action)
         return needs is not None and holds(user, needs)
 
 
@@ -53,19 +56,25 @@ class HasSession(BasePermission):
         return True
 
 
-def from_own_origin(request: Request) -> bool:
+def _from_own_origin(request: Request) -> bool:
     """Whether the Origin header names the host (and port) the request was sent to.
     A missing or opaque ("null") Origin never does."""
-    origin = urlsplit(request.headers.get("Origin", "")).netloc
+    origin = urlsplit(request.headers.get(ORIGIN_HEADER, "")).netloc
     return origin != "" and origin.lower() == request.get_host().lower()
 
 
-def is_usable_user(user: Any) -> TypeGuard[User]:
+def _is_answered(action: str | None, view: APIView) -> TypeGuard[str]:
+    """Whether the view has an action answering the request (OPTIONS is DRF's
+    "metadata", which no view here answers)."""
+    return action is not None and hasattr(view, action)
+
+
+def _is_usable_user(user: Any) -> TypeGuard[User]:
     """Whether user is a user who exists and may still sign in."""
     return isinstance(user, User) and user.is_active
 
 
-def capability_for(view: APIView, action: str) -> Capability | None:
+def _capability_for(view: APIView, action: str) -> Capability | None:
     """What the view's table says action needs; None if it leaves it out."""
     table: dict[str, Capability] = getattr(view, "capabilities", {})
     return table.get(action)

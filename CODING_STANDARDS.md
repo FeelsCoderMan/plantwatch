@@ -208,7 +208,7 @@ The Go rules above carry over; these are their Python forms. The identity servic
   | Package | Holds | May import |
   |---|---|---|
   | `access/` | The domain: the capability catalog and presets, `User`, `CapabilityGrant`, `AccountChange`, the grant/revoke rules (`access/grants.py` and similar), the seed command, and the Django admin for these models | Django, nothing of ours |
-  | `api/` | HTTP only, on DRF's own parts (ADR 0015): `authentication.py` (the session cookie), `permissions.py` (`SameOriginWrites`, `HasCapability`, `HasSession`), `serializers.py` (strict input fields, answers), `errors.py` (the one refusal table and the error shape), `viewsets.py` (`SessionViewSet`, `UserViewSet`) on one router in `urls.py`, cookies. An action reads its input through a serializer, calls `access`, and answers; it holds no rule and catches no refusal | `access` |
+  | `api/` | HTTP only, on DRF's own parts (ADR 0015): `authentication.py` (the session cookie), `permissions.py` (`SameOriginWrites`, `HasCapability`, `HasSession`), `serializers.py` (strict input fields, answers), `errors.py` (the one refusal table and the error shape), `viewsets.py` (`SessionViewSet`, `UserViewSet`) on one router in `urls.py`, cookies. An action reads its input through a serializer, calls `access`, and answers; it holds no rule and catches no refusal (the one exception: `login` and `refresh` catch `Refused`, to log a refused sign-in and to clear the cookies of a refused refresh) | `access` |
   | `config/` | Settings (from the environment only, ADR 0003), URL routing, WSGI, logging setup: the composition root | everything |
 
   Business rules live in `access`, never in a view or a serializer; a rule written twice is a bug waiting.

@@ -65,9 +65,10 @@ def handle(exc: Exception, context: dict[str, Any]) -> Response:
     if isinstance(exc, Http404):
         exc = exceptions.NotFound()
     if isinstance(exc, refusals.PasswordRejected):
-        exc = Invalid(password_problems(exc))
-    if type(exc) in REFUSALS:
-        return _refusal(exc)
+        exc = Invalid(_password_problems(exc))
+    refusal = _refusal_for(exc)
+    if refusal is not None:
+        return _refusal(refusal)
     if isinstance(exc, Invalid):
         return Response(_one_or_many(exc.problems), status=exc.status_code)
     if isinstance(exc, exceptions.APIException):
@@ -77,7 +78,7 @@ def handle(exc: Exception, context: dict[str, Any]) -> Response:
     return response
 
 
-def password_problems(rejected: refusals.PasswordRejected) -> list[Problem]:
+def _password_problems(rejected: refusals.PasswordRejected) -> list[Problem]:
     """Every password rule broken, each as its code (one Django adds later
     is sent as password_rejected: ours are contract)."""
     return [{"field": "password", "error_code": _password_code(rule)} for rule in rejected.rules]
@@ -95,9 +96,14 @@ def cause_of(carrier: HttpResponse | HttpRequest) -> BaseException | None:
     return cause if isinstance(cause, BaseException) else None
 
 
-def _refusal(refused: Exception) -> Response:
+def _refusal_for(exc: Exception) -> tuple[int, ErrorCode, str | None] | None:
+    """The table's row for exc, or for the nearest refusal it is a kind of."""
+    return next((REFUSALS[c] for c in type(exc).__mro__ if c in REFUSALS), None)
+
+
+def _refusal(refusal: tuple[int, ErrorCode, str | None]) -> Response:
     """A domain refusal as its status and its one problem."""
-    status_code, code, field = REFUSALS[type(refused)]
+    status_code, code, field = refusal
     problem: Problem = {"error_code": code}
     if field is not None:
         problem = {"field": field, **problem}

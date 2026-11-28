@@ -8,15 +8,10 @@ from django.test import Client
 
 from access.constants import Capability
 from api.permissions import HasCapability
-from api.tests.test_users import ORIGIN, get, make_user, signed_in_as
+from api.tests.support import get, make_user, signed_in_as
 from api.urls import router
 
 pytestmark = pytest.mark.django_db
-
-
-@pytest.fixture
-def client() -> Client:
-    return Client(HTTP_ORIGIN=ORIGIN)
 
 
 @pytest.mark.parametrize(

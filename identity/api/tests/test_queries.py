@@ -7,7 +7,7 @@ from django.test import Client
 from django.test.utils import CaptureQueriesContext
 
 from access.constants import Capability, Preset
-from api.tests.test_users import ORIGIN, get, make_user, signed_in_as
+from api.tests.support import ORIGIN, get, make_user, signed_in_as
 
 pytestmark = pytest.mark.django_db
 

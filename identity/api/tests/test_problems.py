@@ -5,14 +5,9 @@ import pytest
 from django.test import Client
 
 from access.constants import Capability
-from api.tests.test_users import ORIGIN, make_user, put, signed_in_as
+from api.tests.support import make_user, put, signed_in_as
 
 pytestmark = pytest.mark.django_db
-
-
-@pytest.fixture
-def client() -> Client:
-    return Client(HTTP_ORIGIN=ORIGIN)
 
 
 def test_a_capabilities_save_missing_both_fields_is_told_both(client: Client) -> None:

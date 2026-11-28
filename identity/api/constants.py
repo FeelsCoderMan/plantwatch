@@ -17,13 +17,17 @@ SESSION_COOKIE = Cookie("plantwatch_session", "/api")
 REFRESH_COOKIE = Cookie("plantwatch_refresh", "/api/auth")
 COOKIE_SAMESITE: Literal["Strict"] = "Strict"
 
-# What a 401 names as the way to sign in (its WWW-Authenticate value): the
-# session cookie, never a bearer token.
+# What DRF needs from the authentication class to answer a refused session
+# with 401 rather than 403. The header itself is never sent (api/errors.py
+# answers with the status alone).
 AUTHENTICATE_HEADER = 'Cookie realm="plantwatch"'
 
 # A body larger than this isn't read: credentials and capability lists are
 # tiny (as in Go).
 MAX_BODY_BYTES = 4 * 1024
+
+# The Content-Type a body is read as JSON under: any (a body is JSON or invalid_json).
+ANY_MEDIA_TYPE = "*/*"
 
 # How a moment is written in an answer (RFC 3339, UTC, like the Go backend).
 TIMESTAMP_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
@@ -56,6 +60,20 @@ class ErrorCode(StrEnum):
     INVALID_TIMESTAMP = "invalid_timestamp"  # not an RFC 3339 time with its zone
     PASSWORD_REJECTED = "password_rejected"  # noqa: S105 (an error code): breaks a rule not below
 
+
+# What a refusal every input field shares becomes: missing, null or empty is required.
+SHARED_CODES: dict[str, ErrorCode] = {
+    "required": ErrorCode.REQUIRED,
+    "null": ErrorCode.REQUIRED,
+    "blank": ErrorCode.REQUIRED,
+}
+
+# The username part of a user's path: anything but a slash (letters, digits
+# and @ . + - _ are what a username may have; DRF's default refuses ".").
+USERNAME_PATH_PATTERN = "[^/]+"
+
+# The request header a write's own origin is read from (ADR 0009).
+ORIGIN_HEADER = "Origin"
 
 # The password rules' codes, the same as Django's validators give. A code
 # Django adds later is sent as password_rejected: ours are contract (rule 8).
