@@ -101,7 +101,20 @@ ADMIN_TEXT = {
     "grants": "Capabilities (revoked ones stay as history)",
     "revoke": "Revoke",
     "already_held": "{user} already holds {capability}.",
+    "username_taken": "This username is taken or reserved.",
+    "activation_changed": "Someone turned {user}'s account on or off while you were editing, "
+    "so nothing was saved. Look again and repeat your change.",
+    "cannot_deactivate_self": "You can't deactivate your own account.",
+    "cannot_change_own_management": "You can't take Manage users from yourself.",
+    "capabilities_changed": "Someone changed {user}'s capabilities while you were editing, "
+    "so nothing was saved. Look again and repeat your change.",
+    "last_user_manager": "{user} is the last active user who can manage users: "
+    "give Manage users to someone else first.",
 }
+
+# The hidden fields an existing user's admin page carries: the version and
+# on/off state the page showed, so a save never acts on a stale view.
+ADMIN_SEEN_FIELDS = ("seen_version", "seen_active")
 
 # The demo accounts the seed command creates once: username, preset, and
 # whether the account may also use the Django admin site.

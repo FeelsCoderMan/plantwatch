@@ -212,6 +212,7 @@ The Go rules above carry over; these are their Python forms. The identity servic
   | `config/` | Settings (from the environment only, ADR 0003), URL routing, WSGI, logging setup: the composition root | everything |
 
   Business rules live in `access`, never in a view or a serializer; a rule written twice is a bug waiting.
+- **The Django admin changes accounts only through `access/accounts.py`**, like the API: the same rules and the same lock, refusals shown as form errors (enforced by import-linter: `access.admin` never imports `access.grants`). The one exception: Django's own password forms (add user, set password) keep setting the password, with the same validators; what must follow is still `accounts`' (`is_taken`, `password_was_set`).
 - **Constants in `constants.py`** per package, each with a comment: error codes, cookie names and paths, lifetimes, claim names, catalog entries. Error codes are API contract (rule 8): never renamed or reused.
 - **Name compound conditions** (rule 5): `is_active_grant(grant)`, `holds(user, capability)`, `is_last_user_manager(user)`, not inline `a and not b or c`.
 - **Pass the minimum** (rule 4): a function takes what it uses (`revoke(grant, by)`), not a request or a whole view.

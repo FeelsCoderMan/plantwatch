@@ -73,6 +73,13 @@ type = "layers"
 layers = ["config", "api", "access"]
 
 [[tool.importlinter.contracts]]
+name = "The Django admin changes accounts only through access.accounts"
+type = "forbidden"
+source_modules = ["access.admin"]
+forbidden_modules = ["access.grants"]
+allow_indirect_imports = true  # it reaches the grant rules, through accounts
+
+[[tool.importlinter.contracts]]
 name = "Tests' support never reaches production code"
 type = "forbidden"
 source_modules = ["access", "api", "config"]
