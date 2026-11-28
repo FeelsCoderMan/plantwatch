@@ -10,6 +10,7 @@ from rest_framework.views import APIView
 
 from access import exceptions, sessions
 from access.sessions import Session
+from api.authentication import CookieJWTAuthentication
 from api.bodies import text_fields
 from api.constants import (
     CREDENTIAL_FIELDS,
@@ -17,19 +18,20 @@ from api.constants import (
     OUTCOME_ACCEPTED,
     OUTCOME_REFUSED,
     REFRESH_COOKIE,
-    SESSION_COOKIE,
     TIMESTAMP_FORMAT,
 )
 from api.cookies import clear_session, set_session
 from api.errors import Unauthorized
-from api.origin import SameOriginWrites
+from api.permissions import HasSession, SameOriginWrites
 
 log = logging.getLogger(__name__)
 
 
 class AuthView(APIView):
-    """Every sign-in endpoint: writes only from the page's own origin."""
+    """Every sign-in endpoint: writes only from the page's own origin. No
+    session is read on the way in (a stale cookie never stops a sign-in)."""
 
+    authentication_classes = ()
     permission_classes = (SameOriginWrites,)
 
 
@@ -71,14 +73,23 @@ class Logout(AuthView):
         return response
 
 
-class Me(AuthView):
+class Me(APIView):
+    """Who is signed in: from the session cookie's token alone."""
+
+    authentication_classes = (CookieJWTAuthentication,)
+    permission_classes = (SameOriginWrites, HasSession)
+
     def get(self, request: Request) -> Response:
         """Who is signed in, with what, until when."""
-        try:
-            session = sessions.from_access_token(request.COOKIES.get(SESSION_COOKIE.name, ""))
-        except exceptions.Refused:
-            raise Unauthorized from None
-        return Response(_session_body(session))
+        return Response(_session_body(_session_of(request)))
+
+
+def _session_of(request: Request) -> Session:
+    """The session HasSession let through."""
+    session = request.auth
+    if not isinstance(session, Session):
+        raise Unauthorized
+    return session
 
 
 def _started(session: Session) -> Response:

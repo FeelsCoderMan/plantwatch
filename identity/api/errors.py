@@ -30,12 +30,6 @@ class Unauthorized(exceptions.APIException):
     status_code = status.HTTP_401_UNAUTHORIZED
 
 
-class Forbidden(exceptions.APIException):
-    """A bare 403: signed in, without the capability this needs."""
-
-    status_code = status.HTTP_403_FORBIDDEN
-
-
 class Conflict(exceptions.APIException):
     """A 409 carrying the one code that says what clashed."""
 

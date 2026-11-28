@@ -16,6 +16,10 @@ SESSION_COOKIE = Cookie("plantwatch_session", "/api")
 REFRESH_COOKIE = Cookie("plantwatch_refresh", "/api/auth")
 COOKIE_SAMESITE: Literal["Strict"] = "Strict"
 
+# What a 401 names as the way to sign in (its WWW-Authenticate value): the
+# session cookie, never a bearer token.
+AUTHENTICATE_HEADER = 'Cookie realm="plantwatch"'
+
 # A body larger than this isn't read: credentials and capability lists are
 # tiny (as in Go).
 MAX_BODY_BYTES = 4 * 1024

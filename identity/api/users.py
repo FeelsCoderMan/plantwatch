@@ -3,7 +3,7 @@ call checks the caller's grants in this service's own database, so a revoked
 capability is refused at once, even with an access token still valid."""
 
 from datetime import UTC, datetime
-from typing import Any, TypeGuard
+from typing import Any, ClassVar, TypeGuard
 
 from django.http import Http404
 from rest_framework import status
@@ -11,11 +11,12 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from access import accounts, exceptions, sessions
+from access import accounts, exceptions
 from access.accounts import everyone, find
 from access.constants import GROUPS, PRESET_CAPABILITIES, Capability, Preset
-from access.grants import active_capabilities, holds
+from access.grants import active_capabilities
 from access.models import User
+from api.authentication import CookieJWTAuthentication
 from api.bodies import json_object, text_fields
 from api.constants import (
     CODE_CANNOT_CHANGE_OWN_MANAGEMENT,
@@ -36,27 +37,31 @@ from api.constants import (
     NEW_USER_FIELDS,
     PASSWORD_CODES,
     PASSWORD_FIELDS,
-    SESSION_COOKIE,
 )
-from api.errors import Conflict, Forbidden, Invalid, Unauthorized, field_problem
-from api.origin import SameOriginWrites
+from api.errors import Conflict, Invalid, Unauthorized, field_problem
+from api.permissions import HasCapability, SameOriginWrites
 
 
 class UsersView(APIView):
-    """Every users endpoint: writes only from the page's own origin."""
+    """Every users endpoint: the session cookie says who is calling; writes
+    only from the page's own origin; each method only for a caller holding
+    the capability `capabilities` names for it."""
 
-    permission_classes = (SameOriginWrites,)
+    authentication_classes = (CookieJWTAuthentication,)
+    permission_classes = (SameOriginWrites, HasCapability)
+    capabilities: ClassVar[dict[str, Capability]] = {}
 
 
 class UserList(UsersView):
+    capabilities: ClassVar = {"get": Capability.READ_USERS, "post": Capability.WRITE_USERS}
+
     def get(self, request: Request) -> Response:
         """Every user, by username."""
-        _caller(request, Capability.READ_USERS)
         return Response([_user_body(u) for u in everyone()])
 
     def post(self, request: Request) -> Response:
         """Creates a user holding nothing yet (step 1 of Add user)."""
-        by = _caller(request, Capability.WRITE_USERS)
+        by = _signed_in(request)
         fields = text_fields(request, NEW_USER_FIELDS)
         try:
             user = accounts.create(fields["username"], fields["password"], by=by)
@@ -70,9 +75,10 @@ class UserList(UsersView):
 
 
 class Catalog(UsersView):
+    capabilities: ClassVar = {"get": Capability.READ_USERS}
+
     def get(self, request: Request) -> Response:
         """Every capability (plain label, group) and preset, in catalog order."""
-        _caller(request, Capability.READ_USERS)
         return Response(
             {
                 "capabilities": [
@@ -92,16 +98,19 @@ class Catalog(UsersView):
 
 
 class OneUser(UsersView):
+    capabilities: ClassVar = {"get": Capability.READ_USERS}
+
     def get(self, request: Request, username: str) -> Response:
         """One user, as in the list (read again after a conflict)."""
-        _caller(request, Capability.READ_USERS)
         return Response(_user_body(_target(username)))
 
 
 class UserCapabilities(UsersView):
+    capabilities: ClassVar = {"put": Capability.WRITE_USERS}
+
     def put(self, request: Request, username: str) -> Response:
         """Saves what the user holds, based on the version the editor began from."""
-        by = _caller(request, Capability.WRITE_USERS)
+        by = _signed_in(request)
         user = _target(username)
         wanted, version = _capabilities_body(request)
         try:
@@ -116,9 +125,11 @@ class UserCapabilities(UsersView):
 
 
 class Password(UsersView):
+    capabilities: ClassVar = {"post": Capability.WRITE_USERS}
+
     def post(self, request: Request, username: str) -> Response:
         """Sets a new password; the user's sessions end."""
-        by = _caller(request, Capability.WRITE_USERS)
+        by = _signed_in(request)
         user = _target(username)
         password = text_fields(request, PASSWORD_FIELDS)["password"]
         try:
@@ -129,9 +140,11 @@ class Password(UsersView):
 
 
 class Deactivate(UsersView):
+    capabilities: ClassVar = {"post": Capability.WRITE_USERS}
+
     def post(self, request: Request, username: str) -> Response:
         """Turns the account off; the user's sessions end."""
-        by = _caller(request, Capability.WRITE_USERS)
+        by = _signed_in(request)
         try:
             user = accounts.deactivate(_target(username), by=by)
         except exceptions.CannotDeactivateSelf:
@@ -142,33 +155,29 @@ class Deactivate(UsersView):
 
 
 class Reactivate(UsersView):
+    capabilities: ClassVar = {"post": Capability.WRITE_USERS}
+
     def post(self, request: Request, username: str) -> Response:
         """Turns the account on again."""
-        by = _caller(request, Capability.WRITE_USERS)
+        by = _signed_in(request)
         return Response(_user_body(accounts.reactivate(_target(username), by=by)))
 
 
 class History(UsersView):
+    capabilities: ClassVar = {"get": Capability.READ_USERS}
+
     def get(self, request: Request, username: str) -> Response:
         """The user's history, newest first, a page at a time (?before=, ?limit=)."""
-        _caller(request, Capability.READ_USERS)
         user = _target(username)
         before, limit = _page(request)
         return Response([_entry_body(e) for e in accounts.history(user, before, limit)])
 
 
-def _caller(request: Request, needs: Capability) -> User:
-    """The signed-in user behind request, if they hold needs now: 401 without
-    a session or for a deactivated user, 403 without the capability."""
-    try:
-        session = sessions.from_access_token(request.COOKIES.get(SESSION_COOKIE.name, ""))
-    except exceptions.Refused:
-        raise Unauthorized from None
-    user = find(session.username)
-    if not sessions.is_usable(user):
+def _signed_in(request: Request) -> User:
+    """The caller HasCapability let through: a signed-in, active user."""
+    user = request.user
+    if not isinstance(user, User):
         raise Unauthorized
-    if not holds(user, needs):
-        raise Forbidden
     return user
 
 
