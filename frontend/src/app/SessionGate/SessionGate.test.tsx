@@ -213,6 +213,31 @@ describe("sessions", () => {
       await expectScreen(byText, shows, hides);
     }
   });
+
+  // A token issued before read:fan_speed and write:fan_speed left the catalog still names them.
+  it("a session naming a Capability the catalog no longer has keeps what it holds", async () => {
+    startAt();
+    serveInOrder([latestValue]);
+    server.use(
+      http.get("/api/relays", () =>
+        HttpResponse.json(channels([false, false, false, false, false, false, false, false])),
+      ),
+      http.get("/api/fan-control", () => HttpResponse.json(fanControl({ mode: "manual" }))),
+    );
+    serveSession([
+      () =>
+        HttpResponse.json({
+          ...OPERATOR,
+          perms: [...OPERATOR.perms, "read:fan_speed", "write:fan_speed"],
+        }),
+    ]);
+    serveLive();
+
+    renderApp();
+
+    await expectScreen(byText, ["operator", "Sign out", "26.0"], ["Sign in"]);
+    expect(await screen.findAllByRole("button", { name: "Turn on" })).toHaveLength(8); // write:relay still held
+  });
 });
 
 // Keeping a session: access tokens last minutes, so the console
@@ -223,7 +248,6 @@ describe("keeping the session", () => {
     "read:sensor",
     "read:relay",
     "read:thermocouple",
-    "read:fan_speed",
     "read:events",
     "read:device_status",
   ];

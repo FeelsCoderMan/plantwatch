@@ -3,7 +3,6 @@ import { http, HttpResponse } from "msw";
 import { FRESH, VIEWER_PERMS } from "@/test/constants";
 import {
   ADMIN_PERMS,
-  ALL_CONTROLS,
   ALL_READS,
   serveIdentity,
   user,
@@ -306,7 +305,7 @@ describe("Admin panel: someone else changed a user meanwhile", () => {
       "admin2 changed it at 10:40:00. It is now:",
       "See sensor readings",
       "Your changes:",
-      "See sensor readings, See relay states, See thermocouple readings, See fan speed, See the event log, See device status, Switch relays",
+      "See sensor readings, See relay states, See thermocouple readings, See the event log, See device status, Switch relays",
       "Save your changes over theirs?",
     ]);
     expect(within(question).getByRole("button", { name: "Keep their changes" })).toHaveFocus();
@@ -459,7 +458,18 @@ describe("Admin panel: Add user, in two steps", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(identity.sent.map((s) => s.body)).toEqual([
       { username: "newcomer", password: "plum-tractor-41" },
-      { capabilities: [...ALL_READS, ...ALL_CONTROLS.slice(0, 3)], version: 0 },
+      {
+        capabilities: [
+          "read:sensor",
+          "read:relay",
+          "read:thermocouple",
+          "read:events",
+          "read:device_status",
+          "write:relay",
+          "write:thresholds",
+        ], // Operator without Reset devices
+        version: 0,
+      },
     ]);
     expect(square("newcomer", "Switch relays")).toBeChecked();
     expect(square("newcomer", "Reset devices")).not.toBeChecked();
@@ -525,7 +535,7 @@ describe("Admin panel: Add user, in two steps", () => {
     fireEvent.click(within(step2).getByRole("button", { name: "Not now" }));
 
     await waitFor(() => {
-      expect(screen.getAllByRole("checkbox", { name: /^newcomer: / })).toHaveLength(12);
+      expect(screen.getAllByRole("checkbox", { name: /^newcomer: / })).toHaveLength(10);
     });
     expect(
       screen
@@ -754,7 +764,7 @@ describe("Admin panel: below tablet width", () => {
         .getAllByRole("group")
         .map((g) => g.textContent),
     ).toEqual([
-      "SeeSensor, Relays, Thermocouple, Fan speed, Events, Device status",
+      "SeeSensor, Relays, Thermocouple, Events, Device status",
       "ControlNothing",
       "UsersView users",
     ]);

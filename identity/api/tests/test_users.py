@@ -90,7 +90,6 @@ def test_the_list_shows_each_user_by_username(client: Client) -> None:
                 "read:sensor",
                 "read:relay",
                 "read:thermocouple",
-                "read:fan_speed",
                 "read:events",
                 "read:device_status",
             ],
@@ -466,11 +465,9 @@ def test_the_catalog_names_and_groups_every_capability_and_preset(client: Client
         ("read:sensor", "see"),
         ("read:relay", "see"),
         ("read:thermocouple", "see"),
-        ("read:fan_speed", "see"),
         ("read:events", "see"),
         ("read:device_status", "see"),
         ("write:relay", "control"),
-        ("write:fan_speed", "control"),
         ("write:thresholds", "control"),
         ("write:reset", "control"),
         ("read:users", "users"),
@@ -480,9 +477,9 @@ def test_the_catalog_names_and_groups_every_capability_and_preset(client: Client
     assert catalog["capabilities"][-1]["label"] == "Manage users and their capabilities"
     presets = {p["preset"]: p for p in catalog["presets"]}
     assert [p["preset"] for p in catalog["presets"]] == ["viewer", "operator", "admin"]
-    assert (len(presets["viewer"]["capabilities"]), presets["viewer"]["label"]) == (6, "Viewer")
-    assert len(presets["operator"]["capabilities"]) == 10
-    assert len(presets["admin"]["capabilities"]) == 12
+    assert (len(presets["viewer"]["capabilities"]), presets["viewer"]["label"]) == (5, "Viewer")
+    assert len(presets["operator"]["capabilities"]) == 8
+    assert len(presets["admin"]["capabilities"]) == 10
 
 
 def test_the_name_catalog_is_reserved(client: Client) -> None:

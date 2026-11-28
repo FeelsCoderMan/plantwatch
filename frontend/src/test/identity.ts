@@ -24,13 +24,11 @@ const SEE = [
   ["read:sensor", "See sensor readings"],
   ["read:relay", "See relay states"],
   ["read:thermocouple", "See thermocouple readings"],
-  ["read:fan_speed", "See fan speed"],
   ["read:events", "See the event log"],
   ["read:device_status", "See device status"],
 ] as const;
 const CONTROL = [
   ["write:relay", "Switch relays"],
-  ["write:fan_speed", "Set fan speed"],
   ["write:thresholds", "Change Fan control settings"],
   ["write:reset", "Reset devices"],
 ] as const;

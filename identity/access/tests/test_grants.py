@@ -21,11 +21,10 @@ READS = [
     "read:sensor",
     "read:relay",
     "read:thermocouple",
-    "read:fan_speed",
     "read:events",
     "read:device_status",
 ]
-WRITES = ["write:relay", "write:fan_speed", "write:thresholds", "write:reset"]
+WRITES = ["write:relay", "write:thresholds", "write:reset"]
 USERS = ["read:users", "write:users"]
 
 

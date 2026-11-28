@@ -10,8 +10,8 @@ const keyBits = 2048
 var (
 	Reads = []access.Capability{
 		access.ReadSensor, access.ReadRelay, access.ReadThermocouple,
-		access.ReadFanSpeed, access.ReadEvents, access.ReadDeviceStatus,
+		access.ReadEvents, access.ReadDeviceStatus,
 	}
 	Catalog = append(append([]access.Capability{}, Reads...),
-		access.WriteRelay, access.WriteFanSpeed, access.WriteThresholds, access.WriteReset)
+		access.WriteRelay, access.WriteThresholds, access.WriteReset)
 )

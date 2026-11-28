@@ -32,7 +32,7 @@ The folder says **what role** a package has; the package name says **which part 
 - **A new Device** (e.g. the thermocouple): its register addresses in `domain/registers` → its types in `domain/device` / `domain/measurement` → a read method on a field client in `adapter/modbusclient` → its Poll step on a `polling.Loop` in `service/polling` → its stand-in in `simulator` → wiring in `app/server` → an endpoint in `transport/httpapi` if it needs one.
 - **A new endpoint:** one file in `transport/httpapi` + one line in `handlerGroups` (`app/server/handlers.go`) + one line in the route-table test (`app/server/routes_test.go`).
 - **A new table:** a migration in `infrastructure/postgres/migrations` + a repository in `repository` + the consumer's interface.
-- **A new control rule** (variable fan speed, remote reset): the rule in `domain/control`, pure and table-tested → its use case in `service/…` → its endpoint.
+- **A new control rule** (remote reset): the rule in `domain/control`, pure and table-tested → its use case in `service/…` → its endpoint.
 - **A new technology** (e.g. MQTT): its adapter in `adapter/<system>`, satisfying an existing service interface (no service changes); anything it must start or set up in `infrastructure/<technology>`.
 
 ### Build, run and configuration (ADR 0013)
