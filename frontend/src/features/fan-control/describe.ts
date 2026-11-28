@@ -2,12 +2,21 @@ import type { Band, FanControl, FanMode } from "@/api/schema";
 import { FAN_MODE_NAMES } from "@/lib/constants";
 import { celsius, formatClock } from "@/lib/format";
 
-// bandSentence says what Fan control does, in Auto or not.
+type Fan = FanControl["fans"][number];
+
+// primaryFan is the first fan a rule drives: the one its panel shows until
+// the console shows every fan of a rule. Every rule drives one.
+export function primaryFan(f: FanControl): Fan {
+  return f.fans[0];
+}
+
+// bandSentence says what a Fan control rule does, in Auto or not.
 export function bandSentence(f: FanControl): string {
+  const label = primaryFan(f).label;
   const rule = `turns on above ${celsius(f.band.upper)} and off below ${celsius(f.band.lower)}.`;
   return f.mode === "auto"
-    ? `${f.fan.label} ${rule}`
-    : `${f.fan.label} is switched by hand. In Auto it ${rule}`;
+    ? `${label} ${rule}`
+    : `${label} is switched by hand. In Auto it ${rule}`;
 }
 
 // fanSentence says the fan's confirmed state (undefined/null: not known).

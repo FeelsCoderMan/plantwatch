@@ -80,23 +80,28 @@ func TestExposition(t *testing.T) {
 			},
 			wantNone: []string{`plantwatch_relay_on{`},
 		},
-		"Fan control's switches are counted by direction; other Events aren't": {
+		"Fan control's switches are counted by rule and direction; other Events aren't": {
 			act: func(m *metrics.Metrics) {
-				_ = m.PublishEvent(fanSwitched(true))
-				_ = m.PublishEvent(fanSwitched(false))
-				_ = m.PublishEvent(fanSwitched(true))
+				_ = m.PublishEvent(fanSwitched("fan-1", true))
+				_ = m.PublishEvent(fanSwitched("fan-1", false))
+				_ = m.PublishEvent(fanSwitched("fan-1", true))
+				_ = m.PublishEvent(fanSwitched("booster", true))
 				_ = m.PublishEvent(audit.Event{Type: audit.TypeRelaySwitched, Details: json.RawMessage(`{"channel":2,"label":"Heater","on":true}`)})
 			},
 			want: []string{
-				`plantwatch_fan_auto_switches_total{on="false"} 1`,
-				`plantwatch_fan_auto_switches_total{on="true"} 2`,
+				`plantwatch_fan_auto_switches_total{on="false",rule="booster"} 0`,
+				`plantwatch_fan_auto_switches_total{on="false",rule="fan-1"} 1`,
+				`plantwatch_fan_auto_switches_total{on="true",rule="booster"} 1`,
+				`plantwatch_fan_auto_switches_total{on="true",rule="fan-1"} 2`,
 			},
 		},
-		"before any switch, Fan control's switches read 0 each way (not absent)": {
+		"before any switch, every rule's switches read 0 each way (not absent)": {
 			act: func(*metrics.Metrics) {},
 			want: []string{
-				`plantwatch_fan_auto_switches_total{on="false"} 0`,
-				`plantwatch_fan_auto_switches_total{on="true"} 0`,
+				`plantwatch_fan_auto_switches_total{on="false",rule="booster"} 0`,
+				`plantwatch_fan_auto_switches_total{on="false",rule="fan-1"} 0`,
+				`plantwatch_fan_auto_switches_total{on="true",rule="booster"} 0`,
+				`plantwatch_fan_auto_switches_total{on="true",rule="fan-1"} 0`,
 			},
 		},
 		"HTTP requests by method, route template and status, with their duration": {
@@ -128,7 +133,7 @@ func TestExposition(t *testing.T) {
 
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			m := metrics.New(nil, labels, func() int { return 3 })
+			m := metrics.New(nil, labels, []string{"fan-1", "booster"}, func() int { return 3 })
 
 			tc.act(m)
 
@@ -147,9 +152,9 @@ func TestExposition(t *testing.T) {
 	}
 }
 
-// fanSwitched is a fan_auto_switched Event switching Fan 1 to on.
-func fanSwitched(on bool) audit.Event {
-	return audit.FanAutoSwitched(time.Now().UTC(), control.Fan{Channel: 1, Label: "Fan 1"}, on, 30.5, 30)
+// fanSwitched is rule's fan_auto_switched Event switching Fan 1 on or off.
+func fanSwitched(rule string, on bool) audit.Event {
+	return audit.FanAutoSwitched(time.Now().UTC(), rule, control.Fan{Channel: 1, Label: "Fan 1"}, on, 30.5, 30)
 }
 
 // scrape reads the exposition as Prometheus would.

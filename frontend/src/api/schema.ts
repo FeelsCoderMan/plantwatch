@@ -122,6 +122,7 @@ export const relaySwitchFailedDetailsJson = z.object({
   error_code: z.string(),
 });
 export const fanAutoSwitchedDetailsJson = z.object({
+  rule: z.string().optional(), // absent from Events recorded before rules had ids
   label: z.string(),
   on: z.boolean(),
   temperature: z.number(),
@@ -136,6 +137,7 @@ const fanSettingsJson = z.object({
   upper: z.number(),
 });
 export const fanControlChangedDetailsJson = z.object({
+  rule: z.string().optional(), // as above
   from: fanSettingsJson,
   to: fanSettingsJson,
 });
@@ -155,12 +157,15 @@ export type Session = z.output<typeof sessionJson>;
 // Measurement is one timestamped value of one Quantity reported by one Device.
 export type Measurement = z.output<typeof measurementJson>;
 
-// Fan control's settings, with the fan Channel it drives; who saved them
-// last and when are null until the first save.
+// One fan Channel a Fan control rule drives.
+const fanChannelJson = z.object({ channel: z.number().int().min(1), label: z.string().min(1) });
+
+// One Fan control rule's settings, with the fan Channels it drives; who
+// saved them last and when are null until the first save.
 export const fanControlJson = z
   .object({
-    channel: z.number().int().min(1),
-    label: z.string().min(1),
+    rule: z.string().min(1),
+    channels: z.tuple([fanChannelJson], fanChannelJson), // at least one
     mode: fanModeJson,
     lower: z.number(),
     upper: z.number(),
@@ -169,13 +174,29 @@ export const fanControlJson = z
     updated_at: z.iso.datetime({ offset: true }).nullable(),
   })
   .transform((f) => ({
-    fan: { number: f.channel, label: f.label },
+    rule: f.rule,
+    fans: fansOf(f.channels),
     mode: f.mode,
     band: { lower: f.lower, upper: f.upper },
     version: f.version,
     updatedBy: f.updated_by,
     updatedAt: f.updated_at === null ? null : new Date(f.updated_at),
   }));
+
+// fansOf names a rule's Channels as fans, keeping that there is at least one.
+function fansOf([first, ...rest]: [FanChannelJson, ...FanChannelJson[]]): [Fan, ...Fan[]] {
+  return [fanOf(first), ...rest.map(fanOf)];
+}
+
+function fanOf(c: FanChannelJson): Fan {
+  return { number: c.channel, label: c.label };
+}
+
+type FanChannelJson = z.output<typeof fanChannelJson>;
+type Fan = { number: number; label: string };
+
+// GET /api/fan-control: every rule, in configured order.
+export const fanControlsJson = z.array(fanControlJson);
 
 export type FanControl = z.output<typeof fanControlJson>;
 export type FanMode = FanControl["mode"];

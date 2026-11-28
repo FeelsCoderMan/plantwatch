@@ -1,6 +1,7 @@
-// Package control is the domain model of Fan control: its Mode and Band, the
-// hysteresis rule that decides from a temperature whether to switch the fan,
-// and its saved Settings. Rules for later control (variable fan speed,
+// Package control is the domain model of Fan control: its rules, each with
+// a Mode and Band, the hysteresis that decides from a temperature whether to
+// switch a fan, how rules sharing a fan combine or conflict, and their saved
+// Settings. Rules for later control (variable fan speed,
 // remote reset) belong here too. It does no I/O.
 package control
 

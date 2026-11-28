@@ -108,19 +108,19 @@ export function serveInOrder(
       HttpResponse.json(channels([false, false, false, false, false, false, false, false])),
     ),
     http.get("/api/events", () => HttpResponse.json([])),
-    http.get("/api/fan-control", () => HttpResponse.json(fanControl())),
+    http.get("/api/fan-control", () => HttpResponse.json([fanControl()])),
     http.get("/api/metrics/poll-success", () =>
       HttpResponse.json([{ device: "sensor", ratio: null }]),
     ),
   );
 }
 
-// fanControl is GET /api/fan-control: Fan 1, the defaults (Auto, on above
-// 30 °C, off below 27 °C, never saved) unless changed.
+// fanControl is one rule of GET /api/fan-control: fan-1 driving Fan 1, the
+// defaults (Auto, on above 30 °C, off below 27 °C, never saved) unless changed.
 export function fanControl(changes: object = {}) {
   return {
-    channel: 1,
-    label: "Fan 1",
+    rule: "fan-1",
+    channels: [{ channel: 1, label: "Fan 1" }],
     mode: "auto",
     lower: 27,
     upper: 30,

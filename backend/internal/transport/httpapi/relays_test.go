@@ -288,7 +288,8 @@ func TestTheFanChannelBelongsToFanControlInAuto(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			switcher := &fakeSwitcher{on: true, states: make([]bool, len(testLabels))}
 			journal := &recordingJournal{}
-			control := fancontrol.NewController(fancontrol.ControllerDeps{Fan: control.Fan{Channel: 1, Label: "Fan 1"}, Card: switcher, Status: onlineCard{}, Events: journal, Settings: control.Settings{Mode: tc.mode, Band: control.Band{Lower: 27, Upper: 30}}, Now: time.Now, Log: logger.Discard()})
+			fan1 := control.Applied{Rule: control.Rule{ID: "fan-1", Fans: []control.Fan{{Channel: 1, Label: "Fan 1"}}}, Settings: control.Settings{Mode: tc.mode, Band: control.Band{Lower: 27, Upper: 30}}}
+			control := fancontrol.NewControllers(fancontrol.ControllersDeps{Rules: []control.Applied{fan1}, Card: switcher, Status: onlineCard{}, Events: journal, Now: time.Now, Log: logger.Discard()})
 			devices := fakeDevices{{Device: device.RelayCard, Status: device.StatusOnline}}
 			router := httpapi.NewRouter(logger.Discard(), httpapi.NewRelays(httpapi.RelaysDeps{Switcher: switcher, Devices: devices, Labels: testLabels, Events: journal, Auto: control, Access: testAccess()}))
 			req := asOperator(t, sameOrigin(httptest.NewRequestWithContext(t.Context(), http.MethodPost, tc.path, strings.NewReader(`{"on":true}`))))

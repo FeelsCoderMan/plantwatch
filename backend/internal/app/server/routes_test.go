@@ -42,7 +42,7 @@ var routeGuards = map[string]guard{
 	"GET /api/events":               {needs: []access.Capability{access.ReadEvents}},
 	"GET /api/metrics/poll-success": {needs: []access.Capability{access.ReadDeviceStatus}},
 	"GET /api/fan-control":          {needs: []access.Capability{access.ReadRelay}},
-	"PUT /api/fan-control":          {needs: []access.Capability{access.WriteThresholds}},
+	"PUT /api/fan-control/:rule":    {needs: []access.Capability{access.WriteThresholds}},
 	"GET /api/ws":                   {needs: []access.Capability{access.ReadSensor, access.ReadDeviceStatus, access.ReadRelay, access.ReadEvents}},
 }
 
@@ -94,7 +94,7 @@ func testRouter(t *testing.T, identity *testtokens.Issuer) *gin.Engine {
 	hub := livehub.NewHub(1)
 	parts := serverParts{
 		hub: hub, board: board, relayLabels: make([]string, device.RelayChannels),
-		metrics: metrics.New(polledDevices, make([]string, device.RelayChannels), hub.Subscribers),
+		metrics: metrics.New(polledDevices, make([]string, device.RelayChannels), []string{"fan-1"}, hub.Subscribers),
 	}
 	return httpapi.NewRouter(logger.Discard(), handlerGroups(parts, verifier)...)
 }

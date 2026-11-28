@@ -6,14 +6,14 @@ import (
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/control"
 )
 
-// Feed carries Sensor temperatures to the Controller without ever making
-// the Sensor's poller wait: it holds only the newest, replacing any the
-// Controller hasn't taken yet.
+// Feed carries Sensor temperatures to Fan control without ever making the
+// Sensor's poller wait: it holds only the newest, replacing any Fan control
+// hasn't taken yet.
 type Feed struct {
 	latest chan control.Reading
 }
 
-// NewFeed returns an empty Feed; call Run to deliver to a Controller.
+// NewFeed returns an empty Feed; call Run to deliver to Fan control.
 func NewFeed() *Feed {
 	return &Feed{latest: make(chan control.Reading, 1)}
 }
@@ -40,8 +40,8 @@ func (f *Feed) dropOlder() {
 	}
 }
 
-// Run delivers each reading to c until ctx is cancelled.
-func (f *Feed) Run(ctx context.Context, c *Controller) {
+// Run delivers each reading to every controller in c until ctx is cancelled.
+func (f *Feed) Run(ctx context.Context, c *Controllers) {
 	for {
 		select {
 		case <-ctx.Done():

@@ -23,7 +23,7 @@ type serverParts struct {
 	relayLabels []string
 	journal     *journal.Journal
 	fanFeed     *fancontrol.Feed
-	fanControl  *fancontrol.Controller
+	fanControl  *fancontrol.Controllers
 	fanSettings *fancontrol.Service
 	metrics     *metrics.Metrics
 	prometheus  *promquery.Client

@@ -322,8 +322,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(increase(plantwatch_fan_auto_switches_total{on=\"true\"}[$__range]))",
-          "legendFormat": "Turned on"
+          "expr": "sum by (rule) (increase(plantwatch_fan_auto_switches_total{on=\"true\"}[$__range]))",
+          "legendFormat": "{{rule}} turned on"
         },
         {
           "refId": "B",
@@ -331,8 +331,8 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "sum(increase(plantwatch_fan_auto_switches_total{on=\"false\"}[$__range]))",
-          "legendFormat": "Turned off"
+          "expr": "sum by (rule) (increase(plantwatch_fan_auto_switches_total{on=\"false\"}[$__range]))",
+          "legendFormat": "{{rule}} turned off"
         }
       ],
       "fieldConfig": {

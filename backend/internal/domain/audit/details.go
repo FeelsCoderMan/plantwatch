@@ -32,9 +32,11 @@ type DeviceStatusChangedDetails struct {
 	LastError *device.ErrorCode `json:"last_error"` // null until the Device has failed once
 }
 
-// FanAutoSwitchedDetails is a fan_auto_switched Event's details: what Fan
-// control switched, and the temperature that crossed which threshold.
+// FanAutoSwitchedDetails is a fan_auto_switched Event's details: which rule
+// switched which Channel, and the temperature that crossed which threshold.
+// Rule is absent from Events recorded before rules had ids.
 type FanAutoSwitchedDetails struct {
+	Rule        string  `json:"rule,omitempty"`
 	Channel     int     `json:"channel"`
 	Label       string  `json:"label"`
 	On          bool    `json:"on"`

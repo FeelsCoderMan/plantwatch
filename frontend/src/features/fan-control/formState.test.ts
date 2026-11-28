@@ -10,8 +10,8 @@ import {
 // The Fan control form's state machine: what each step does, from each state.
 // A refusal stays under its field until a new answer replaces it.
 const theirs = fanControlJson.parse({
-  channel: 1,
-  label: "Fan 1",
+  rule: "fan-1",
+  channels: [{ channel: 1, label: "Fan 1" }],
   mode: "manual",
   lower: 26,
   upper: 29,

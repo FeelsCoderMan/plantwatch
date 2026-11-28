@@ -29,11 +29,11 @@ func TestLoadServer(t *testing.T) {
 					Host: "postgres", Port: 5432, User: "plantwatch", Password: "s3cret",
 					DB: "plantwatch", SSLMode: config.SSLModeDisable, ConnectTimeout: 30 * time.Second,
 				},
-				Modbus:         wantModbus,
-				Auth:           wantAuth,
-				RelayLabels:    []string{"Fan 1", "Heater", "Lighting", "Aux Power", "Pump", "Alarm", "Spare 7", "Spare 8"},
-				AutoFanChannel: 1,
-				PrometheusURL:  "http://prometheus:9090",
+				Modbus:          wantModbus,
+				Auth:            wantAuth,
+				RelayLabels:     []string{"Fan 1", "Heater", "Lighting", "Aux Power", "Pump", "Alarm", "Spare 7", "Spare 8"},
+				FanControlRules: wantFanControlRules,
+				PrometheusURL:   "http://prometheus:9090",
 			},
 		},
 		"missing variable": {
@@ -77,11 +77,11 @@ func TestLoadServer(t *testing.T) {
 					Host: "postgres", Port: 5432, User: "plantwatch", Password: "s3cret",
 					DB: "plantwatch", SSLMode: config.SSLModeAllow, ConnectTimeout: 30 * time.Second,
 				},
-				Modbus:         wantModbus,
-				Auth:           wantAuth,
-				RelayLabels:    []string{"Fan 1", "Heater", "Lighting", "Aux Power", "Pump", "Alarm", "Spare 7", "Spare 8"},
-				AutoFanChannel: 1,
-				PrometheusURL:  "http://prometheus:9090",
+				Modbus:          wantModbus,
+				Auth:            wantAuth,
+				RelayLabels:     []string{"Fan 1", "Heater", "Lighting", "Aux Power", "Pump", "Alarm", "Spare 7", "Spare 8"},
+				FanControlRules: wantFanControlRules,
+				PrometheusURL:   "http://prometheus:9090",
 			},
 		},
 		"request timeout equal to the poll interval": {
@@ -120,13 +120,9 @@ func TestLoadServer(t *testing.T) {
 			change:       map[string]string{"PROMETHEUS_HTTP_PORT": "http"},
 			wantProblems: []string{"PROMETHEUS_HTTP_PORT"},
 		},
-		"a fan Channel the relay card doesn't have": {
-			change:       map[string]string{"AUTO_FAN_CHANNEL": "9"},
-			wantProblems: []string{"AUTO_FAN_CHANNEL"},
-		},
-		"a fan Channel that isn't a number": {
-			change:       map[string]string{"AUTO_FAN_CHANNEL": "fan"},
-			wantProblems: []string{"AUTO_FAN_CHANNEL"},
+		"Fan control rules missing": {
+			remove:       []string{"FAN_CONTROL_RULES"},
+			wantProblems: []string{"FAN_CONTROL_RULES"},
 		},
 		"labels are trimmed": {
 			change: map[string]string{"RELAY_LABELS": " Fan 1 ,Heater,Lighting,Aux Power,Pump,Alarm,Spare 7, Spare 8"},
@@ -137,11 +133,11 @@ func TestLoadServer(t *testing.T) {
 					Host: "postgres", Port: 5432, User: "plantwatch", Password: "s3cret",
 					DB: "plantwatch", SSLMode: config.SSLModeDisable, ConnectTimeout: 30 * time.Second,
 				},
-				Modbus:         wantModbus,
-				Auth:           wantAuth,
-				RelayLabels:    []string{"Fan 1", "Heater", "Lighting", "Aux Power", "Pump", "Alarm", "Spare 7", "Spare 8"},
-				AutoFanChannel: 1,
-				PrometheusURL:  "http://prometheus:9090",
+				Modbus:          wantModbus,
+				Auth:            wantAuth,
+				RelayLabels:     []string{"Fan 1", "Heater", "Lighting", "Aux Power", "Pump", "Alarm", "Spare 7", "Spare 8"},
+				FanControlRules: wantFanControlRules,
+				PrometheusURL:   "http://prometheus:9090",
 			},
 		},
 		"every problem reported at once": {
@@ -311,7 +307,7 @@ func validVars() map[string]string {
 		"MODBUS_RELAY_PORT":        "5021",
 		"MODBUS_RELAY_UNIT_ID":     "2",
 		"RELAY_LABELS":             "Fan 1,Heater,Lighting,Aux Power,Pump,Alarm,Spare 7,Spare 8",
-		"AUTO_FAN_CHANNEL":         "1",
+		"FAN_CONTROL_RULES":        "fan-1:1",
 		"PROMETHEUS_HOST":          "prometheus",
 		"PROMETHEUS_HTTP_PORT":     "9090",
 		"MODBUS_SIM_HOST":          "modbus-sim",
@@ -320,6 +316,9 @@ func validVars() map[string]string {
 		"JWT_PUBLIC_KEY_PATH":      "/run/keys/public/public.pem",
 	}
 }
+
+// wantFanControlRules is the Fan control rules validVars describes.
+var wantFanControlRules = []config.FanControlRule{{ID: "fan-1", Channel: 1}}
 
 // wantAuth is the Auth section validVars describes.
 var wantAuth = config.Auth{PublicKeyPath: "/run/keys/public/public.pem"}
@@ -346,4 +345,114 @@ func problemVariables(t *testing.T, err error) []string {
 		vars[i] = p.Variable
 	}
 	return vars
+}
+
+// Fan control rules are wiring (ADR 0014): each problem is its own reason,
+// naming the entry or rule, so stderr says exactly what to fix.
+func TestFanControlRules(t *testing.T) {
+	tests := map[string]struct {
+		rules       string
+		want        []config.FanControlRule
+		wantReasons []string
+	}{
+		"several rules, in configured order": {
+			rules: "fan-1:1,booster:7",
+			want:  []config.FanControlRule{{ID: "fan-1", Channel: 1}, {ID: "booster", Channel: 7}},
+		},
+		"a rule driving two Channels, and a Channel with two rules": {
+			rules: "fan-1:1, fan-1:7 ,booster:7",
+			want:  []config.FanControlRule{{ID: "fan-1", Channel: 1}, {ID: "fan-1", Channel: 7}, {ID: "booster", Channel: 7}},
+		},
+		"five rules is the most": {
+			rules: "a:1,b:2,c:3,d:4,e:5,e:6",
+			want: []config.FanControlRule{
+				{ID: "a", Channel: 1}, {ID: "b", Channel: 2}, {ID: "c", Channel: 3},
+				{ID: "d", Channel: 4}, {ID: "e", Channel: 5}, {ID: "e", Channel: 6},
+			},
+		},
+		"an entry that isn't id:channel": {
+			rules:       "fan-1:1,heater",
+			wantReasons: []string{`entry "heater" must be id:channel`},
+		},
+		"an empty entry": {
+			rules:       "fan-1:1,",
+			wantReasons: []string{`entry "" must be id:channel`},
+		},
+		"an id with capitals and a space": {
+			rules:       "Fan 2:3",
+			wantReasons: []string{`rule id "Fan 2" must be 1-32 lowercase letters, digits and -`},
+		},
+		"an id in capitals": {
+			rules:       "FAN-1:1",
+			wantReasons: []string{`rule id "FAN-1" must be 1-32 lowercase letters, digits and -`},
+		},
+		"an id longer than 32": {
+			rules:       "a-very-long-rule-id-of-33-letters:1",
+			wantReasons: []string{`rule id "a-very-long-rule-id-of-33-letters" must be 1-32 lowercase letters, digits and -`},
+		},
+		"an empty id": {
+			rules:       ":1",
+			wantReasons: []string{`rule id "" must be 1-32 lowercase letters, digits and -`},
+		},
+		"a Channel the relay card doesn't have": {
+			rules:       "pump:9",
+			wantReasons: []string{`rule "pump": Channel 9 isn't on the relay card (1 to 8)`},
+		},
+		"a Channel that isn't a number": {
+			rules:       "pump:x",
+			wantReasons: []string{`rule "pump": Channel x isn't on the relay card (1 to 8)`},
+		},
+		"the same entry twice": {
+			rules:       "fan-1:1,fan-1:1",
+			wantReasons: []string{`entry "fan-1:1" is listed twice`},
+		},
+		"more than five rules": {
+			rules:       "a:1,b:2,c:3,d:4,e:5,f:6",
+			wantReasons: []string{"at most 5 rules are supported, found 6 (a, b, c, d, e, f)"},
+		},
+		"every problem reported at once": {
+			rules: "fan-1:1,Fan 2:3,pump:9,fan-1:1,heater",
+			wantReasons: []string{
+				`rule id "Fan 2" must be 1-32 lowercase letters, digits and -`,
+				`rule "pump": Channel 9 isn't on the relay card (1 to 8)`,
+				`entry "fan-1:1" is listed twice`,
+				`entry "heater" must be id:channel`,
+			},
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			vars := validVars()
+			vars["FAN_CONTROL_RULES"] = tc.rules
+
+			got, err := config.LoadServer(lookupFrom(vars))
+
+			if diff := cmp.Diff(tc.wantReasons, problemReasons(t, err, "FAN_CONTROL_RULES")); diff != "" {
+				t.Fatalf("reasons mismatch (-want +got):\n%s", diff)
+			}
+			if diff := cmp.Diff(tc.want, got.FanControlRules); diff != "" {
+				t.Fatalf("rules mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+// problemReasons returns the reasons err gives for variable, or nil if none.
+func problemReasons(t *testing.T, err error, variable string) []string {
+	t.Helper()
+	if err == nil {
+		return nil
+	}
+	var envErr *env.Error
+	if !errors.As(err, &envErr) {
+		t.Fatalf("want *env.Error, got %T: %v", err, err)
+	}
+	var reasons []string
+	for _, p := range envErr.Problems {
+		if p.Variable == variable {
+			reasons = append(reasons, p.Reason)
+		}
+	}
+	return reasons
 }

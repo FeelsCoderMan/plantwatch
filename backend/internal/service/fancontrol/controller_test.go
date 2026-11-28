@@ -17,23 +17,29 @@ import (
 )
 
 var (
-	fan  = control.Fan{Channel: 1, Label: "Fan 1"}
-	auto = control.Settings{Mode: control.ModeAuto, Band: defaultBand}
-	t0   = time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)
+	fan      = control.Fan{Channel: 1, Label: "Fan 1"}
+	spare7   = control.Fan{Channel: 7, Label: "Spare 7"}
+	fan1Rule = control.Rule{ID: "fan-1", Fans: []control.Fan{fan}}
+	auto     = control.Settings{Mode: control.ModeAuto, Band: defaultBand}
+	t0       = time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)
 )
 
 // A step is one thing that happens to the controller, in order.
 type step struct {
 	fresh    *float64          // a fresh Sensor reading at this temperature
 	stale    bool              // a failed Sensor Poll
-	settings *control.Settings // a Mode or Band change
+	settings *control.Settings // a Mode or Band change of rule
+	rule     string            // whose settings change (fan-1 unless said)
 	wait     time.Duration     // time passing
 	card     *bool             // the relay card going Online (true) or not answering (false)
 	degraded *bool             // the relay card's status not Online while its states are still known
 }
 
-func reading(t float64) step          { return step{fresh: &t} }
-func apply(s control.Settings) step   { return step{settings: &s} }
+func reading(t float64) step        { return step{fresh: &t} }
+func apply(s control.Settings) step { return applyTo("fan-1", s) }
+func applyTo(rule string, s control.Settings) step {
+	return step{settings: &s, rule: rule}
+}
 func cardOnline(online bool) step     { return step{card: &online} }
 func cardDegraded(degraded bool) step { return step{degraded: &degraded} }
 
@@ -45,11 +51,13 @@ type wantEvent struct {
 
 func TestController(t *testing.T) {
 	tests := map[string]struct {
-		settings   control.Settings
+		settings   control.Settings  // fan-1's, driving Channel 1, when rules is nil
+		rules      []control.Applied // the rules, when more than fan-1
 		fanOn      bool
 		failSwitch error // every switch fails with this
 		steps      []step
 		wantFanOn  bool
+		wantOn     map[int]bool // other Channels' states, when rules drive them
 		wantEvents []wantEvent
 	}{
 		"a sweep up and down switches on once and off once, each with its trigger value": {
@@ -60,8 +68,8 @@ func TestController(t *testing.T) {
 			},
 			wantFanOn: false,
 			wantEvents: []wantEvent{
-				{audit.TypeFanAutoSwitched, `{"channel":1,"label":"Fan 1","on":true,"temperature":30.4,"threshold":30}`},
-				{audit.TypeFanAutoSwitched, `{"channel":1,"label":"Fan 1","on":false,"temperature":26.9,"threshold":27}`},
+				{audit.TypeFanAutoSwitched, `{"rule":"fan-1","channel":1,"label":"Fan 1","on":true,"temperature":30.4,"threshold":30}`},
+				{audit.TypeFanAutoSwitched, `{"rule":"fan-1","channel":1,"label":"Fan 1","on":false,"temperature":26.9,"threshold":27}`},
 			},
 		},
 		"a fan already in the wanted state is left alone, and nothing is recorded": {
@@ -75,7 +83,7 @@ func TestController(t *testing.T) {
 			steps:     []step{reading(31), {stale: true}, apply(control.Settings{Mode: control.ModeAuto, Band: control.Band{Lower: 20, Upper: 25}})},
 			wantFanOn: true, // switched on by the fresh 31; the stale value afterwards changed nothing
 			wantEvents: []wantEvent{
-				{audit.TypeFanAutoSwitched, `{"channel":1,"label":"Fan 1","on":true,"temperature":31,"threshold":30}`},
+				{audit.TypeFanAutoSwitched, `{"rule":"fan-1","channel":1,"label":"Fan 1","on":true,"temperature":31,"threshold":30}`},
 			},
 		},
 		"a stale reading after a failed Poll is not acted on, even far outside the Band": {
@@ -84,7 +92,7 @@ func TestController(t *testing.T) {
 			steps:     []step{{stale: true}, reading(26), {stale: true}},
 			wantFanOn: false,
 			wantEvents: []wantEvent{
-				{audit.TypeFanAutoSwitched, `{"channel":1,"label":"Fan 1","on":false,"temperature":26,"threshold":27}`},
+				{audit.TypeFanAutoSwitched, `{"rule":"fan-1","channel":1,"label":"Fan 1","on":false,"temperature":26,"threshold":27}`},
 			},
 		},
 		"in Manual nothing is switched": {
@@ -97,7 +105,7 @@ func TestController(t *testing.T) {
 			steps:     []step{reading(31), apply(auto)},
 			wantFanOn: true,
 			wantEvents: []wantEvent{
-				{audit.TypeFanAutoSwitched, `{"channel":1,"label":"Fan 1","on":true,"temperature":31,"threshold":30}`},
+				{audit.TypeFanAutoSwitched, `{"rule":"fan-1","channel":1,"label":"Fan 1","on":true,"temperature":31,"threshold":30}`},
 			},
 		},
 		"turning Auto off leaves the fan as it is": {
@@ -105,7 +113,7 @@ func TestController(t *testing.T) {
 			steps:     []step{reading(31), apply(control.Settings{Mode: control.ModeManual, Band: defaultBand}), reading(20)},
 			wantFanOn: true,
 			wantEvents: []wantEvent{
-				{audit.TypeFanAutoSwitched, `{"channel":1,"label":"Fan 1","on":true,"temperature":31,"threshold":30}`},
+				{audit.TypeFanAutoSwitched, `{"rule":"fan-1","channel":1,"label":"Fan 1","on":true,"temperature":31,"threshold":30}`},
 			},
 		},
 		"a new Band in Auto decides at once": {
@@ -113,7 +121,7 @@ func TestController(t *testing.T) {
 			steps:     []step{reading(28.5), apply(control.Settings{Mode: control.ModeAuto, Band: control.Band{Lower: 25, Upper: 28}})},
 			wantFanOn: true,
 			wantEvents: []wantEvent{
-				{audit.TypeFanAutoSwitched, `{"channel":1,"label":"Fan 1","on":true,"temperature":28.5,"threshold":28}`},
+				{audit.TypeFanAutoSwitched, `{"rule":"fan-1","channel":1,"label":"Fan 1","on":true,"temperature":28.5,"threshold":28}`},
 			},
 		},
 		"while the relay card isn't answering the controller holds, then acts once it is back": {
@@ -121,7 +129,7 @@ func TestController(t *testing.T) {
 			steps:     []step{cardOnline(false), reading(31), reading(32), cardOnline(true), reading(31.5)},
 			wantFanOn: true,
 			wantEvents: []wantEvent{
-				{audit.TypeFanAutoSwitched, `{"channel":1,"label":"Fan 1","on":true,"temperature":31.5,"threshold":30}`},
+				{audit.TypeFanAutoSwitched, `{"rule":"fan-1","channel":1,"label":"Fan 1","on":true,"temperature":31.5,"threshold":30}`},
 			},
 		},
 		"while the relay card isn't Online the controller holds, even with its states known": {
@@ -129,7 +137,7 @@ func TestController(t *testing.T) {
 			steps:     []step{cardDegraded(true), reading(31), reading(32), cardDegraded(false), reading(31.5)},
 			wantFanOn: true,
 			wantEvents: []wantEvent{
-				{audit.TypeFanAutoSwitched, `{"channel":1,"label":"Fan 1","on":true,"temperature":31.5,"threshold":30}`},
+				{audit.TypeFanAutoSwitched, `{"rule":"fan-1","channel":1,"label":"Fan 1","on":true,"temperature":31.5,"threshold":30}`},
 			},
 		},
 		"a failed switch is recorded, and not tried again for 10 s": {
@@ -142,6 +150,50 @@ func TestController(t *testing.T) {
 				{audit.TypeRelaySwitchFailed, `{"channel":1,"label":"Fan 1","wanted":true,"error_code":"readback_mismatch"}`},
 			},
 		},
+		"two rules on one Channel: on by the first, off by the second": {
+			rules:     []control.Applied{applied("fan-1", 27, 30, fan), applied("booster", 28, 32, fan)},
+			steps:     []step{reading(31), reading(29), reading(27.9)},
+			wantFanOn: false,
+			wantEvents: []wantEvent{
+				{audit.TypeFanAutoSwitched, `{"rule":"fan-1","channel":1,"label":"Fan 1","on":true,"temperature":31,"threshold":30}`},
+				{audit.TypeFanAutoSwitched, `{"rule":"booster","channel":1,"label":"Fan 1","on":false,"temperature":27.9,"threshold":28}`},
+			},
+		},
+		"rules on different Channels each switch their own": {
+			rules:     []control.Applied{applied("fan-1", 27, 30, fan), applied("booster", 31, 33, spare7)},
+			steps:     []step{reading(30.5), reading(33.5), reading(30.5)},
+			wantFanOn: true,
+			wantOn:    map[int]bool{7: false},
+			wantEvents: []wantEvent{
+				{audit.TypeFanAutoSwitched, `{"rule":"fan-1","channel":1,"label":"Fan 1","on":true,"temperature":30.5,"threshold":30}`},
+				{audit.TypeFanAutoSwitched, `{"rule":"booster","channel":7,"label":"Spare 7","on":true,"temperature":33.5,"threshold":33}`},
+				{audit.TypeFanAutoSwitched, `{"rule":"booster","channel":7,"label":"Spare 7","on":false,"temperature":30.5,"threshold":31}`},
+			},
+		},
+		"a rule driving two Channels switches both": {
+			rules:     []control.Applied{applied("fan-1", 27, 30, fan, spare7)},
+			steps:     []step{reading(31)},
+			wantFanOn: true,
+			wantOn:    map[int]bool{7: true},
+			wantEvents: []wantEvent{
+				{audit.TypeFanAutoSwitched, `{"rule":"fan-1","channel":1,"label":"Fan 1","on":true,"temperature":31,"threshold":30}`},
+				{audit.TypeFanAutoSwitched, `{"rule":"fan-1","channel":7,"label":"Spare 7","on":true,"temperature":31,"threshold":30}`},
+			},
+		},
+		"a change to one rule leaves another rule's Channel to that rule": {
+			rules:     []control.Applied{applied("fan-1", 27, 30, fan), applied("booster", 31, 33, spare7)},
+			steps:     []step{reading(29), applyTo("booster", control.Settings{Mode: control.ModeAuto, Band: control.Band{Lower: 25, Upper: 28}})},
+			wantFanOn: false, // fan-1 at 29 stays inside its Band
+			wantOn:    map[int]bool{7: true},
+			wantEvents: []wantEvent{
+				{audit.TypeFanAutoSwitched, `{"rule":"booster","channel":7,"label":"Spare 7","on":true,"temperature":29,"threshold":28}`},
+			},
+		},
+		"a change to a rule that isn't configured changes nothing": {
+			settings:  auto,
+			steps:     []step{reading(29), applyTo("booster", control.Settings{Mode: control.ModeAuto, Band: control.Band{Lower: 25, Upper: 28}})},
+			wantFanOn: false,
+		},
 	}
 
 	for name, tc := range tests {
@@ -150,7 +202,11 @@ func TestController(t *testing.T) {
 			card.states[0] = tc.fanOn
 			events := &fakeEvents{}
 			clock := t0
-			c := fancontrol.NewController(fancontrol.ControllerDeps{Fan: fan, Card: card, Status: card, Events: events, Settings: tc.settings, Now: func() time.Time { return clock }, Log: logger.Discard()})
+			rules := tc.rules
+			if rules == nil {
+				rules = []control.Applied{{Rule: fan1Rule, Settings: tc.settings}}
+			}
+			c := newControllers(card, events, func() time.Time { return clock }, rules...)
 
 			for _, s := range tc.steps {
 				run(t.Context(), c, card, &clock, s)
@@ -158,6 +214,11 @@ func TestController(t *testing.T) {
 
 			if diff := cmp.Diff(tc.wantFanOn, card.states[0]); diff != "" {
 				t.Errorf("fan state mismatch (-want +got):\n%s", diff)
+			}
+			for channel, want := range tc.wantOn {
+				if diff := cmp.Diff(want, card.states[channel-1]); diff != "" {
+					t.Errorf("Channel %d state mismatch (-want +got):\n%s", channel, diff)
+				}
 			}
 			if diff := cmp.Diff(normalised(t, tc.wantEvents), events.recorded(t)); diff != "" {
 				t.Errorf("events mismatch (-want +got):\n%s", diff)
@@ -172,7 +233,7 @@ func TestController(t *testing.T) {
 func TestASwitchOutlivesItsCaller(t *testing.T) {
 	card := &fakeCard{states: make([]bool, 8), online: true}
 	events := &fakeEvents{}
-	c := fancontrol.NewController(fancontrol.ControllerDeps{Fan: fan, Card: card, Status: card, Events: events, Settings: auto, Now: func() time.Time { return t0 }, Log: logger.Discard()})
+	c := newControllers(card, events, func() time.Time { return t0 }, control.Applied{Rule: fan1Rule, Settings: auto})
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
@@ -181,7 +242,7 @@ func TestASwitchOutlivesItsCaller(t *testing.T) {
 	if diff := cmp.Diff(true, card.states[0]); diff != "" {
 		t.Fatalf("fan state mismatch (-want +got):\n%s", diff)
 	}
-	if diff := cmp.Diff(normalised(t, []wantEvent{{audit.TypeFanAutoSwitched, `{"channel":1,"label":"Fan 1","on":true,"temperature":31,"threshold":30}`}}), events.recorded(t)); diff != "" {
+	if diff := cmp.Diff(normalised(t, []wantEvent{{audit.TypeFanAutoSwitched, `{"rule":"fan-1","channel":1,"label":"Fan 1","on":true,"temperature":31,"threshold":30}`}}), events.recorded(t)); diff != "" {
 		t.Fatalf("events mismatch (-want +got):\n%s", diff)
 	}
 }
@@ -190,7 +251,7 @@ func TestASwitchOutlivesItsCaller(t *testing.T) {
 func TestControllerEventsAreTheSystems(t *testing.T) {
 	card := &fakeCard{states: make([]bool, 8), online: true}
 	events := &fakeEvents{}
-	c := fancontrol.NewController(fancontrol.ControllerDeps{Fan: fan, Card: card, Status: card, Events: events, Settings: auto, Now: func() time.Time { return t0 }, Log: logger.Discard()})
+	c := newControllers(card, events, func() time.Time { return t0 }, control.Applied{Rule: fan1Rule, Settings: auto})
 
 	c.Observe(t.Context(), control.Reading{Temperature: 31, Fresh: true})
 
@@ -200,14 +261,47 @@ func TestControllerEventsAreTheSystems(t *testing.T) {
 	}
 }
 
-func run(ctx context.Context, c *fancontrol.Controller, card *fakeCard, clock *time.Time, s step) {
+// People can't switch a Channel by hand while any Auto rule drives it.
+func TestControls(t *testing.T) {
+	card := &fakeCard{states: make([]bool, 8), online: true}
+	manual := control.Settings{Mode: control.ModeManual, Band: defaultBand}
+	c := newControllers(card, &fakeEvents{}, func() time.Time { return t0 },
+		control.Applied{Rule: control.Rule{ID: "fan-1", Fans: []control.Fan{fan, spare7}}, Settings: manual},
+		applied("booster", 31, 33, spare7))
+
+	before := []bool{c.Controls(1), c.Controls(7), c.Controls(2)}
+	c.Apply(t.Context(), "booster", manual)
+	after := []bool{c.Controls(1), c.Controls(7), c.Controls(2)}
+
+	if diff := cmp.Diff([]bool{false, true, false}, before); diff != "" {
+		t.Errorf("locked Channels mismatch, booster in Auto (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff([]bool{false, false, false}, after); diff != "" {
+		t.Errorf("locked Channels mismatch, every rule Manual (-want +got):\n%s", diff)
+	}
+}
+
+// newControllers is Fan control over card for rules, with the given clock.
+func newControllers(card *fakeCard, events *fakeEvents, now func() time.Time, rules ...control.Applied) *fancontrol.Controllers {
+	return fancontrol.NewControllers(fancontrol.ControllersDeps{Rules: rules, Card: card, Status: card, Events: events, Now: now, Log: logger.Discard()})
+}
+
+// applied is an Auto rule driving fans with the Band lower–upper.
+func applied(id string, lower, upper float64, fans ...control.Fan) control.Applied {
+	return control.Applied{
+		Rule:     control.Rule{ID: id, Fans: fans},
+		Settings: control.Settings{Mode: control.ModeAuto, Band: control.Band{Lower: lower, Upper: upper}},
+	}
+}
+
+func run(ctx context.Context, c *fancontrol.Controllers, card *fakeCard, clock *time.Time, s step) {
 	switch {
 	case s.fresh != nil:
 		c.Observe(ctx, control.Reading{Temperature: *s.fresh, Fresh: true})
 	case s.stale:
 		c.Observe(ctx, control.Reading{Fresh: false})
 	case s.settings != nil:
-		c.Apply(ctx, *s.settings)
+		c.Apply(ctx, s.rule, *s.settings)
 	case s.card != nil:
 		card.online = *s.card
 	case s.degraded != nil:

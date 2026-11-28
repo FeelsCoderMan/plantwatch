@@ -16,6 +16,7 @@ const (
 	labelChannel  = "channel"
 	labelLabel    = "label"
 	labelOn       = "on"
+	labelRule     = "rule"
 	labelMethod   = "method"
 	labelRoute    = "route"
 )

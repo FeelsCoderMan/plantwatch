@@ -62,12 +62,12 @@ func TestTheServersPartsReportToMetrics(t *testing.T) {
 			act: func(_ *testing.T, w wired) {
 				_ = w.out.Publish([]measurement.Measurement{{Device: device.Sensor, Quantity: measurement.QuantityTemperature, Value: 30.4}})
 				_ = w.out.PublishRelayStates([]bool{true, false, false, false, false, false, false, false})
-				_ = w.out.PublishEvent(audit.FanAutoSwitched(time.Now().UTC(), control.Fan{Channel: 1, Label: "Fan 1"}, true, 30.4, 30))
+				_ = w.out.PublishEvent(audit.FanAutoSwitched(time.Now().UTC(), "fan-1", control.Fan{Channel: 1, Label: "Fan 1"}, true, 30.4, 30))
 			},
 			want: []string{
 				`plantwatch_measurement_value{device="sensor",quantity="temperature"} 30.4`,
 				`plantwatch_relay_on{channel="1",label="Fan 1"} 1`,
-				`plantwatch_fan_auto_switches_total{on="true"} 1`,
+				`plantwatch_fan_auto_switches_total{on="true",rule="fan-1"} 1`,
 			},
 		},
 	}
@@ -101,7 +101,7 @@ func wire(t *testing.T) wired {
 	labels := []string{"Fan 1", "Heater", "Lighting", "Aux Power", "Pump", "Alarm", "Spare 7", "Spare 8"}
 	hub := livehub.NewHub(1)
 	live := httpapi.NewLivePublisher(hub, labels)
-	observed := metrics.New(polledDevices, labels, hub.Subscribers)
+	observed := metrics.New(polledDevices, labels, []string{"fan-1"}, hub.Subscribers)
 	out := fanOut{live, observed}
 	journal := journal.New(discardEvents{}, out, 0, logger.Discard(), journal.WithDropObserver(observed)) // no room: every status Event drops
 	board := polling.NewStatusBoard(polledDevices, out, journal, logger.Discard(), polling.WithObserver(observed))

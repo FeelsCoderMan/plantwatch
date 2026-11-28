@@ -47,16 +47,16 @@ func TestEventConstructors(t *testing.T) {
 			wantDetails: `{"from":"unknown","to":"online","last_error":null}`,
 		},
 		"Fan control switched the fan on above the Band": {
-			got:      audit.FanAutoSwitched(at, fan, true, 30.5, 30),
+			got:      audit.FanAutoSwitched(at, "booster", fan, true, 30.5, 30),
 			wantType: audit.TypeFanAutoSwitched, wantActor: audit.ActorSystem, wantDevice: device.RelayCard,
-			wantDetails: `{"channel":1,"label":"Fan 1","on":true,"temperature":30.5,"threshold":30}`,
+			wantDetails: `{"rule":"booster","channel":1,"label":"Fan 1","on":true,"temperature":30.5,"threshold":30}`,
 		},
 		"someone changed Fan control's Mode and Band": {
-			got: audit.FanControlChanged(at, audit.User("operator"),
+			got: audit.FanControlChanged(at, audit.User("operator"), "booster",
 				control.Settings{Mode: control.ModeAuto, Band: control.Band{Lower: 27, Upper: 30}},
 				control.Settings{Mode: control.ModeManual, Band: control.Band{Lower: 26.5, Upper: 31}}),
 			wantType: audit.TypeFanControlChanged, wantActor: "operator", wantDevice: device.RelayCard,
-			wantDetails: `{"rule":"fan-1","from":{"mode":"auto","lower":27,"upper":30},"to":{"mode":"manual","lower":26.5,"upper":31}}`,
+			wantDetails: `{"rule":"booster","from":{"mode":"auto","lower":27,"upper":30},"to":{"mode":"manual","lower":26.5,"upper":31}}`,
 		},
 	}
 	for name, tc := range tests {

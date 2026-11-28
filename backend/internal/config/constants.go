@@ -29,3 +29,10 @@ const (
 
 // prometheusScheme is how the backend reaches Prometheus on the Compose network (plain HTTP).
 const prometheusScheme = "http://"
+
+// Fan control rules (ADR 0014).
+const (
+	fanControlRulesVariable = "FAN_CONTROL_RULES" // where the rules are configured
+	maxFanControlRules      = 5                   // most distinct rule ids Fan control runs
+	maxRuleIDLength         = 32                  // longest rule id (it goes into URLs and rule_id)
+)

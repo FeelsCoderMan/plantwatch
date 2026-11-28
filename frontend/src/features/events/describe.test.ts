@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { auditEventJson } from "@/api/schema";
+import {
+  auditEventJson,
+  fanAutoSwitchedDetailsJson,
+  fanControlChangedDetailsJson,
+} from "@/api/schema";
 import { describeEvent } from "@/features/events/describe";
 
 // One describer per Event type: its sentence, and whether it reports a
@@ -86,5 +90,32 @@ describe("describeEvent", () => {
     },
   ])("$name", ({ e, want }) => {
     expect(describeEvent(e)).toEqual(want);
+  });
+});
+
+// Fan control's Events name their rule (older ones, recorded before rules had
+// ids, don't), so the details keep it when it is there.
+describe("Fan control Event details", () => {
+  const switched = { channel: 1, label: "Fan 1", on: true, temperature: 30.5, threshold: 30 };
+  const settings = { mode: "auto", lower: 27, upper: 30 };
+  it.each([
+    {
+      name: "a switch names its rule",
+      parse: () => fanAutoSwitchedDetailsJson.parse({ ...switched, rule: "booster" }).rule,
+      want: "booster",
+    },
+    {
+      name: "an older switch has none",
+      parse: () => fanAutoSwitchedDetailsJson.parse(switched).rule,
+      want: undefined,
+    },
+    {
+      name: "a change names its rule",
+      parse: () =>
+        fanControlChangedDetailsJson.parse({ rule: "booster", from: settings, to: settings }).rule,
+      want: "booster",
+    },
+  ])("$name", ({ parse, want }) => {
+    expect(parse()).toEqual(want);
   });
 });

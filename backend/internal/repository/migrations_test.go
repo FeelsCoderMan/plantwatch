@@ -35,7 +35,7 @@ func TestMigrations_UpDownUp(t *testing.T) {
 	if !hasUsersTable(db) {
 		t.Fatal("after down: the users table should be back")
 	}
-	if _, err := fanControl.Load(ctx, control.RuleFan1, defaults); err != nil {
+	if _, err := fanControl.Load(ctx, "fan-1", defaults); err != nil {
 		t.Fatalf("after down: load fan control: %v (older migrations must stay)", err)
 	}
 	if _, err := events.Recent(ctx, 1); err != nil {

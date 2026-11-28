@@ -22,6 +22,7 @@ type RelayCase = {
   name: string;
   perms: string[];
   fanMode?: "auto" | "manual"; // Fan control's Mode; Manual unless a case is about Auto
+  rules?: object[]; // GET /api/fan-control in full, when a case is about several rules
   relays: (boolean | null)[];
   switchAnswer?: HttpResponseResolver; // POST /api/relays/:channel
   steps: {
@@ -90,6 +91,26 @@ const relayCases: RelayCase[] = [
     ],
   },
   {
+    name: "every Channel an Auto rule drives is Auto; a Manual rule's isn't",
+    perms: OPERATOR_PERMS,
+    rules: [
+      fanControl({ mode: "manual" }),
+      fanControl({
+        rule: "booster",
+        channels: [
+          { channel: 7, label: "Spare 7" },
+          { channel: 5, label: "Pump" },
+        ],
+      }),
+    ],
+    relays: allOff,
+    steps: [
+      { tile: "Spare 7", shows: ["Off", "Auto"], hides: ["Turn on"] },
+      { tile: "Pump", shows: ["Off", "Auto"], hides: ["Turn on"] },
+      { tile: "Fan 1", shows: ["Off", "Turn on"], hides: ["Auto"] },
+    ],
+  },
+  {
     name: "in Manual the fan's tile has its button",
     perms: OPERATOR_PERMS,
     fanMode: "manual",
@@ -139,13 +160,15 @@ const relayCases: RelayCase[] = [
 describe("Relays", () => {
   it.each(relayCases)(
     "$name",
-    async ({ perms, fanMode = "manual", relays, switchAnswer, steps }) => {
+    async ({ perms, fanMode = "manual", rules, relays, switchAnswer, steps }) => {
       startAt();
       serveInOrder([() => HttpResponse.json([temperature(26, FRESH)])]);
       serveSession([sessionAs("operator", perms)]);
       server.use(
         http.get("/api/relays", () => HttpResponse.json(channels(relays))),
-        http.get("/api/fan-control", () => HttpResponse.json(fanControl({ mode: fanMode }))),
+        http.get("/api/fan-control", () =>
+          HttpResponse.json(rules ?? [fanControl({ mode: fanMode })]),
+        ),
       );
       if (switchAnswer) {
         server.use(http.post("/api/relays/:channel", switchAnswer));
@@ -177,7 +200,7 @@ describe("Relays", () => {
       http.get("/api/relays", () =>
         HttpResponse.json(channels([true, false, null, false, false, false, false, false])),
       ),
-      http.get("/api/fan-control", () => HttpResponse.json(fanControl({ mode: "manual" }))),
+      http.get("/api/fan-control", () => HttpResponse.json([fanControl({ mode: "manual" })])),
     );
     serveLive();
 

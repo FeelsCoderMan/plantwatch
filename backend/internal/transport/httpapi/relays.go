@@ -28,7 +28,7 @@ type EventRecorder interface {
 	Record(ctx context.Context, e audit.Event) (audit.Event, error)
 }
 
-// AutoControl knows which Channel, if any, Fan control currently drives.
+// AutoControl knows which Channels Fan control currently drives (any rule in Auto).
 type AutoControl interface {
 	Controls(channel int) bool
 }
@@ -49,7 +49,7 @@ type RelaysDeps struct {
 	Devices  DeviceReader  // whether the card is Online
 	Labels   []string      // Channel n's label at n-1
 	Events   EventRecorder // where each switch is recorded
-	Auto     AutoControl   // which Channel Fan control drives, if any
+	Auto     AutoControl   // which Channels Fan control drives
 	Access   Access
 }
 

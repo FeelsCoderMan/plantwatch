@@ -33,10 +33,10 @@ const health = (device: string, status: string) =>
     last_error: null,
     last_error_at: null,
   });
-const fanControl = (version: number, upper: number) =>
+const fanControl = (version: number, upper: number, rule = "fan-1") =>
   fanControlJson.parse({
-    channel: 1,
-    label: "Fan 1",
+    rule,
+    channels: [{ channel: 1, label: "Fan 1" }],
     mode: "auto",
     lower: 27,
     upper,
@@ -140,16 +140,22 @@ const cases: {
     want: { events: [event(2, "2026-11-26T11:30:00Z"), event(1, "2026-11-26T11:00:00Z")] },
   },
   {
-    name: "newer Fan control settings are shown",
-    before: { fanControl: fanControl(2, 30) },
+    name: "newer settings of a rule are shown",
+    before: { fanControls: [fanControl(2, 30), fanControl(5, 33, "booster")] },
     message: { type: "fan_control", fanControl: fanControl(3, 31) },
-    want: { fanControl: fanControl(3, 31) },
+    want: { fanControls: [fanControl(3, 31), fanControl(5, 33, "booster")] },
   },
   {
-    name: "a push older than the settings shown (e.g. a save's answer came first) is ignored",
-    before: { fanControl: fanControl(3, 31) },
+    name: "a push older than the rule's settings shown (e.g. a save's answer came first) is ignored",
+    before: { fanControls: [fanControl(3, 31)] },
     message: { type: "fan_control", fanControl: fanControl(2, 30) },
-    want: { fanControl: fanControl(3, 31) },
+    want: { fanControls: [fanControl(3, 31)] },
+  },
+  {
+    name: "versions count per rule: a rule's first save shows beside another rule's fifth",
+    before: { fanControls: [fanControl(5, 33), fanControl(0, 30, "booster")] },
+    message: { type: "fan_control", fanControl: fanControl(1, 32, "booster") },
+    want: { fanControls: [fanControl(5, 33), fanControl(1, 32, "booster")] },
   },
 ];
 

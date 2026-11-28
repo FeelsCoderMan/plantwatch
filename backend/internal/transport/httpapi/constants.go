@@ -88,8 +88,9 @@ const SessionCookie = "plantwatch_session"
 // identityKey is the gin context key for the signed-in Identity.
 const identityKey = "identity"
 
-// Fan control (PUT /api/fan-control).
+// Fan control (PUT /api/fan-control/:rule).
 const (
+	paramRule    = "rule"    // the path parameter naming the rule changed
 	fieldMode    = "mode"    // Auto or Manual
 	fieldLower   = "lower"   // the threshold the fan turns off below, °C
 	fieldUpper   = "upper"   // the threshold the fan turns on above, °C
@@ -100,6 +101,7 @@ const (
 	codeTooPrecise        apperror.Code = "too_precise"         // a threshold has more than one decimal place
 	codeBandTooNarrow     apperror.Code = "band_too_narrow"     // upper is less than minBandWidth above lower
 	codeSettingsChanged   apperror.Code = "settings_changed"    // the save was based on settings someone has since changed
+	codeRulesConflict     apperror.Code = "rules_conflict"      // the Band would conflict with another rule sharing a fan Channel
 	codeAutoControlActive apperror.Code = "auto_control_active" // the Channel is Fan control's while it is in Auto
 
 	minThreshold     = 18.0 // °C: the lowest the Sensor is specified for

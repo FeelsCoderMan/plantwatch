@@ -83,10 +83,10 @@ func (p *LivePublisher) PublishRelayStates(states []bool) error {
 	return p.send(liveTypeRelayStates, toChannels(p.relayLabels, states))
 }
 
-// PublishFanControl sends Fan control's saved settings as
-// {"type":"fan_control","data":{…}}, shaped like GET /api/fan-control.
-func (p *LivePublisher) PublishFanControl(fan control.Fan, s control.Saved) error {
-	return p.send(liveTypeFanControl, toFanControlResponse(fan, s))
+// PublishFanControl sends one rule's saved settings as
+// {"type":"fan_control","data":{…}}, shaped like one item of GET /api/fan-control.
+func (p *LivePublisher) PublishFanControl(r control.SavedRule) error {
+	return p.send(liveTypeFanControl, toFanControlResponse(r))
 }
 
 // send encodes one message and publishes it.

@@ -110,7 +110,7 @@ export class LiveFeed {
     void this.fillEvents();
   }
 
-  // confirmFanControl shows Fan control's settings as saved, unless newer
+  // confirmFanControl shows a rule's settings as saved, unless newer
   // ones are already shown (a push and a save's answer may arrive either way round).
   confirmFanControl(saved: FanControl): void {
     this.update((s) => withFanControl(s, saved));

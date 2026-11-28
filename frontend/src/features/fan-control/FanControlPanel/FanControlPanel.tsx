@@ -12,7 +12,7 @@ import {
   SCALE_MIN,
 } from "@/features/fan-control/constants";
 import { FanControlForm } from "@/features/fan-control/FanControlForm/FanControlForm";
-import { bandSentence, fanSentence, gaugeLabel } from "@/features/fan-control/describe";
+import { bandSentence, fanSentence, gaugeLabel, primaryFan } from "@/features/fan-control/describe";
 import { celsius } from "@/lib/format";
 import { formatValue } from "@/lib/format";
 import { useLive } from "@/live/LiveProvider/LiveProvider";
@@ -28,26 +28,39 @@ type Props = {
   staleAfterMs: number;
 };
 
-// FanControlPanel shows why the fan is in its state: the Band on a gauge,
+// FanControlPanel shows every Fan control rule, in configured order, one
+// panel each (a console design for several rules is still to come).
+export function FanControlPanel(props: Props) {
+  const { fanControls } = useLive();
+  return (
+    <>
+      {fanControls?.map((settings) => (
+        <RulePanel key={settings.rule} settings={settings} {...props} />
+      ))}
+    </>
+  );
+}
+
+type RulePanelProps = Props & { settings: FanControl };
+
+// RulePanel shows why a rule's fan is in its state: the Band on a gauge,
 // with the live temperature against it, the Mode, and the fan's confirmed
 // state. Without a fresh temperature it says Fan control is holding. With
 // write:thresholds, "Change settings" opens the settings in a dialog.
-export function FanControlPanel({
+function RulePanel({
+  settings,
   canChange,
   refreshIntervalMs,
   requestTimeoutMs,
   staleAfterMs,
-}: Props) {
+}: RulePanelProps) {
   const live = useLive();
   const now = useNow(refreshIntervalMs);
   const [editing, setEditing] = useState(false);
-  const settings = live.fanControl;
-  if (!settings) {
-    return null;
-  }
+  const fanLabel = primaryFan(settings).label;
   const reading = temperatureOf(live.latest);
   const holding = isHolding(live, reading, now, staleAfterMs);
-  const modes = modeStates(settings.fan.label);
+  const modes = modeStates(fanLabel);
   const fanOn = fanState(live.relays, settings);
   const fan = stateName(fanOn);
   return (
@@ -93,9 +106,7 @@ export function FanControlPanel({
       )}
       <Gauge band={settings.band} temperature={reading?.value} holding={holding} />
       <p className={styles.fan} data-state={fan}>
-        <StateBadge
-          state={{ ...FAN_STATE_LOOKS[fan], label: fanSentence(settings.fan.label, fanOn) }}
-        />
+        <StateBadge state={{ ...FAN_STATE_LOOKS[fan], label: fanSentence(fanLabel, fanOn) }} />
       </p>
       {holding && <p className={styles.holding}>{FAN_CONTROL_TEXT.holding}</p>}
     </section>
@@ -178,9 +189,10 @@ function temperatureOf(latest: Measurement[] | undefined): Measurement | undefin
   return latest?.find((m) => m.device === "sensor" && m.quantity === "temperature");
 }
 
-// fanState is the fan Channel's confirmed state; undefined/null when unknown.
+// fanState is the rule's fan Channel's confirmed state; undefined/null when unknown.
 function fanState(relays: Channel[] | undefined, f: FanControl): boolean | null | undefined {
-  return relays?.find((c) => c.number === f.fan.number)?.on;
+  const fan = primaryFan(f);
+  return relays?.find((c) => c.number === fan.number)?.on;
 }
 
 // stateName names the fan's state for its look and styling.

@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -24,13 +25,19 @@ import (
 
 var (
 	fanDefaults = control.Settings{Mode: control.ModeAuto, Band: control.Band{Lower: 27, Upper: 30}}
-	savedAt     = time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
-	changedAt   = time.Date(2026, 11, 26, 10, 42, 7, 0, time.UTC)
+	// The rules the API serves in these tests: fan-1 drives Channels 1 and 7,
+	// booster drives 7 too.
+	fanRules = []control.Rule{
+		{ID: "fan-1", Fans: []control.Fan{{Channel: 1, Label: "Fan 1"}, {Channel: 7, Label: "Spare 7"}}},
+		{ID: "booster", Fans: []control.Fan{{Channel: 7, Label: "Spare 7"}}},
+	}
+	savedAt   = time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)
+	changedAt = time.Date(2026, 11, 26, 10, 42, 7, 0, time.UTC)
 )
 
 func TestReadingFanControl(t *testing.T) {
 	tests := map[string]struct {
-		stored     *control.Saved // nil = never saved
+		stored     map[string]control.Saved // by rule; absent = never saved
 		caps       []access.Capability
 		wantStatus int
 		wantBody   string
@@ -38,13 +45,17 @@ func TestReadingFanControl(t *testing.T) {
 		"the defaults before anyone saves": {
 			caps:       []access.Capability{access.ReadRelay},
 			wantStatus: http.StatusOK,
-			wantBody:   `{"channel":1,"label":"Fan 1","mode":"auto","lower":27,"upper":30,"version":0,"updated_by":null,"updated_at":null}`,
+			wantBody: `[{` + fan1Channels + `,"mode":"auto","lower":27,"upper":30,"version":0,"updated_by":null,"updated_at":null},
+				{` + boosterChannels + `,"mode":"auto","lower":27,"upper":30,"version":0,"updated_by":null,"updated_at":null}]`,
 		},
-		"the saved setting, with who saved it and when": {
-			stored:     &control.Saved{Settings: control.Settings{Mode: control.ModeManual, Band: control.Band{Lower: 26, Upper: 29.5}}, Version: 3, UpdatedBy: "operator2", UpdatedAt: savedAt},
+		"every rule, in configured order, each with who saved it and when": {
+			stored: map[string]control.Saved{
+				"booster": {Settings: control.Settings{Mode: control.ModeManual, Band: control.Band{Lower: 26, Upper: 29.5}}, Version: 3, UpdatedBy: "operator2", UpdatedAt: savedAt},
+			},
 			caps:       []access.Capability{access.ReadRelay},
 			wantStatus: http.StatusOK,
-			wantBody:   `{"channel":1,"label":"Fan 1","mode":"manual","lower":26,"upper":29.5,"version":3,"updated_by":"operator2","updated_at":"2026-11-26T09:00:00Z"}`,
+			wantBody: `[{` + fan1Channels + `,"mode":"auto","lower":27,"upper":30,"version":0,"updated_by":null,"updated_at":null},
+				{` + boosterChannels + `,"mode":"manual","lower":26,"upper":29.5,"version":3,"updated_by":"operator2","updated_at":"2026-11-26T09:00:00Z"}]`,
 		},
 		"reading needs read:relay": {
 			caps:       []access.Capability{access.ReadSensor},
@@ -69,10 +80,11 @@ func TestReadingFanControl(t *testing.T) {
 }
 
 func TestChangingFanControl(t *testing.T) {
-	version2 := &control.Saved{Settings: fanDefaults, Version: 2, UpdatedBy: "operator2", UpdatedAt: savedAt}
+	version2 := map[string]control.Saved{"fan-1": {Settings: fanDefaults, Version: 2, UpdatedBy: "operator2", UpdatedAt: savedAt}}
 
 	tests := map[string]struct {
-		stored     *control.Saved
+		stored     map[string]control.Saved
+		rule       string // whose settings change ("" = fan-1)
 		caps       []access.Capability
 		body       string
 		wantStatus int
@@ -83,7 +95,7 @@ func TestChangingFanControl(t *testing.T) {
 			caps:       []access.Capability{access.WriteThresholds},
 			body:       `{"mode":"manual","lower":26,"upper":29,"version":0}`,
 			wantStatus: http.StatusOK,
-			wantBody:   `{"channel":1,"label":"Fan 1","mode":"manual","lower":26,"upper":29,"version":1,"updated_by":"someone","updated_at":"2026-11-26T10:42:07Z"}`,
+			wantBody:   `{` + fan1Channels + `,"mode":"manual","lower":26,"upper":29,"version":1,"updated_by":"someone","updated_at":"2026-11-26T10:42:07Z"}`,
 			wantEvent:  `{"rule":"fan-1","from":{"mode":"auto","lower":27,"upper":30},"to":{"mode":"manual","lower":26,"upper":29}}`,
 		},
 		"a save based on the newer version saves": {
@@ -91,7 +103,7 @@ func TestChangingFanControl(t *testing.T) {
 			caps:       []access.Capability{access.WriteThresholds},
 			body:       `{"mode":"auto","lower":25,"upper":28.5,"version":2}`,
 			wantStatus: http.StatusOK,
-			wantBody:   `{"channel":1,"label":"Fan 1","mode":"auto","lower":25,"upper":28.5,"version":3,"updated_by":"someone","updated_at":"2026-11-26T10:42:07Z"}`,
+			wantBody:   `{` + fan1Channels + `,"mode":"auto","lower":25,"upper":28.5,"version":3,"updated_by":"someone","updated_at":"2026-11-26T10:42:07Z"}`,
 			wantEvent:  `{"rule":"fan-1","from":{"mode":"auto","lower":27,"upper":30},"to":{"mode":"auto","lower":25,"upper":28.5}}`,
 		},
 		"a save based on an older version is refused, and nothing changes": {
@@ -105,7 +117,34 @@ func TestChangingFanControl(t *testing.T) {
 			caps:       []access.Capability{access.WriteThresholds},
 			body:       `{"mode":"auto","lower":27,"upper":30,"version":0}`,
 			wantStatus: http.StatusOK,
-			wantBody:   `{"channel":1,"label":"Fan 1","mode":"auto","lower":27,"upper":30,"version":0,"updated_by":null,"updated_at":null}`,
+			wantBody:   `{` + fan1Channels + `,"mode":"auto","lower":27,"upper":30,"version":0,"updated_by":null,"updated_at":null}`,
+		},
+		"another rule's change is its own": {
+			rule:       "booster",
+			caps:       []access.Capability{access.WriteThresholds},
+			body:       `{"mode":"auto","lower":28,"upper":32,"version":0}`,
+			wantStatus: http.StatusOK,
+			wantBody:   `{` + boosterChannels + `,"mode":"auto","lower":28,"upper":32,"version":1,"updated_by":"someone","updated_at":"2026-11-26T10:42:07Z"}`,
+			wantEvent:  `{"rule":"booster","from":{"mode":"auto","lower":27,"upper":30},"to":{"mode":"auto","lower":28,"upper":32}}`,
+		},
+		"a Band conflicting with another rule on a shared Channel is refused, and nothing changes": {
+			rule:       "booster",
+			caps:       []access.Capability{access.WriteThresholds},
+			body:       `{"mode":"auto","lower":31,"upper":34,"version":0}`,
+			wantStatus: http.StatusConflict,
+			wantBody:   `{"error_code":"rules_conflict"}`,
+		},
+		"so is one in Manual (switching to Auto later can't start a conflict)": {
+			caps:       []access.Capability{access.WriteThresholds},
+			body:       `{"mode":"manual","lower":20,"upper":26.5,"version":0}`,
+			wantStatus: http.StatusConflict,
+			wantBody:   `{"error_code":"rules_conflict"}`,
+		},
+		"a rule that isn't configured is not found": {
+			rule:       "pump",
+			caps:       []access.Capability{access.WriteThresholds},
+			body:       `{"mode":"auto","lower":27,"upper":30,"version":0}`,
+			wantStatus: http.StatusNotFound,
 		},
 		"changing needs write:thresholds": {
 			caps:       everyRead,
@@ -161,7 +200,11 @@ func TestChangingFanControl(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h := newFanControlHarness(t, tc.stored)
 			before := h.store.current()
-			req := sameOrigin(httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/api/fan-control", strings.NewReader(tc.body)))
+			rule := tc.rule
+			if rule == "" {
+				rule = "fan-1"
+			}
+			req := sameOrigin(httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/api/fan-control/"+rule, strings.NewReader(tc.body)))
 			withSession(req, issueWith(t, tc.caps...))
 
 			rec := h.serve(req)
@@ -175,6 +218,10 @@ func TestChangingFanControl(t *testing.T) {
 				if diff := cmp.Diff(before, h.store.current()); diff != "" {
 					t.Fatalf("stored settings changed (-before +after):\n%s", diff)
 				}
+				return
+			}
+			if diff := cmp.Diff(before[rule].Version+1, h.store.current()[rule].Version); diff != "" {
+				t.Fatalf("%s's stored version mismatch (-want +got):\n%s", rule, diff)
 			}
 		})
 	}
@@ -185,7 +232,7 @@ func TestChangingFanControl(t *testing.T) {
 func TestAChangeAppliesAtOnce(t *testing.T) {
 	h := newFanControlHarness(t, nil)
 	h.controller.Observe(t.Context(), control.Reading{Temperature: 28.5, Fresh: true})
-	req := sameOrigin(httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/api/fan-control",
+	req := sameOrigin(httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/api/fan-control/fan-1",
 		strings.NewReader(`{"mode":"auto","lower":25,"upper":28,"version":0}`)))
 	withSession(req, issueWith(t, access.WriteThresholds))
 
@@ -196,12 +243,28 @@ func TestAChangeAppliesAtOnce(t *testing.T) {
 	}
 }
 
+// A change to one rule applies to that rule's Channels only: booster's new
+// Band turns on Channel 7, and fan-1's Channel 1 stays as it was.
+func TestAChangeAppliesToItsRuleOnly(t *testing.T) {
+	h := newFanControlHarness(t, nil)
+	h.controller.Observe(t.Context(), control.Reading{Temperature: 28.5, Fresh: true})
+	req := sameOrigin(httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/api/fan-control/booster",
+		strings.NewReader(`{"mode":"auto","lower":25,"upper":28,"version":0}`)))
+	withSession(req, issueWith(t, access.WriteThresholds))
+
+	h.serve(req)
+
+	if diff := cmp.Diff([]bool{false, true}, []bool{h.card.states[0], h.card.states[6]}); diff != "" {
+		t.Fatalf("Channels 1 and 7 mismatch (-want +got):\n%s", diff)
+	}
+}
+
 // A caller that gives up after its change is stored still gets it recorded
 // and applied: the change happened.
 func TestAChangeOutlivesItsCaller(t *testing.T) {
 	h := newFanControlHarness(t, nil)
 	ctx, cancel := context.WithCancel(t.Context())
-	req := sameOrigin(httptest.NewRequestWithContext(ctx, http.MethodPut, "/api/fan-control",
+	req := sameOrigin(httptest.NewRequestWithContext(ctx, http.MethodPut, "/api/fan-control/fan-1",
 		strings.NewReader(`{"mode":"manual","lower":27,"upper":30,"version":0}`)))
 	withSession(req, issueWith(t, access.WriteThresholds))
 	h.store.afterSave = cancel // the caller gives up right after the save
@@ -222,24 +285,26 @@ type fanControlHarness struct {
 	card       *fakeSwitcher
 	journal    *recordingJournal
 	live       *fakeFanPush
-	controller *fancontrol.Controller
+	controller *fancontrol.Controllers
 }
 
-func newFanControlHarness(t *testing.T, stored *control.Saved) *fanControlHarness {
+// The rules' Channels as an item shows them.
+const (
+	fan1Channels    = `"rule":"fan-1","channels":[{"channel":1,"label":"Fan 1"},{"channel":7,"label":"Spare 7"}]`
+	boosterChannels = `"rule":"booster","channels":[{"channel":7,"label":"Spare 7"}]`
+)
+
+func newFanControlHarness(t *testing.T, stored map[string]control.Saved) *fanControlHarness {
 	t.Helper()
 	h := &fanControlHarness{
-		store:   &fakeFanStore{saved: stored},
+		store:   newFakeFanStore(stored),
 		card:    &fakeSwitcher{on: true, states: make([]bool, len(testLabels))},
 		journal: &recordingJournal{},
 		live:    &fakeFanPush{},
 	}
 	now := func() time.Time { return changedAt }
-	saved, err := h.store.Load(t.Context(), control.RuleFan1, fanDefaults)
-	if err != nil {
-		t.Fatalf("load: %v", err)
-	}
-	h.controller = fancontrol.NewController(fancontrol.ControllerDeps{Fan: control.Fan{Channel: 1, Label: "Fan 1"}, Card: h.card, Status: onlineCard{}, Events: h.journal, Settings: saved.Settings, Now: now, Log: logger.Discard()})
-	service := fancontrol.NewService(fancontrol.ServiceDeps{Store: h.store, Controller: h.controller, Events: h.journal, Live: h.live, Defaults: fanDefaults, Now: now, Log: logger.Discard()})
+	h.controller = fancontrol.NewControllers(fancontrol.ControllersDeps{Rules: h.store.applied(t, fanRules), Card: h.card, Status: onlineCard{}, Events: h.journal, Now: now, Log: logger.Discard()})
+	service := fancontrol.NewService(fancontrol.ServiceDeps{Store: h.store, Rules: fanRules, Controller: h.controller, Events: h.journal, Live: h.live, Defaults: fanDefaults, Now: now, Log: logger.Discard()})
 	h.router = httpapi.NewRouter(logger.Discard(), httpapi.NewFanControl(service, testAccess()))
 	return h
 }
@@ -282,47 +347,61 @@ func assertJSONBody(t *testing.T, want, got string) {
 	}
 }
 
-// fakeFanStore keeps one rule's settings with versions, as the store does.
+// fakeFanStore keeps each rule's settings with versions, as the store does.
 type fakeFanStore struct {
 	mu        sync.Mutex
-	saved     *control.Saved
-	afterSave func() // runs after each successful save, if set
+	saved     map[string]control.Saved // by rule; absent = never saved
+	afterSave func()                   // runs after each successful save, if set
 }
 
-func (f *fakeFanStore) Load(_ context.Context, _ string, defaults control.Settings) (control.Saved, error) {
+func newFakeFanStore(stored map[string]control.Saved) *fakeFanStore {
+	saved := map[string]control.Saved{}
+	maps.Copy(saved, stored)
+	return &fakeFanStore{saved: saved}
+}
+
+func (f *fakeFanStore) Load(_ context.Context, rule string, defaults control.Settings) (control.Saved, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.saved == nil {
+	saved, ok := f.saved[rule]
+	if !ok {
 		return control.Saved{Settings: defaults}, nil
 	}
-	return *f.saved, nil
+	return saved, nil
 }
 
-func (f *fakeFanStore) Save(_ context.Context, _ string, s control.Settings, basedOn int, actor string, at time.Time) (control.Saved, error) {
+func (f *fakeFanStore) Save(_ context.Context, rule string, s control.Settings, basedOn int, actor string, at time.Time) (control.Saved, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	version := 0
-	if f.saved != nil {
-		version = f.saved.Version
-	}
-	if version != basedOn {
+	if f.saved[rule].Version != basedOn {
 		return control.Saved{}, control.ErrSettingsChanged
 	}
-	f.saved = &control.Saved{Settings: s, Version: basedOn + 1, UpdatedBy: actor, UpdatedAt: at}
+	saved := control.Saved{Settings: s, Version: basedOn + 1, UpdatedBy: actor, UpdatedAt: at}
+	f.saved[rule] = saved
 	if f.afterSave != nil {
 		f.afterSave()
 	}
-	return *f.saved, nil
+	return saved, nil
 }
 
-func (f *fakeFanStore) current() *control.Saved {
+// applied is rules with their stored settings, as the server starts them.
+func (f *fakeFanStore) applied(t *testing.T, rules []control.Rule) []control.Applied {
+	t.Helper()
+	var out []control.Applied
+	for _, r := range rules {
+		saved, err := f.Load(t.Context(), r.ID, fanDefaults)
+		if err != nil {
+			t.Fatalf("load: %v", err)
+		}
+		out = append(out, control.Applied{Rule: r, Settings: saved.Settings})
+	}
+	return out
+}
+
+func (f *fakeFanStore) current() map[string]control.Saved {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.saved == nil {
-		return nil
-	}
-	c := *f.saved
-	return &c
+	return maps.Clone(f.saved)
 }
 
 // fakeFanPush counts the Fan control pushes.
@@ -331,7 +410,7 @@ type fakeFanPush struct {
 	pushes int
 }
 
-func (f *fakeFanPush) PublishFanControl(control.Fan, control.Saved) error {
+func (f *fakeFanPush) PublishFanControl(control.SavedRule) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.pushes++
@@ -350,11 +429,11 @@ func (f *fakeFanPush) count() int {
 func TestConcurrentChangesApplyInTheOrderTheyWereStored(t *testing.T) {
 	h := newFanControlHarness(t, nil)
 	gate := &gatedJournal{inner: h.journal, release: make(chan struct{}), holding: make(chan struct{})}
-	controller := fancontrol.NewController(fancontrol.ControllerDeps{Fan: control.Fan{Channel: 1, Label: "Fan 1"}, Card: h.card, Status: onlineCard{}, Events: gate, Settings: fanDefaults, Now: func() time.Time { return changedAt }, Log: logger.Discard()})
-	service := fancontrol.NewService(fancontrol.ServiceDeps{Store: h.store, Controller: controller, Events: gate, Live: h.live, Defaults: fanDefaults, Now: func() time.Time { return changedAt }, Log: logger.Discard()})
+	controller := fancontrol.NewControllers(fancontrol.ControllersDeps{Rules: h.store.applied(t, fanRules), Card: h.card, Status: onlineCard{}, Events: gate, Now: func() time.Time { return changedAt }, Log: logger.Discard()})
+	service := fancontrol.NewService(fancontrol.ServiceDeps{Store: h.store, Rules: fanRules, Controller: controller, Events: gate, Live: h.live, Defaults: fanDefaults, Now: func() time.Time { return changedAt }, Log: logger.Discard()})
 	router := httpapi.NewRouter(logger.Discard(), httpapi.NewFanControl(service, testAccess()))
 	put := func(body string) *httptest.ResponseRecorder {
-		req := sameOrigin(httptest.NewRequestWithContext(context.Background(), http.MethodPut, "/api/fan-control", strings.NewReader(body)))
+		req := sameOrigin(httptest.NewRequestWithContext(context.Background(), http.MethodPut, "/api/fan-control/fan-1", strings.NewReader(body)))
 		withSession(req, issueWith(t, access.WriteThresholds))
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)

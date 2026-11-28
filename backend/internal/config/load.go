@@ -36,6 +36,15 @@ func StartupFailed(ctx context.Context, log *logger.Logger, err error) int {
 	return ExitFailure
 }
 
+// StartupRefused logs, as one JSON record on stderr like an invalid
+// configuration, why a binary won't start with its configuration as it
+// stands (a problem found only after loading, e.g. conflicting saved
+// settings), and returns the exit code to stop with.
+func StartupRefused(ctx context.Context, event logger.Event, msg string, fields ...logger.Field) int {
+	startupLogger().Error(ctx, event, msg, nil, fields...)
+	return ExitFailure
+}
+
 // logConfigError logs every configuration problem as one structured record.
 func logConfigError(ctx context.Context, err error) {
 	var envErr *env.Error

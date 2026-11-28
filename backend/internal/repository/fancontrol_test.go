@@ -64,13 +64,13 @@ func TestFanControlSettings(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			emptyDatabase(t, db)
 			for _, s := range tc.saves {
-				_, err := repository.NewFanControl(db).Save(t.Context(), control.RuleFan1, s.settings, s.basedOn, s.actor, s.at)
+				_, err := repository.NewFanControl(db).Save(t.Context(), "fan-1", s.settings, s.basedOn, s.actor, s.at)
 				if !errors.Is(err, s.wantErr) {
 					t.Fatalf("save err = %v, want %v", err, s.wantErr)
 				}
 			}
 
-			got, err := repository.NewFanControl(db).Load(t.Context(), control.RuleFan1, defaults) // a new store: as after a restart
+			got, err := repository.NewFanControl(db).Load(t.Context(), "fan-1", defaults) // a new store: as after a restart
 			if err != nil {
 				t.Fatalf("load: %v", err)
 			}

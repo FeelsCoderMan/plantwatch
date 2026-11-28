@@ -86,7 +86,7 @@ describe("Fan control", () => {
       serveInOrder([() => HttpResponse.json([temperature(28.4, measuredAt)])]);
       serveSession([sessionAs("operator", OPERATOR_PERMS)]);
       server.use(
-        http.get("/api/fan-control", () => HttpResponse.json(fanControl(settings))),
+        http.get("/api/fan-control", () => HttpResponse.json([fanControl(settings)])),
         http.get("/api/relays", () =>
           HttpResponse.json(channels([fan, false, false, false, false, false, false, false])),
         ),
@@ -185,6 +185,52 @@ describe("Changing Fan control", () => {
     },
   );
 
+  it("a Band conflicting with another rule on a shared fan is refused in words", async () => {
+    startConsole(OPERATOR_PERMS);
+    servePut(() => HttpResponse.json({ error_code: "rules_conflict" }, { status: 409 }));
+    await openForm();
+    fillIn("Turn on above", "26");
+    fillIn("Turn off below", "20");
+
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await expectScreen(
+      byTextOrLabel,
+      [
+        "Another Fan control rule drives the same fan, and this Band doesn't overlap its Band, so the fan would be told to turn on and off at once. Choose a Band that overlaps it.",
+      ],
+      [],
+    );
+  });
+
+  it("every rule has its own panel, in configured order", async () => {
+    startAt();
+    serveInOrder([() => HttpResponse.json([temperature(28.4, FRESH)])]);
+    serveSession([sessionAs("operator", OPERATOR_PERMS)]);
+    server.use(
+      http.get("/api/fan-control", () =>
+        HttpResponse.json([
+          fanControl(),
+          fanControl({
+            rule: "booster",
+            channels: [{ channel: 7, label: "Spare 7" }],
+            lower: 31,
+            upper: 33,
+          }),
+        ]),
+      ),
+    );
+    serveLive();
+
+    renderApp();
+
+    const sentences = await screen.findAllByText(/turns on above/);
+    expect(sentences.map((p) => p.textContent)).toEqual([
+      "Fan 1 turns on above 30.0 °C and off below 27.0 °C.",
+      "Spare 7 turns on above 33.0 °C and off below 31.0 °C.",
+    ]);
+  });
+
   it("an emptied field is sent as missing, and asked for", async () => {
     startConsole(OPERATOR_PERMS);
     const sent = servePut(() =>
@@ -254,11 +300,11 @@ function startConsole(perms: string[]): LiveServer {
   return live;
 }
 
-// servePut answers PUT /api/fan-control and returns the bodies sent.
+// servePut answers PUT /api/fan-control/fan-1 and returns the bodies sent.
 function servePut(answer: HttpResponseResolver): () => unknown[] {
   const bodies: unknown[] = [];
   server.use(
-    http.put("/api/fan-control", async (info) => {
+    http.put("/api/fan-control/fan-1", async (info) => {
       bodies.push(await info.request.clone().json());
       return answer(info);
     }),
@@ -281,6 +327,14 @@ function fillIn(label: string, value: string) {
 
 describe("Saving over someone else's change", () => {
   // Someone else saved Auto 26–29 °C (version 2) while this form showed version 0.
+  // another rule, saved by someone else too: the re-read must pick this rule's.
+  const otherRule = fanControl({
+    rule: "booster",
+    channels: [{ channel: 7, label: "Spare 7" }],
+    version: 9,
+    updated_by: "operator3",
+    updated_at: FRESH,
+  });
   const theirs = fanControl({
     mode: "auto",
     lower: 26,
@@ -340,7 +394,7 @@ describe("Saving over someone else's change", () => {
     server.use(
       http.get("/api/fan-control", () => {
         gets++;
-        return HttpResponse.json(gets === 1 ? fanControl() : theirs); // the back-fill, then the re-read after the 409
+        return HttpResponse.json(gets === 1 ? [fanControl()] : [theirs, otherRule]); // the back-fill, then the re-read after the 409 (every rule)
       }),
     );
     let puts = 0;

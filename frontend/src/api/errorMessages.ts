@@ -18,6 +18,8 @@ const ERROR_CODE_MESSAGES: Readonly<Record<string, string>> = {
   unknown_capability: "The server doesn't know one of these capabilities.",
   invalid_capabilities: "The server couldn't read this change. Reload the page and try again.",
   invalid_version: "The server couldn't read this change. Reload the page and try again.",
+  rules_conflict:
+    "Another Fan control rule drives the same fan, and this Band doesn't overlap its Band, so the fan would be told to turn on and off at once. Choose a Band that overlaps it.",
 };
 
 // Text for failures whose status says it all.

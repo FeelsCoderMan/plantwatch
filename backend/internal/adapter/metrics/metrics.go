@@ -38,9 +38,10 @@ type Metrics struct {
 }
 
 // New returns the metrics, with every one of devices Unknown until its first
-// status is published, relayLabels naming the relay card's Channels, and
-// liveConnections counting open live connections when scraped.
-func New(devices []device.Device, relayLabels []string, liveConnections func() int) *Metrics {
+// status is published, relayLabels naming the relay card's Channels, every
+// one of fanRules' switches counted from 0, and liveConnections counting open
+// live connections when scraped.
+func New(devices []device.Device, relayLabels, fanRules []string, liveConnections func() int) *Metrics {
 	m := &Metrics{
 		registry:    prometheus.NewRegistry(),
 		relayLabels: relayLabels,
@@ -61,8 +62,8 @@ func New(devices []device.Device, relayLabels []string, liveConnections func() i
 			Namespace: namespace, Name: "relay_on", Help: "1 if a Channel is on, 0 if off; absent while the relay card's states are unknown.",
 		}, []string{labelChannel, labelLabel}),
 		fanSwitches: prometheus.NewCounterVec(prometheus.CounterOpts{
-			Namespace: namespace, Name: "fan_auto_switches_total", Help: "Fan control's switches, by the state switched to.",
-		}, []string{labelOn}),
+			Namespace: namespace, Name: "fan_auto_switches_total", Help: "Fan control's switches, by rule and the state switched to.",
+		}, []string{labelRule, labelOn}),
 		httpRequests: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Namespace: namespace, Name: "http_requests_total", Help: "HTTP requests by method, route template and status.",
 		}, []string{labelMethod, labelRoute, labelStatus}),
@@ -86,8 +87,10 @@ func New(devices []device.Device, relayLabels []string, liveConnections func() i
 		collectors.NewGoCollector(),
 		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
 	)
-	for _, on := range []bool{true, false} { // 0 each way before any switch: a count, not an absence
-		m.fanSwitches.WithLabelValues(strconv.FormatBool(on))
+	for _, rule := range fanRules { // 0 each way before any switch: a count, not an absence
+		for _, on := range []bool{true, false} {
+			m.fanSwitches.WithLabelValues(rule, strconv.FormatBool(on))
+		}
 	}
 	for _, d := range devices {
 		m.setStatus(d, device.StatusUnknown)
@@ -148,7 +151,7 @@ func (m *Metrics) PublishEvent(e audit.Event) error {
 	if err := json.Unmarshal(e.Details, &d); err != nil {
 		return fmt.Errorf("decode %s details: %w", e.Type, err)
 	}
-	m.fanSwitches.WithLabelValues(strconv.FormatBool(d.On)).Inc()
+	m.fanSwitches.WithLabelValues(d.Rule, strconv.FormatBool(d.On)).Inc()
 	return nil
 }
 

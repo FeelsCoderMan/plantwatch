@@ -15,6 +15,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/access"
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/control"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/device"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/measurement"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
@@ -79,6 +80,28 @@ func TestLivePublishesBatches(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A rule's saved settings arrive as one fan_control message naming the
+// rule, shaped like one item of GET /api/fan-control.
+func TestLivePublishesFanControl(t *testing.T) {
+	hub := livehub.NewHub(liveQueueSize)
+	srv := startLiveServer(t, hub, logger.Discard())
+	conn := dialLive(t, srv)
+	waitForSubscribers(t, hub, 1)
+	booster := control.SavedRule{
+		Rule:  control.Rule{ID: "booster", Fans: []control.Fan{{Channel: 7, Label: "Spare 7"}}},
+		Saved: control.Saved{Settings: control.Settings{Mode: control.ModeAuto, Band: control.Band{Lower: 31, Upper: 33}}, Version: 2, UpdatedBy: "operator", UpdatedAt: savedAt},
+	}
+
+	if err := httpapi.NewLivePublisher(hub, testLabels).PublishFanControl(booster); err != nil {
+		t.Fatalf("PublishFanControl: %v", err)
+	}
+
+	want := `{"type":"fan_control","data":{` + boosterChannels + `,"mode":"auto","lower":31,"upper":33,"version":2,"updated_by":"operator","updated_at":"2026-11-26T09:00:00Z"}}`
+	if diff := cmp.Diff(decodeJSON(t, want), decodeJSON(t, readFrame(t, conn))); diff != "" {
+		t.Fatalf("frame mismatch (-want +got):\n%s", diff)
 	}
 }
 

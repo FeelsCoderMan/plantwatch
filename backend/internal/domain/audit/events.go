@@ -32,18 +32,18 @@ func DeviceStatusChanged(at time.Time, from device.Status, h device.Health) Even
 		DeviceStatusChangedDetails{From: from, To: h.Status, LastError: lastErrorOrNull(h.LastError)})
 }
 
-// FanAutoSwitched is Fan control switching fan on or off because temperature
-// crossed threshold, by the system.
-func FanAutoSwitched(at time.Time, fan control.Fan, on bool, temperature, threshold float64) Event {
+// FanAutoSwitched is Fan control's rule switching fan on or off because
+// temperature crossed the rule's threshold, by the system.
+func FanAutoSwitched(at time.Time, rule string, fan control.Fan, on bool, temperature, threshold float64) Event {
 	return newEvent(at, TypeFanAutoSwitched, ActorSystem, device.RelayCard, FanAutoSwitchedDetails{
-		Channel: fan.Channel, Label: fan.Label, On: on, Temperature: temperature, Threshold: threshold,
+		Rule: rule, Channel: fan.Channel, Label: fan.Label, On: on, Temperature: temperature, Threshold: threshold,
 	})
 }
 
-// FanControlChanged is actor changing Fan control's settings from → to.
-func FanControlChanged(at time.Time, actor Actor, from, to control.Settings) Event {
+// FanControlChanged is actor changing a Fan control rule's settings from → to.
+func FanControlChanged(at time.Time, actor Actor, rule string, from, to control.Settings) Event {
 	return newEvent(at, TypeFanControlChanged, actor, device.RelayCard, FanControlChangedDetails{
-		Rule: control.RuleFan1, From: settingsDetails(from), To: settingsDetails(to),
+		Rule: rule, From: settingsDetails(from), To: settingsDetails(to),
 	})
 }
 

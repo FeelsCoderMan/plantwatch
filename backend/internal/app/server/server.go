@@ -39,6 +39,9 @@ func Run(ctx context.Context, cfg config.Server, log *logger.Logger) int {
 		return config.StartupFailed(ctx, log, err)
 	}
 	parts, err := assemble(ctx, cfg, db, log)
+	if conflict, ok := asRulesConflict(err); ok {
+		return config.StartupRefused(ctx, eventRulesConflict, "fan control rules conflict", logger.Any("conflicts", conflict.Conflicts))
+	}
 	if err != nil {
 		return config.StartupFailed(ctx, log, err)
 	}
@@ -52,13 +55,21 @@ func Run(ctx context.Context, cfg config.Server, log *logger.Logger) int {
 	return config.ExitOK
 }
 
+// asRulesConflict returns err as Fan control's rules conflicting, if it is.
+func asRulesConflict(err error) (*rulesConflictError, bool) {
+	var conflict *rulesConflictError
+	ok := errors.As(err, &conflict)
+	return conflict, ok
+}
+
 // assemble builds the server's long-lived parts and wires them together:
 // live pushes and metrics, the Event log, the status board, the relay card,
 // and Fan control.
 func assemble(ctx context.Context, cfg config.Server, db *postgres.DB, log *logger.Logger) (serverParts, error) {
 	hub := livehub.NewHub(liveQueueSize)
 	live := httpapi.NewLivePublisher(hub, cfg.RelayLabels)
-	observed := metrics.New(polledDevices, cfg.RelayLabels, hub.Subscribers)
+	rules := rulesOf(cfg)
+	observed := metrics.New(polledDevices, cfg.RelayLabels, ruleIDs(rules), hub.Subscribers)
 	published := fanOut{live, observed} // who hears every publication
 	eventLog := journal.New(repository.NewEvents(db), published, eventQueueSize, log, journal.WithDropObserver(observed))
 	board := polling.NewStatusBoard(polledDevices, published, eventLog, log, polling.WithObserver(observed))
@@ -69,7 +80,7 @@ func assemble(ctx context.Context, cfg config.Server, db *postgres.DB, log *logg
 		Publisher: published,
 		Log:       log,
 	})
-	fanControl, fanSettings, err := startFanControl(ctx, db, fanOf(cfg), relayCard, board, eventLog, live, log)
+	fanControl, fanSettings, err := startFanControl(ctx, db, rules, relayCard, board, eventLog, live, log)
 	if err != nil {
 		return serverParts{}, err
 	}

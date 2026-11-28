@@ -69,7 +69,7 @@ export const LIVE_TYPE_RELAY_STATES = "relay_states";
 export const LIVE_TYPE_EVENT = "event";
 export const LIVE_TYPE_FAN_CONTROL = "fan_control";
 
-// Fan control's settings (GET, and PUT to change them).
+// Fan control's rules (GET every rule; PUT /<rule> to change one).
 export const FAN_CONTROL_PATH = "/api/fan-control";
 
 // The status for "no valid session": the session has ended, or never began.

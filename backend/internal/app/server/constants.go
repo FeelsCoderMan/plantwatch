@@ -28,9 +28,10 @@ const readHeaderTimeout = 5 * time.Second
 
 // Log events.
 const (
-	eventServerStarted logger.Event = "http_server_started" // listening for requests
-	eventServerStopped logger.Event = "http_server_stopped" // clean shutdown
-	eventServerFailed  logger.Event = "http_server_failed"  // stopped with an error
+	eventServerStarted logger.Event = "http_server_started"        // listening for requests
+	eventServerStopped logger.Event = "http_server_stopped"        // clean shutdown
+	eventServerFailed  logger.Event = "http_server_failed"         // stopped with an error
+	eventRulesConflict logger.Event = "fan_control_rules_conflict" // configured rules' saved Bands conflict: start-up refused
 )
 
 // prometheusTimeout bounds each question asked of Prometheus (the console's

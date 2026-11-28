@@ -1,7 +1,7 @@
 package control
 
-// DefaultSettings apply until Fan control is first saved: Auto, on above
-// 30.0 °C, off below 27.0 °C.
+// DefaultSettings apply to every Fan control rule until it is first saved:
+// Auto, on above 30.0 °C, off below 27.0 °C.
 var DefaultSettings = Settings{Mode: ModeAuto, Band: Band{Lower: 27, Upper: 30}}
 
 // The Modes (part of the API contract).
@@ -16,7 +16,3 @@ const (
 	TurnOn                // switch the fan on
 	TurnOff               // switch the fan off
 )
-
-// RuleFan1 is the id of the one Fan control rule (Sensor temperature → the
-// fan Channel). A second zone would be a second rule.
-const RuleFan1 = "fan-1"

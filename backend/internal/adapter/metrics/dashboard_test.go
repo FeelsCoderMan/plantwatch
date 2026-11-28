@@ -77,6 +77,34 @@ type dashboard struct {
 	} `json:"panels"`
 }
 
+// Fan control's switches are shown per rule: every query of the switch
+// counter keeps its rule label, so two rules' switches never add up as one.
+func TestDashboardShowsFanSwitchesPerRule(t *testing.T) {
+	raw, err := os.ReadFile(dashboardFile)
+	if err != nil {
+		t.Fatalf("read dashboard: %v", err)
+	}
+	var d dashboard
+	if err := json.Unmarshal(raw, &d); err != nil {
+		t.Fatalf("dashboard isn't JSON: %v", err)
+	}
+	var checked int
+	for _, p := range d.Panels {
+		for _, tg := range p.Targets {
+			if !strings.Contains(tg.Expr, "plantwatch_fan_auto_switches_total") {
+				continue
+			}
+			checked++
+			if !strings.Contains(tg.Expr, "sum by (rule)") {
+				t.Errorf("panel %q query %q doesn't keep the rule label", p.Title, tg.Expr)
+			}
+		}
+	}
+	if checked == 0 {
+		t.Fatal("no panel queries Fan control's switches")
+	}
+}
+
 func hasDatasourceVariable(d dashboard) bool {
 	for _, v := range d.Templating.List {
 		if v.Name == datasourceVar && v.Type == "datasource" && v.Query == "prometheus" {
@@ -90,12 +118,12 @@ func hasDatasourceVariable(d dashboard) bool {
 // once something has been observed for each (a labelled metric appears only then).
 func exposedNames(t *testing.T) []string {
 	t.Helper()
-	m := metrics.New(nil, labels, func() int { return 0 })
+	m := metrics.New(nil, labels, []string{"fan-1"}, func() int { return 0 })
 	m.ObservePoll(device.Sensor, "", time.Millisecond)
 	_ = m.PublishStatus(device.Health{Device: device.Sensor, Status: device.StatusOnline})
 	_ = m.Publish([]measurement.Measurement{{Device: device.Sensor, Quantity: measurement.QuantityTemperature, Value: 20}})
 	_ = m.PublishRelayStates([]bool{true})
-	_ = m.PublishEvent(fanSwitched(true))
+	_ = m.PublishEvent(fanSwitched("fan-1", true))
 	m.ObserveRequest(http.MethodGet, "/api/relays", http.StatusOK, time.Millisecond)
 	var names []string
 	for _, l := range strings.Split(scrape(t, m), "\n") {

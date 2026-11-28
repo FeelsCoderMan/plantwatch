@@ -16,11 +16,10 @@ import (
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/apperror"
 )
 
-// FanControlService reads and changes Fan control's settings.
+// FanControlService reads and changes Fan control rules' settings.
 type FanControlService interface {
-	Current(ctx context.Context) (control.Saved, error)
-	Change(ctx context.Context, actor audit.Actor, want control.Settings, basedOn int) (control.Saved, error)
-	Fan() control.Fan
+	All(ctx context.Context) ([]control.SavedRule, error)
+	Change(ctx context.Context, actor audit.Actor, rule string, want control.Settings, basedOn int) (control.SavedRule, error)
 }
 
 type fanControl struct {
@@ -33,41 +32,50 @@ func NewFanControl(service FanControlService, access Access) HandlerGroup {
 	return fanControl{service: service, access: access}
 }
 
-// RegisterHandler mounts GET /api/fan-control (read:relay: it is about a
-// relay Channel) and PUT /api/fan-control (write:thresholds, Mode included).
+// RegisterHandler mounts GET /api/fan-control (every rule; read:relay: they
+// are about relay Channels) and PUT /api/fan-control/:rule (one rule's
+// settings; write:thresholds, Mode included).
 func (f fanControl) RegisterHandler(router gin.IRouter) {
 	g := router.Group("/api/fan-control")
 	g.GET("", f.access.Require(access.ReadRelay), f.read)
-	g.PUT("", f.access.Require(access.WriteThresholds), f.change)
+	g.PUT("/:"+paramRule, f.access.Require(access.WriteThresholds), f.change)
 }
 
 func (f fanControl) read(c *gin.Context) {
-	saved, err := f.service.Current(c.Request.Context())
+	all, err := f.service.All(c.Request.Context())
 	if err != nil {
 		respondErr(c, apperror.Internal(err))
 		return
 	}
-	respond(c, http.StatusOK, toFanControlResponse(f.service.Fan(), saved), nil)
+	out := make([]fanControlResponse, 0, len(all))
+	for _, r := range all {
+		out = append(out, toFanControlResponse(r))
+	}
+	respond(c, http.StatusOK, out, nil)
 }
 
-// change saves the settings sent, based on the version sent: 409
-// settings_changed when someone saved meanwhile.
+// change saves the settings sent for the rule named, based on the version
+// sent: 404 for a rule not configured; 409 settings_changed when someone
+// saved meanwhile, rules_conflict when it would conflict with another rule.
 func (f fanControl) change(c *gin.Context) {
 	req, err := parseFanControl(c)
 	if err != nil {
 		respondErr(c, err)
 		return
 	}
-	saved, err := f.service.Change(c.Request.Context(), audit.User(identityOf(c).Username), req.settings(), *req.Version)
-	if errors.Is(err, control.ErrSettingsChanged) {
+	saved, err := f.service.Change(c.Request.Context(), audit.User(identityOf(c).Username), c.Param(paramRule), req.settings(), *req.Version)
+	switch {
+	case errors.Is(err, control.ErrNoSuchRule):
+		respondErr(c, apperror.NotFound(err))
+	case errors.Is(err, control.ErrSettingsChanged):
 		respondErr(c, apperror.Conflict(apperror.Problem{Code: codeSettingsChanged}, err))
-		return
-	}
-	if err != nil {
+	case errors.Is(err, control.ErrRulesConflict):
+		respondErr(c, apperror.Conflict(apperror.Problem{Code: codeRulesConflict}, err))
+	case err != nil:
 		respondErr(c, apperror.Internal(err))
-		return
+	default:
+		respond(c, http.StatusOK, toFanControlResponse(saved), nil)
 	}
-	respond(c, http.StatusOK, toFanControlResponse(f.service.Fan(), saved), nil)
 }
 
 // fanControlRequest is a PUT body; pointers tell "absent" from zero.
@@ -153,24 +161,35 @@ func bandProblem(lower, upper float64) *apperror.Problem {
 	return &apperror.Problem{Field: fieldUpper, Code: codeBandTooNarrow}
 }
 
-// fanControlResponse is GET /api/fan-control and a PUT's answer: the fan
-// Channel and its settings; who saved them and when are null until the
-// first save.
+// fanControlResponse is one rule in GET /api/fan-control, and a PUT's
+// answer: the rule, the fan Channels it drives and its settings; who saved
+// them and when are null until the first save.
 type fanControlResponse struct {
-	Channel   int          `json:"channel"`
-	Label     string       `json:"label"`
-	Mode      control.Mode `json:"mode"`
-	Lower     float64      `json:"lower"`
-	Upper     float64      `json:"upper"`
-	Version   int          `json:"version"`
-	UpdatedBy *string      `json:"updated_by"`
-	UpdatedAt *time.Time   `json:"updated_at"`
+	Rule      string               `json:"rule"`
+	Channels  []fanChannelResponse `json:"channels"`
+	Mode      control.Mode         `json:"mode"`
+	Lower     float64              `json:"lower"`
+	Upper     float64              `json:"upper"`
+	Version   int                  `json:"version"`
+	UpdatedBy *string              `json:"updated_by"`
+	UpdatedAt *time.Time           `json:"updated_at"`
 }
 
-func toFanControlResponse(fan control.Fan, s control.Saved) fanControlResponse {
-	r := fanControlResponse{Channel: fan.Channel, Label: fan.Label, Mode: s.Mode, Lower: s.Band.Lower, Upper: s.Band.Upper, Version: s.Version}
-	if s.Version > 0 {
-		r.UpdatedBy, r.UpdatedAt = &s.UpdatedBy, &s.UpdatedAt
+// fanChannelResponse is one fan Channel a rule drives.
+type fanChannelResponse struct {
+	Channel int    `json:"channel"`
+	Label   string `json:"label"`
+}
+
+func toFanControlResponse(r control.SavedRule) fanControlResponse {
+	s := r.Saved
+	channels := make([]fanChannelResponse, 0, len(r.Rule.Fans))
+	for _, fan := range r.Rule.Fans {
+		channels = append(channels, fanChannelResponse{Channel: fan.Channel, Label: fan.Label})
 	}
-	return r
+	out := fanControlResponse{Rule: r.Rule.ID, Channels: channels, Mode: s.Mode, Lower: s.Band.Lower, Upper: s.Band.Upper, Version: s.Version}
+	if s.Version > 0 {
+		out.UpdatedBy, out.UpdatedAt = &s.UpdatedBy, &s.UpdatedAt
+	}
+	return out
 }

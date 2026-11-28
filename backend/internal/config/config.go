@@ -17,14 +17,14 @@ import (
 // Server is the HTTP server's configuration. Only its main sees all of it;
 // each module receives its own section.
 type Server struct {
-	Log            Log
-	HTTP           HTTP
-	Postgres       Postgres
-	Modbus         Modbus
-	Auth           Auth
-	RelayLabels    []string // Channel n's label at n-1 (exactly device.RelayChannels)
-	AutoFanChannel int      // the relay card Channel Fan control drives (1-based)
-	PrometheusURL  string   // where the backend asks Prometheus its fixed questions
+	Log             Log
+	HTTP            HTTP
+	Postgres        Postgres
+	Modbus          Modbus
+	Auth            Auth
+	RelayLabels     []string         // Channel n's label at n-1 (exactly device.RelayChannels)
+	FanControlRules []FanControlRule // Fan control's rules and the Channels they drive, in configured order
+	PrometheusURL   string           // where the backend asks Prometheus its fixed questions
 }
 
 // Auth is how sessions are checked: the identity service signs them, this
@@ -135,9 +135,9 @@ func Variables() []string {
 func readServer(r *env.Reader) Server {
 	return Server{
 		Log: readLog(r), HTTP: readHTTP(r), Postgres: readPostgres(r), Modbus: readModbus(r), Auth: readAuth(r),
-		RelayLabels:    env.Parse(r, "RELAY_LABELS", parseRelayLabels),
-		AutoFanChannel: env.Parse(r, "AUTO_FAN_CHANNEL", parseChannel),
-		PrometheusURL:  readPrometheusURL(r),
+		RelayLabels:     env.Parse(r, "RELAY_LABELS", parseRelayLabels),
+		FanControlRules: readFanControlRules(r),
+		PrometheusURL:   readPrometheusURL(r),
 	}
 }
 

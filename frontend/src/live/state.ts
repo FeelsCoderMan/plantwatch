@@ -23,7 +23,7 @@ export type LiveState = {
   latest: Measurement[] | undefined; // newest per Device and Quantity; undefined until first known
   devices: DeviceHealth[] | undefined; // every Device's health; undefined until first known
   relays: Channel[] | undefined; // every relay card Channel; undefined until first known
-  fanControl: FanControl | undefined; // Fan control's settings; undefined until first known
+  fanControls: FanControl[] | undefined; // every Fan control rule's settings, in configured order; undefined until first known
   events: AuditEvent[]; // the newest Events, newest first: pushed live, plus fetched once the Events tab asks
   eventsProblem: Error | undefined; // why the latest Events fetch failed
   recent: Measurement[]; // every Measurement in the Trend window, oldest first
@@ -38,7 +38,7 @@ export const initialState: LiveState = {
   latest: undefined,
   devices: undefined,
   relays: undefined,
-  fanControl: undefined,
+  fanControls: undefined,
   events: [],
   eventsProblem: undefined,
   recent: [],
@@ -94,10 +94,25 @@ export function withHistory(state: LiveState, measurements: Measurement[], at: M
   return { ...state, historyProblem: undefined, ...withRecent(state, measurements, at) };
 }
 
-// withFanControl shows Fan control's settings, unless newer ones are already
-// shown (a push and a save's answer may arrive either way round).
+// withFanControl shows a rule's settings, unless newer ones of that rule are
+// already shown (a push and a save's answer may arrive either way round).
+// Versions count per rule, so only the same rule's are compared.
 export function withFanControl(state: LiveState, saved: FanControl): LiveState {
-  return isOlderThan(saved, state.fanControl) ? state : { ...state, fanControl: saved };
+  const shown = state.fanControls ?? [];
+  const current = shown.find((f) => f.rule === saved.rule);
+  if (isOlderThan(saved, current)) {
+    return state;
+  }
+  const fanControls = current
+    ? shown.map((f) => (f.rule === saved.rule ? saved : f))
+    : [...shown, saved];
+  return { ...state, fanControls };
+}
+
+// withFanControls shows every rule's settings read at once (the back-fill),
+// each unless newer ones of that rule are already shown.
+export function withFanControls(state: LiveState, all: FanControl[]): LiveState {
+  return all.reduce(withFanControl, { ...state, fanControls: state.fanControls ?? [] });
 }
 
 // withChannel shows a state the relay card just confirmed, without waiting
@@ -121,7 +136,7 @@ function withRecent(
   };
 }
 
-// isOlderThan reports whether settings is an older save than the one shown.
+// isOlderThan reports whether settings is an older save of its rule than the one shown.
 function isOlderThan(settings: FanControl, shown: FanControl | undefined): boolean {
   return shown !== undefined && shown.version > settings.version;
 }

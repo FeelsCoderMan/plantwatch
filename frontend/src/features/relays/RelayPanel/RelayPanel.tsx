@@ -19,7 +19,7 @@ type Props = {
 // the Channel Fan control drives in Auto says "Auto" instead. Nothing is
 // optimistic: a tile changes only when the card has confirmed the new state.
 export function RelayPanel({ canSwitch, requestTimeoutMs }: Props) {
-  const { relays, fanControl } = useLive();
+  const { relays, fanControls } = useLive();
   if (!relays) {
     return null;
   }
@@ -39,7 +39,7 @@ export function RelayPanel({ canSwitch, requestTimeoutMs }: Props) {
             key={c.number}
             channel={c}
             canSwitch={canSwitch}
-            auto={isAutoControlled(fanControl, c)}
+            auto={isAutoControlled(fanControls, c)}
             requestTimeoutMs={requestTimeoutMs}
           />
         ))}
@@ -106,9 +106,15 @@ function ChannelTile({ channel, canSwitch, auto, requestTimeoutMs }: TileProps) 
   );
 }
 
-// isAutoControlled reports whether Fan control drives c now (Auto).
-function isAutoControlled(f: FanControl | undefined, c: Channel): boolean {
-  return f?.mode === "auto" && f.fan.number === c.number;
+// isAutoControlled reports whether Fan control drives c now: some rule in
+// Auto drives it.
+function isAutoControlled(rules: FanControl[] | undefined, c: Channel): boolean {
+  return (rules ?? []).some((r) => drivesInAuto(r, c));
+}
+
+// drivesInAuto reports whether rule is in Auto and drives c.
+function drivesInAuto(rule: FanControl, c: Channel): boolean {
+  return rule.mode === "auto" && rule.fans.some((f) => f.number === c.number);
 }
 
 // stateName names a Channel's state for text and styling.

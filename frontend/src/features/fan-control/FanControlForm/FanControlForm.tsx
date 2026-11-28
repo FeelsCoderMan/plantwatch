@@ -1,7 +1,7 @@
 import { useId, useReducer, useState, type SubmitEvent } from "react";
 import { asError, BackendErrorAnswer } from "@/api/errors";
 import { fieldMessage, messageFor } from "@/api/errorMessages";
-import { fetchFanControl, saveFanControl, type BandInput } from "@/api/fanControl";
+import { fetchFanControls, saveFanControl, type BandInput } from "@/api/fanControl";
 import { fanModeJson, type Band, type FanControl } from "@/api/schema";
 import {
   FAN_CONTROL_TEXT,
@@ -44,7 +44,9 @@ export function FanControlForm({ current, requestTimeoutMs, onDone }: Props) {
   async function save(basedOn: number) {
     dispatch({ type: "saveStarted" });
     try {
-      feed.confirmFanControl(await saveFanControl(mine.mode, mine.band, basedOn, requestTimeoutMs));
+      feed.confirmFanControl(
+        await saveFanControl(current.rule, mine.mode, mine.band, basedOn, requestTimeoutMs),
+      );
       dispatch({ type: "saved" });
       onDone();
     } catch (error) {
@@ -58,8 +60,12 @@ export function FanControlForm({ current, requestTimeoutMs, onDone }: Props) {
       return;
     }
     try {
-      const now = await fetchFanControl(requestTimeoutMs);
-      feed.confirmFanControl(now);
+      const now = (await fetchFanControls(requestTimeoutMs)).find((f) => f.rule === current.rule);
+      if (now === undefined) {
+        dispatch({ type: "refused", refusal: refusalOf(error) }); // the rule is gone (configuration changed)
+        return;
+      }
+      feed.confirmFanControl(now); // only this rule's: live pushes keep the others
       dispatch({ type: "conflicted", theirs: now });
     } catch (readError) {
       dispatch({ type: "refused", refusal: refusalOf(asError(readError)) });
