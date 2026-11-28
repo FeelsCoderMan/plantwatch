@@ -24,7 +24,7 @@ def required(name: str) -> str:
     READ.add(name)
     value = os.environ.get(name, "")
     if value == "":
-        raise ConfigError(f"{name} is required (copy .env.example to .env, or run make env)")
+        raise ConfigError(f"{name} is required (run make env)")
     return value
 
 

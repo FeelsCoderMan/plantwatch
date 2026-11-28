@@ -1,5 +1,5 @@
 """The repo-root .env.example documents exactly what this service reads: a
-variable it reads but the file lacks would break `cp .env.example .env`, and
+variable it reads but the file lacks would be missing from the .env `make env` makes, and
 an "# IDENTITY:" variable it never reads is a stale setting."""
 
 from pathlib import Path

@@ -8,17 +8,15 @@ A Go backend polls a separate Modbus Simulator (a temperature/humidity Sensor an
 
 ## Run it
 
-Requirements: Docker with Compose v2. `make` and `openssl` for the recommended path.
+Requirements: Docker with Compose v2, `make` and `openssl`.
 
 ```sh
-cp .env.example .env && docker compose up     # quick start: dev-only placeholder secrets
-# or, recommended:
 make env && docker compose up                 # .env with freshly generated secrets
 ```
 
 Then open the console at http://localhost:13000 and sign in (see [Test credentials](#test-credentials-and-capabilities)). Grafana is at http://localhost:13001.
 
-**One file configures everything:** the repo-root `.env`. Docker Compose substitutes `${…}` from it and hands it to every container, so each value is defined once. **How each container is built and started** (image version, user, start command, healthcheck) is written once too, in its system's Dockerfile: `backend/`, `identity/` or `frontend/` (ADR 0013); the one compose file at the root only wires them together. Every setting is required and nothing has a built-in default: a missing one stops Compose, or the service, with a message naming it. The secrets in `.env.example` start with `dev-only-`. They are placeholders for a local demo, never real secrets. `make env` copies the file and replaces each of them with a random value (it never overwrites an existing `.env`). Use it, or replace them yourself, for anything beyond a local demo.
+**One file configures everything:** the repo-root `.env`. Docker Compose substitutes `${…}` from it and hands it to every container, so each value is defined once. **How each container is built and started** (image version, user, start command, healthcheck) is written once too, in its system's Dockerfile: `backend/`, `identity/` or `frontend/` (ADR 0013); the one compose file at the root only wires them together. Every setting is required and nothing has a built-in default: a missing one stops Compose, or the service, with a message naming it. The secrets in `.env.example` start with `dev-only-`. They are placeholders, never real secrets: `make env` copies the file and replaces each of them with a random value (it never overwrites an existing `.env`).
 
 ## Architecture
 

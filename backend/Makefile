@@ -73,4 +73,4 @@ sweep: sim-admin
 
 # sim-admin: the targets above need the admin API's host port from .env.
 sim-admin:
-	$(call require,SIM_ADMIN_HOST_PORT,missing from .env (copy .env.example to .env, or run make env))
+	$(call require,SIM_ADMIN_HOST_PORT,missing from .env (run make env))
