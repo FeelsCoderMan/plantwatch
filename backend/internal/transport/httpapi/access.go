@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 
 	"github.com/gin-gonic/gin"
 
@@ -29,14 +30,39 @@ func NewAccess(verifier SessionVerifier) Access {
 // one of caps: no valid session is a bare 401, a missing Capability a bare
 // 403. The Identity is attached for the handler (identityOf).
 func (a Access) Require(caps ...access.Capability) gin.HandlerFunc {
+	return a.guard(func(id access.Identity) error {
+		if missing, ok := firstMissing(id, caps); ok {
+			return errors.New("missing capability " + string(missing))
+		}
+		return nil
+	})
+}
+
+// RequireAny lets a request through only with a valid session holding at
+// least one of caps: no valid session is a bare 401, none of them a bare
+// 403. The Identity is attached for the handler (identityOf), which decides
+// what each of caps lets it see.
+func (a Access) RequireAny(caps ...access.Capability) gin.HandlerFunc {
+	return a.guard(func(id access.Identity) error {
+		if !holdsAny(id, caps) {
+			return fmt.Errorf("missing every one of %v", caps)
+		}
+		return nil
+	})
+}
+
+// guard is the template both guards run on: no valid session is a bare 401,
+// a session refuse rejects a bare 403 (refuse's error is logged, never
+// sent), and an accepted one has its Identity attached for the handler.
+func (a Access) guard(refuse func(access.Identity) error) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		id, err := a.identify(c)
 		if err != nil {
 			abort(c, http.StatusUnauthorized, err)
 			return
 		}
-		if missing, ok := firstMissing(id, caps); ok {
-			abort(c, http.StatusForbidden, errors.New("missing capability "+string(missing)))
+		if err := refuse(id); err != nil {
+			abort(c, http.StatusForbidden, err)
 			return
 		}
 		c.Set(identityKey, id)
@@ -68,4 +94,9 @@ func firstMissing(id access.Identity, caps []access.Capability) (access.Capabili
 		}
 	}
 	return "", false
+}
+
+// holdsAny reports whether id holds at least one of caps.
+func holdsAny(id access.Identity, caps []access.Capability) bool {
+	return slices.ContainsFunc(caps, id.Can)
 }

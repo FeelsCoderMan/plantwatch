@@ -26,6 +26,12 @@ import (
 type guard struct {
 	public bool                // anyone, signed in or not
 	needs  []access.Capability // with a session: every one of these (none = any session)
+	anyOf  []access.Capability // with a session: at least one of these
+}
+
+// needsAnyOne reports whether the route takes a session holding any one of anyOf.
+func (g guard) needsAnyOne() bool {
+	return len(g.anyOf) > 0
 }
 
 // routeGuards is every route the server mounts and what it demands. A route
@@ -43,7 +49,7 @@ var routeGuards = map[string]guard{
 	"GET /api/metrics/poll-success": {needs: []access.Capability{access.ReadDeviceStatus}},
 	"GET /api/fan-control":          {needs: []access.Capability{access.ReadRelay}},
 	"PUT /api/fan-control/:rule":    {needs: []access.Capability{access.WriteThresholds}},
-	"GET /api/ws":                   {needs: []access.Capability{access.ReadSensor, access.ReadDeviceStatus, access.ReadRelay, access.ReadEvents}},
+	"GET /api/ws":                   {anyOf: []access.Capability{access.ReadSensor, access.ReadDeviceStatus, access.ReadRelay, access.ReadEvents}},
 }
 
 func TestEveryRouteIsGuarded(t *testing.T) {
@@ -67,7 +73,7 @@ func TestEveryRouteIsGuarded(t *testing.T) {
 	for key, g := range routeGuards {
 		if g.public {
 			t.Run(key+" is open without a session", func(t *testing.T) {
-				assertNotRefused(t, router, key)
+				assertNotRefused(t, router, key, "")
 			})
 			continue
 		}
@@ -79,6 +85,23 @@ func TestEveryRouteIsGuarded(t *testing.T) {
 				assertStatus(t, router, key, sessionWithout(t, identity, needed), http.StatusForbidden)
 			})
 		}
+		if g.needsAnyOne() {
+			assertAnyOf(t, router, identity, key, g.anyOf)
+		}
+	}
+}
+
+// assertAnyOf checks a route that needs at least one of caps: a session
+// holding none of them is refused, one holding just one of them is not.
+func assertAnyOf(t *testing.T, router http.Handler, identity *testtokens.Issuer, key string, caps []access.Capability) {
+	t.Helper()
+	t.Run(key+" with none of its Capabilities", func(t *testing.T) {
+		assertStatus(t, router, key, sessionWithout(t, identity, caps...), http.StatusForbidden)
+	})
+	for _, c := range caps {
+		t.Run(key+" with only "+string(c), func(t *testing.T) {
+			assertNotRefused(t, router, key, identity.Access(t, "tester", []access.Capability{c}, time.Hour))
+		})
 	}
 }
 
@@ -100,9 +123,9 @@ func testRouter(t *testing.T, identity *testtokens.Issuer) *gin.Engine {
 }
 
 // sessionWithout signs a session holding the whole catalog except missing.
-func sessionWithout(t *testing.T, identity *testtokens.Issuer, missing access.Capability) string {
+func sessionWithout(t *testing.T, identity *testtokens.Issuer, missing ...access.Capability) string {
 	t.Helper()
-	caps := slices.DeleteFunc(slices.Clone(testtokens.Catalog), func(c access.Capability) bool { return c == missing })
+	caps := slices.DeleteFunc(slices.Clone(testtokens.Catalog), func(c access.Capability) bool { return slices.Contains(missing, c) })
 	return identity.Access(t, "tester", caps, time.Hour)
 }
 
@@ -123,18 +146,22 @@ func assertStatus(t *testing.T, router http.Handler, key, token string, want int
 	}
 }
 
-// assertNotRefused sends "METHOD path" with no session, from the console's own
-// origin, and fails if the answer is a refusal (401 or 403). What the handler
-// then does with no database behind it doesn't matter here.
-func assertNotRefused(t *testing.T, router http.Handler, key string) {
+// assertNotRefused sends "METHOD path" with session token ("" = none), from
+// the console's own origin, and fails if the answer is a refusal (401 or
+// 403). What the handler then does with no database behind it doesn't matter
+// here.
+func assertNotRefused(t *testing.T, router http.Handler, key, token string) {
 	t.Helper()
 	method, path, _ := strings.Cut(key, " ")
 	req := httptest.NewRequestWithContext(t.Context(), method, path, nil)
 	req.Header.Set("Origin", "http://"+req.Host)
+	if token != "" {
+		req.Header.Add("Cookie", httpapi.SessionCookie+"="+token)
+	}
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	if isRefusal(rec.Code) {
-		t.Fatalf("a public route refused a request without a session: %d", rec.Code)
+		t.Fatalf("%s refused the request: %d", key, rec.Code)
 	}
 }
 

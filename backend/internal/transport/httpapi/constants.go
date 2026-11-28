@@ -7,6 +7,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/FeelsCoderMan/plantwatch/backend/internal/domain/access"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/apperror"
 	"github.com/FeelsCoderMan/plantwatch/backend/internal/pkg/logger"
 )
@@ -80,6 +81,17 @@ const (
 	liveTypeRelayStates  = "relay_states"  // data: every Channel's state, after they changed
 	liveTypeFanControl   = "fan_control"   // Fan control's settings changed
 )
+
+// liveNeeds is the Capability a session must hold to receive each live
+// message type: the one table the handshake and every connection's filter
+// read.
+var liveNeeds = map[string]access.Capability{
+	liveTypeMeasurements: access.ReadSensor,
+	liveTypeDeviceStatus: access.ReadDeviceStatus,
+	liveTypeRelayStates:  access.ReadRelay,
+	liveTypeFanControl:   access.ReadRelay, // the fans are relay Channels
+	liveTypeEvent:        access.ReadEvents,
+}
 
 // SessionCookie is the HttpOnly cookie holding the session token (ADR 0009),
 // set by the identity service (ADR 0011).

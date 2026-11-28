@@ -3,6 +3,7 @@ package httpapi_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -105,6 +106,104 @@ func TestLivePublishesFanControl(t *testing.T) {
 	}
 }
 
+// Each connection carries only the messages its session may read: one of
+// every type is published, and the session sees just its own, in order.
+func TestLiveSendsOnlyWhatTheSessionMayRead(t *testing.T) {
+	tests := map[string]struct {
+		caps      []access.Capability
+		wantTypes []string
+	}{
+		"the Sensor only: measurements": {
+			caps:      []access.Capability{access.ReadSensor},
+			wantTypes: []string{"measurements"},
+		},
+		"device status only: status changes": {
+			caps:      []access.Capability{access.ReadDeviceStatus},
+			wantTypes: []string{"device_status"},
+		},
+		"the relays only: relay states and Fan control": {
+			caps:      []access.Capability{access.ReadRelay},
+			wantTypes: []string{"relay_states", "fan_control"},
+		},
+		"Events only: Events": {
+			caps:      []access.Capability{access.ReadEvents},
+			wantTypes: []string{"event"},
+		},
+		"the Sensor and Events: both, nothing else": {
+			caps:      []access.Capability{access.ReadSensor, access.ReadEvents},
+			wantTypes: []string{"measurements", "event"},
+		},
+		"every read: everything": {
+			caps:      everyRead,
+			wantTypes: []string{"measurements", "device_status", "relay_states", "fan_control", "event"},
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			hub := livehub.NewHub(oneOfEachQueue)
+			srv := startLiveServer(t, hub, logger.Discard())
+			conn, status, err := dialAs(t, srv, issueWith(t, tc.caps...))
+			if err != nil {
+				t.Fatalf("dial: %v (HTTP %d)", err, status)
+			}
+			waitForSubscribers(t, hub, 1)
+
+			publishOneOfEach(t, httpapi.NewLivePublisher(hub, testLabels))
+
+			if diff := cmp.Diff(tc.wantTypes, readTypesUntilQuiet(t, conn)); diff != "" {
+				t.Fatalf("message types mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+// publishOneOfEach publishes one message of every live type, in a fixed order.
+func publishOneOfEach(t *testing.T, p *httpapi.LivePublisher) {
+	t.Helper()
+	at := time.Date(2026, 11, 25, 10, 0, 1, 0, time.UTC)
+	booster := control.SavedRule{
+		Rule:  control.Rule{ID: "booster", Fans: []control.Fan{{Channel: 7, Label: "Spare 7"}}},
+		Saved: control.Saved{Settings: control.Settings{Mode: control.ModeAuto, Band: control.Band{Lower: 31, Upper: 33}}},
+	}
+	publish := []func() error{
+		func() error {
+			return p.Publish([]measurement.Measurement{{Device: device.Sensor, Quantity: measurement.QuantityTemperature, Value: 26.4, MeasuredAt: at}})
+		},
+		func() error { return p.PublishStatus(device.NewHealth(device.Sensor)) },
+		func() error { return p.PublishRelayStates(nil) },
+		func() error { return p.PublishFanControl(booster) },
+		func() error { return p.PublishEvent(switchedFan) },
+	}
+	for _, send := range publish {
+		if err := send(); err != nil {
+			t.Fatalf("publish: %v", err)
+		}
+	}
+}
+
+// readTypesUntilQuiet returns the type of every frame that arrives until
+// none has for liveQuiet.
+func readTypesUntilQuiet(t *testing.T, conn *websocket.Conn) []string {
+	t.Helper()
+	var types []string
+	for {
+		ctx, cancel := context.WithTimeout(t.Context(), liveQuiet)
+		_, data, err := conn.Read(ctx)
+		cancel()
+		if err != nil {
+			return types
+		}
+		var msg struct {
+			Type string `json:"type"`
+		}
+		if err := json.Unmarshal(data, &msg); err != nil {
+			t.Fatalf("decode frame %s: %v", data, err)
+		}
+		types = append(types, msg.Type)
+	}
+}
+
 func TestLiveDisconnects(t *testing.T) {
 	tests := map[string]struct {
 		end        func(t *testing.T, hub *livehub.Hub)
@@ -116,7 +215,7 @@ func TestLiveDisconnects(t *testing.T) {
 		"a client whose queue overflows is disconnected": {
 			end: func(_ *testing.T, hub *livehub.Hub) {
 				for range overflowFrames {
-					hub.Publish([]byte(`"m"`))
+					hub.Publish([]byte(`{"type":"event","data":"m"}`))
 				}
 			},
 			wantStatus: -1,
@@ -127,7 +226,7 @@ func TestLiveDisconnects(t *testing.T) {
 		// limit can end this connection.
 		"a client that stops reading is disconnected by the write time limit": {
 			end: func(_ *testing.T, hub *livehub.Hub) {
-				huge := []byte(`"` + strings.Repeat("x", stuckFrameBytes) + `"`)
+				huge := []byte(`{"type":"event","data":"` + strings.Repeat("x", stuckFrameBytes) + `"}`) // one the session may read
 				for range stuckFrames {
 					hub.Publish(huge)
 				}
@@ -308,8 +407,8 @@ func waitForLog(t *testing.T, logs *syncBuffer, want string) string {
 	return ""
 }
 
-// The live stream needs a session that may read both what it carries; the
-// connection ends, with close code 4401, when that session expires.
+// The live stream needs a session that may read any one of what it carries;
+// the connection ends, with close code 4401, when that session expires.
 func TestLiveSessions(t *testing.T) {
 	tests := map[string]struct {
 		token      func(t *testing.T) string
@@ -320,13 +419,21 @@ func TestLiveSessions(t *testing.T) {
 			token:      func(*testing.T) string { return "" },
 			wantStatus: http.StatusUnauthorized,
 		},
-		"a session that can't read device status: refused": {
-			token:      func(t *testing.T) string { return issueWith(t, access.ReadSensor) },
+		"a session that may read nothing the stream carries: refused": {
+			token:      func(t *testing.T) string { return issueWith(t, access.ReadThermocouple, access.WriteRelay) },
 			wantStatus: http.StatusForbidden,
 		},
-		"a session that can't read the Sensor: refused": {
-			token:      func(t *testing.T) string { return issueWith(t, access.ReadDeviceStatus) },
-			wantStatus: http.StatusForbidden,
+		"a session that may read only the Sensor stays open": {
+			token: func(t *testing.T) string { return issueWith(t, access.ReadSensor) },
+		},
+		"a session that may read only device status stays open": {
+			token: func(t *testing.T) string { return issueWith(t, access.ReadDeviceStatus) },
+		},
+		"a session that may read only the relays stays open": {
+			token: func(t *testing.T) string { return issueWith(t, access.ReadRelay) },
+		},
+		"a session that may read only Events stays open": {
+			token: func(t *testing.T) string { return issueWith(t, access.ReadEvents) },
 		},
 		"a viewer's session stays open": {
 			token: func(t *testing.T) string {

@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/coder/websocket"
@@ -35,17 +37,16 @@ type live struct {
 }
 
 // NewLive returns the live endpoint, GET /api/ws: a WebSocket that forwards
-// every message from source to a session that may read all of it.
+// each message from source that its session may read.
 func NewLive(source LiveSource, access Access) HandlerGroup {
 	return live{source: source, access: access}
 }
 
-// RegisterHandler mounts the WebSocket at /api/ws, needing every read
-// Capability whose messages it carries (read:sensor, read:device_status,
-// read:relay, read:events; a later change filters per message instead). The
-// session is checked before the upgrade.
+// RegisterHandler mounts the WebSocket at /api/ws, needing any one read
+// Capability whose messages it carries (liveNeeds). The session is checked
+// before the upgrade.
 func (l live) RegisterHandler(r gin.IRouter) {
-	r.GET("/api/ws", l.access.Require(access.ReadSensor, access.ReadDeviceStatus, access.ReadRelay, access.ReadEvents), l.stream)
+	r.GET("/api/ws", l.access.RequireAny(liveCapabilities()...), l.stream)
 }
 
 // LivePublisher encodes each live message once and hands the bytes to every
@@ -111,17 +112,18 @@ func (l live) stream(c *gin.Context) {
 	}
 	sub := l.source.Subscribe()
 	defer l.source.Unsubscribe(sub) // after the connection is closed: Shutdown waits for this
-	recordError(c, forward(c.Request.Context(), conn, sub, identityOf(c).ExpiresAt))
+	recordError(c, forward(c.Request.Context(), conn, sub, identityOf(c)))
 }
 
-// forward writes each message from sub to conn until one side ends it. A
-// client that fell behind or can't take a write in time is cut off at once
-// (it reconnects and back-fills) and the reason returned; at shutdown the
-// connection is closed politely as "going away"; when the session expires,
-// with closeSessionExpired, so the console asks the operator to sign in.
-func forward(ctx context.Context, conn *websocket.Conn, sub *livehub.Subscription, sessionEnds time.Time) error {
+// forward writes each message from sub that id may read to conn until one
+// side ends it. A client that fell behind or can't take a write in time is
+// cut off at once (it reconnects and back-fills) and the reason returned; at
+// shutdown the connection is closed politely as "going away"; when the
+// session expires, with closeSessionExpired, so the console asks the
+// operator to sign in.
+func forward(ctx context.Context, conn *websocket.Conn, sub *livehub.Subscription, id access.Identity) error {
 	ctx = conn.CloseRead(ctx) // we never read data; this answers pings and notices the client closing
-	expiry := time.NewTimer(time.Until(sessionEnds))
+	expiry := time.NewTimer(time.Until(id.ExpiresAt))
 	defer expiry.Stop()
 	for {
 		select {
@@ -135,12 +137,33 @@ func forward(ctx context.Context, conn *websocket.Conn, sub *livehub.Subscriptio
 			if !open {
 				return closeEnded(conn, sub.Err())
 			}
+			if !mayRead(id, msg) {
+				continue
+			}
 			if err := writeWithin(ctx, conn, msg); err != nil {
 				_ = conn.CloseNow()
 				return writeFailure(ctx, err)
 			}
 		}
 	}
+}
+
+// mayRead reports whether id holds the Capability msg's type needs. A
+// message whose type can't be read, or isn't in liveNeeds, goes to no one.
+func mayRead(id access.Identity, msg []byte) bool {
+	var head struct {
+		Type string `json:"type"`
+	}
+	if err := json.Unmarshal(msg, &head); err != nil {
+		return false
+	}
+	need, known := liveNeeds[head.Type]
+	return known && id.Can(need)
+}
+
+// liveCapabilities lists each Capability in liveNeeds once, sorted.
+func liveCapabilities() []access.Capability {
+	return slices.Compact(slices.Sorted(maps.Values(liveNeeds)))
 }
 
 // closeEnded closes conn once its subscription has ended, for reason.
