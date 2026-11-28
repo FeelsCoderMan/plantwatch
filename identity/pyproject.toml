@@ -64,6 +64,12 @@ ignore_missing_imports = true
 [tool.django-stubs]
 django_settings_module = "config.settings"
 
+# Editors' pyright resolves imports against the uv-managed venv, not the system Python.
+[tool.pyright]
+venvPath = "."
+venv = ".venv"
+pythonVersion = "3.13"
+
 [tool.importlinter]
 root_packages = ["access", "api", "config", "testsupport"]
 

@@ -71,7 +71,7 @@ def renew(refresh: str) -> IssuedSession:
     if not is_usable(user):
         raise Refused
     _use_up(old)
-    return _issue(user, ends=old[EXPIRY_CLAIM])
+    return _issue(user, ends=int(old[EXPIRY_CLAIM]))
 
 
 def end(refresh: str) -> None:

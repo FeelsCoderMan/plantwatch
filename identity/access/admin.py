@@ -144,8 +144,10 @@ class AccountForm(UserChangeForm[User]):
         self.fields["seen_version"].initial = self.instance.version
         self.fields["seen_active"].initial = self.instance.is_active
 
+    # A plain property, not Django's cached_property: it reads cleaned_data, so a
+    # copy cached before cleaning would be wrong.
     @property
-    def changed_data(self) -> list[str]:
+    def changed_data(self) -> list[str]:  # pyright: ignore[reportIncompatibleVariableOverride]
         """What the admin changed on the page (its change log, and what is
         saved): never the hidden seen fields, and Active only when switched
         against what the page showed."""
