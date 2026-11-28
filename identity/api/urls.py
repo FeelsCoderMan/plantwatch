@@ -1,20 +1,13 @@
-"""The API's routes: /api/auth/login, /refresh, /logout, /me; and /api/users."""
+"""The API's routes, from its viewsets: /api/auth/login, /refresh, /logout,
+/me; /api/users, /api/users/catalog, /api/users/<username> and its actions.
+No trailing slashes (the paths the console and nginx use)."""
 
-from django.urls import path
+from rest_framework.routers import SimpleRouter
 
-from api import users, views
+from api.viewsets import SessionViewSet, UserViewSet
 
-urlpatterns = [
-    path("auth/login", views.Login.as_view()),
-    path("auth/refresh", views.Refresh.as_view()),
-    path("auth/logout", views.Logout.as_view()),
-    path("auth/me", views.Me.as_view()),
-    path("users", users.UserList.as_view()),
-    path("users/catalog", users.Catalog.as_view()),  # before users/<username>
-    path("users/<str:username>", users.OneUser.as_view()),
-    path("users/<str:username>/capabilities", users.UserCapabilities.as_view()),
-    path("users/<str:username>/password", users.Password.as_view()),
-    path("users/<str:username>/deactivate", users.Deactivate.as_view()),
-    path("users/<str:username>/reactivate", users.Reactivate.as_view()),
-    path("users/<str:username>/history", users.History.as_view()),
-]
+router = SimpleRouter(trailing_slash=False)
+router.register("auth", SessionViewSet, basename="session")
+router.register("users", UserViewSet, basename="user")  # users/catalog routes before users/<name>
+
+urlpatterns = router.urls

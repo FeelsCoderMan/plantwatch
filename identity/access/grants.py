@@ -1,5 +1,6 @@
 """The grant rules: grant, revoke, what a user holds, and presets."""
 
+from collections.abc import Iterable
 from datetime import datetime
 
 from django.db import transaction
@@ -47,8 +48,17 @@ def revoke(held: CapabilityGrant, by: User | None, at: datetime | None = None) -
 
 def active_capabilities(user: User) -> list[str]:
     """What user holds now, in catalog order."""
-    held = _active_grants(user).values_list("capability", flat=True)
-    return sorted(held, key=lambda c: CATALOG_ORDER.get(c, len(CATALOG_ORDER)))
+    return in_catalog_order(_active_grants(user).values_list("capability", flat=True))
+
+
+def in_catalog_order(names: Iterable[str]) -> list[str]:
+    """Capability names sorted as the catalog lists them."""
+    return sorted(names, key=lambda c: CATALOG_ORDER.get(c, len(CATALOG_ORDER)))
+
+
+def active_grants() -> QuerySet[CapabilityGrant]:
+    """Every grant that hasn't been revoked."""
+    return CapabilityGrant.objects.filter(revoked_at__isnull=True)
 
 
 @transaction.atomic
@@ -95,4 +105,4 @@ def _bump_version(user: User) -> None:
 
 def _active_grants(user: User) -> QuerySet[CapabilityGrant]:
     """user's grants that haven't been revoked."""
-    return CapabilityGrant.objects.filter(user=user, revoked_at__isnull=True)
+    return active_grants().filter(user=user)

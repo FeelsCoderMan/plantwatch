@@ -32,10 +32,13 @@ class HasCapability(BasePermission):
     out: 403, never allowed by accident."""
 
     def has_permission(self, request: Request, view: APIView) -> bool:
+        action = getattr(view, "action", None)
+        if action is None:  # no action takes this method: DRF answers 405
+            return True
         user = request.user
         if not is_usable_user(user):
             raise NotAuthenticated
-        needs = capability_for(view, request)
+        needs = capability_for(view, action)
         return needs is not None and holds(user, needs)
 
 
@@ -62,10 +65,7 @@ def is_usable_user(user: Any) -> TypeGuard[User]:
     return isinstance(user, User) and user.is_active
 
 
-def capability_for(view: APIView, request: Request) -> Capability | None:
-    """What the view's table says the action asked for needs; None if it
-    leaves the action out. The action is the view's own (a viewset's), else
-    the HTTP method."""
+def capability_for(view: APIView, action: str) -> Capability | None:
+    """What the view's table says action needs; None if it leaves it out."""
     table: dict[str, Capability] = getattr(view, "capabilities", {})
-    action = getattr(view, "action", None) or str(request.method).lower()
     return table.get(action)

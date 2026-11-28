@@ -8,12 +8,13 @@ from datetime import datetime
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Q, QuerySet
+from django.db.models import Prefetch, Q, QuerySet
 from django.utils import timezone
 
 from access import sessions
 from access.constants import (
     CATALOG_ORDER,
+    PREFETCHED_GRANTS,
     RESERVED_USERNAMES,
     AccountChangeKind,
     Capability,
@@ -32,9 +33,11 @@ from access.exceptions import (
 from access.grants import (
     activation_change,
     active_capabilities,
+    active_grants,
     active_grants_of,
     grant,
     holders,
+    in_catalog_order,
     is_active,
     revoke,
 )
@@ -57,8 +60,19 @@ def find(username: str) -> User | None:
 
 
 def everyone() -> QuerySet[User]:
-    """Every user, by username."""
-    return User.objects.order_by("username")
+    """Every user, by username, with what each holds loaded in the same go
+    (capabilities_of reads it: one query for them all, not one per user)."""
+    held_now = Prefetch("capabilities", queryset=active_grants(), to_attr=PREFETCHED_GRANTS)
+    return User.objects.order_by("username").prefetch_related(held_now)
+
+
+def capabilities_of(user: User) -> list[str]:
+    """What user holds now, in catalog order: as everyone() loaded it, or
+    read for this user alone."""
+    loaded: list[CapabilityGrant] | None = getattr(user, PREFETCHED_GRANTS, None)
+    if loaded is None:
+        return active_capabilities(user)
+    return in_catalog_order(g.capability for g in loaded)
 
 
 def create(username: str, password: str, by: User) -> User:

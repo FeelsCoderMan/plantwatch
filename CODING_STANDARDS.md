@@ -208,10 +208,15 @@ The Go rules above carry over; these are their Python forms. The identity servic
   | Package | Holds | May import |
   |---|---|---|
   | `access/` | The domain: the capability catalog and presets, `User`, `CapabilityGrant`, `AccountChange`, the grant/revoke rules (`access/grants.py` and similar), the seed command, and the Django admin for these models | Django, nothing of ours |
-  | `api/` | HTTP only: views, serializers, cookies, the Origin check, the error handler. A view parses input, calls `access`, and shapes the answer; it holds no rule | `access` |
+  | `api/` | HTTP only, on DRF's own parts (ADR 0015): `authentication.py` (the session cookie), `permissions.py` (`SameOriginWrites`, `HasCapability`, `HasSession`), `serializers.py` (strict input fields, answers), `errors.py` (the one refusal table and the error shape), `viewsets.py` (`SessionViewSet`, `UserViewSet`) on one router in `urls.py`, cookies. An action reads its input through a serializer, calls `access`, and answers; it holds no rule and catches no refusal | `access` |
   | `config/` | Settings (from the environment only, ADR 0003), URL routing, WSGI, logging setup: the composition root | everything |
 
   Business rules live in `access`, never in a view or a serializer; a rule written twice is a bug waiting.
+- **Adding to the API** (ADR 0015):
+  - **A read:** a method with `@action` on the viewset (or a standard one: `list`, `retrieve`), its entry in the viewset's `capabilities` table, and a serializer for what it answers (and an `Input` serializer for any query it reads).
+  - **A write:** the same, plus its function in `access/accounts.py` (the rule, under `lock_for_change` if it touches what the last-user-manager rule guards) and an `Input` serializer for its body.
+  - **A refusal:** its exception in `access/exceptions.py` and its row in `api/errors.py`'s `REFUSALS` (status, code, field); a new code is a new `ErrorCode` member.
+  - Input fields are the strict fields in `api/serializers.py`, never DRF's stock ones (they accept "0" as a number, a number as text, trim whitespace). Guard tests fail when an action has no `capabilities` entry or an input field can refuse with an untranslated code.
 - **The Django admin changes accounts only through `access/accounts.py`**, like the API: the same rules and the same lock, refusals shown as form errors (enforced by import-linter: `access.admin` never imports `access.grants`). The one exception: Django's own password forms (add user, set password) keep setting the password, with the same validators; what must follow is still `accounts`' (`is_taken`, `password_was_set`).
 - **Constants in `constants.py`** per package, each with a comment: error codes, cookie names and paths, lifetimes, claim names, catalog entries. Error codes are API contract (rule 8): never renamed or reused.
 - **Name compound conditions** (rule 5): `is_active_grant(grant)`, `holds(user, capability)`, `is_last_user_manager(user)`, not inline `a and not b or c`.
@@ -220,7 +225,7 @@ The Go rules above carry over; these are their Python forms. The identity servic
 - **No raw SQL** (rule 3a): schema only through models and migrations (`makemigrations`, reviewed, never edited once applied); queries only through the ORM.
 - **Settings only from the environment.** Every required variable is read at start and a missing or malformed one stops the service with a message naming it; no silent defaults for anything secret or deployment-specific.
 - **HTTP responses follow rule 8.** Success: the status plus the payload, no envelope. Failure: the status alone, or error codes (`{"error_code": …}`, with `field` for an input) when the status is ambiguous. DRF's default `{"detail": "…"}` prose never reaches a client: one exception handler (`api/errors.py`) turns every failure into rule 8's shape.
-- **Errors** (rule 9): `access` raises specific exceptions (`GrantExists`, `CannotRevokeOwnManagement`); the view maps each to a status and code; the failure is logged once, at the edge, never logged and re-raised.
+- **Errors** (rule 9): `access` raises specific exceptions, all in `access/exceptions.py` (`GrantExists`, `LastUserManager`); `api/errors.py` maps each to a status and code in one table; the failure is logged once, at the edge, never logged and re-raised.
 - **Logging** through the standard `logging` module only, configured once in `config/` as JSON on stdout with the same fields as Go (level, message, request ID). No `print`. Never a password or a token in a log.
 - **Tests are table-driven** (rule 10): `@pytest.mark.parametrize` with readable `ids` (or `pytest.param(..., id="…")`) for every test with more than one case. Test through the agreed seam (the Django test client for HTTP and admin pages, the `access` functions for rules), against a real Postgres, never by mocking our own modules. Expected values are literals from the spec.
 - **Clean tooling:** `ruff check`, `ruff format --check`, `mypy --strict`, `lint-imports` and `pytest` all pass (`make identity-lint`, `make identity-test`).

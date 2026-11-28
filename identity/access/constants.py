@@ -65,6 +65,9 @@ GROUPS: dict[Capability, Group] = {
     **dict.fromkeys(_USERS, Group.USERS),
 }
 
+# Where everyone() puts each user's active grants, loaded with the users.
+PREFETCHED_GRANTS = "active_grants"
+
 # Usernames no one can take: they'd hide an API path (/api/users/catalog).
 RESERVED_USERNAMES = frozenset({"catalog"})
 

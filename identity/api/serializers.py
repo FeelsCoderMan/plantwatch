@@ -10,8 +10,8 @@ from typing import Any, ClassVar
 from rest_framework import serializers
 from rest_framework.request import Request
 
+from access.accounts import capabilities_of
 from access.constants import GROUPS, PRESET_CAPABILITIES, Capability, Preset
-from access.grants import active_capabilities
 from access.models import User
 from access.sessions import Session
 from api.constants import HISTORY_PAGE, HISTORY_TIMESTAMP_FORMAT, TIMESTAMP_FORMAT, ErrorCode
@@ -151,7 +151,7 @@ class UserAnswer(serializers.Serializer):  # type: ignore[type-arg]
     version = serializers.IntegerField()
 
     def get_capabilities(self, user: User) -> list[str]:
-        return active_capabilities(user)
+        return capabilities_of(user)
 
 
 class EntryAnswer(serializers.Serializer):  # type: ignore[type-arg]

@@ -32,17 +32,24 @@ from access.models import User
 
 @dataclass(frozen=True)
 class Session:
-    """Who is signed in, with what, until when; and the tokens that say so."""
+    """Who is signed in, with what, until when, as an access token says."""
 
     username: str
     perms: list[str]
     expires_at: datetime  # when the access token expires
-    ends_at: datetime | None = None  # when the session (its refresh token) ends
-    access: str = ""
-    refresh: str = ""
 
 
-def sign_in(username: str, password: str) -> Session:
+@dataclass(frozen=True)
+class IssuedSession(Session):
+    """A session just started or renewed: also its end, and the tokens to
+    hand out."""
+
+    ends_at: datetime  # when the session (its refresh token) ends
+    access: str
+    refresh: str
+
+
+def sign_in(username: str, password: str) -> IssuedSession:
     """Starts a session for a matching, active user. An unknown username and a
     wrong password are refused alike, after the same password work."""
     user = authenticate(username=username, password=password)
@@ -52,7 +59,7 @@ def sign_in(username: str, password: str) -> Session:
 
 
 @transaction.atomic
-def renew(refresh: str) -> Session:
+def renew(refresh: str) -> IssuedSession:
     """Exchanges a refresh token for a new pair, reading the user's grants
     again and keeping the session's end. The used token is blacklisted before
     anything is issued, so it can't be used twice, even at the same moment."""
@@ -116,7 +123,7 @@ def _use_up(token: RefreshToken) -> None:
         raise Refused
 
 
-def _issue(user: User, ends: int | None) -> Session:
+def _issue(user: User, ends: int | None) -> IssuedSession:
     """Signs a new refresh token and its access token for user's grants now.
     ends (seconds since the epoch) keeps an existing session's end; neither
     token is given a later expiry."""
@@ -127,7 +134,7 @@ def _issue(user: User, ends: int | None) -> Session:
     refresh[PERMS_CLAIM] = active_capabilities(user)
     access = refresh.access_token
     access[EXPIRY_CLAIM] = min(int(access[EXPIRY_CLAIM]), int(refresh[EXPIRY_CLAIM]))
-    return Session(
+    return IssuedSession(
         username=user.get_username(),
         perms=list(refresh[PERMS_CLAIM]),
         expires_at=expiry_of(access),

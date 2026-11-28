@@ -5,11 +5,11 @@ from datetime import UTC, datetime
 from django.conf import settings
 from rest_framework.response import Response
 
-from access.sessions import Session
+from access.sessions import IssuedSession
 from api.constants import COOKIE_SAMESITE, REFRESH_COOKIE, SESSION_COOKIE, Cookie
 
 
-def set_session(response: Response, session: Session) -> None:
+def set_session(response: Response, session: IssuedSession) -> None:
     """Stores the session's tokens, each cookie lasting as long as its token."""
     _set(response, SESSION_COOKIE, session.access, _seconds_until(session.expires_at))
     _set(response, REFRESH_COOKIE, session.refresh, _seconds_until(session.ends_at))
@@ -21,10 +21,8 @@ def clear_session(response: Response) -> None:
     _set(response, REFRESH_COOKIE, "", 0)
 
 
-def _seconds_until(moment: datetime | None) -> int:
+def _seconds_until(moment: datetime) -> int:
     """Whole seconds from now until moment (none left once it has passed)."""
-    if moment is None:
-        return 0
     return max(0, round((moment - datetime.now(tz=UTC)).total_seconds()))
 
 
