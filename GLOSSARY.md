@@ -127,13 +127,17 @@ _Avoid_: author, source, initiator
 ### Control
 
 **Fan control**:
-The rule that switches the fan Channel from the Sensor's temperature: on above the Band's upper threshold, off below its lower one, unchanged in between.
-_Avoid_: thermostat, auto-fan, rules engine (for this one rule)
+Switching relay Channels from the Sensor's temperature by its rules: each rule turns its Channels on above its Band's upper threshold, off below its lower one, and leaves them unchanged in between.
+_Avoid_: thermostat, auto-fan, rules engine
+
+**Fan control rule**:
+One hysteresis rule of Fan control: an id and the Channels it drives, set in configuration (ADR 0014), with its own Mode and Band, changed at runtime. Rules and Channels are n-to-n; two rules sharing a Channel must not **conflict** (some temperature making one say on and the other off).
+_Avoid_: zone, loop, automation
 
 **Band**:
-The temperature range between Fan control's lower and upper thresholds, inside which the fan is never switched.
+The temperature range between a Fan control rule's lower and upper thresholds, inside which the rule never switches its Channels.
 _Avoid_: deadband, window, range
 
 **Mode**:
-Whether Fan control drives the fan Channel (**Auto**) or only people do (**Manual**).
+Whether a Fan control rule drives its Channels (**Auto**) or only people do (**Manual**).
 _Avoid_: state, setting
