@@ -7,7 +7,7 @@
 
 SYSTEMS := backend frontend identity
 
-## env: create .env from .env.example, generating every dev-only secret (never overwrites)
+## env: write a new .env from .env.example with generated secrets (asks before replacing .env and the stack's data)
 env:
 	@./scripts/make-env.sh
 

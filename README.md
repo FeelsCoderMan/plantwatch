@@ -42,7 +42,7 @@ make env
 docker compose up                 # .env with freshly generated secrets
 ```
 
-make env command allows project to apply copy operation from .env.example to .env and generate environment values that are randomized since it is sensitive.
+make env command allows project to apply copy operation from .env.example to .env and generate environment values that are randomized since it is sensitive. If a `.env` or the stack's containers and volumes already exist, it lists them and asks before replacing them: Postgres keeps the password it was created with, so new secrets need new databases, and answering yes deletes the stack's data. Docker must be running.
 
 Then open the console at <http://localhost:13000> and sign in (see [Test credentials](#test-credentials-and-capabilities)). Grafana is at <http://localhost:13001>. Admin console is at <http://localhost:13000/admin>.
 
@@ -231,7 +231,7 @@ curl -s -b jar http://localhost:13000/api/devices
 
 **Seeing a revocation take effect:** sign in to the console as `operator`; in <http://localhost:13000/admin/> (as `admin`) open the user `operator`, tick **Revoke** on *Switch relays* (`write:relay`) and save. Within 5 minutes the console's relay buttons disappear without a reload, and a relay switch with that session gets `403`. For a quicker demo set `ACCESS_TOKEN_TTL=1m` in `.env` and run `docker compose up -d identity`. Every grant and revoke, with who did it and when, is in the admin's *Capability grants* list.
 
-Upgrading an older `.env`: `make env` appends the variables it lacks (`JWT_PUBLIC_KEY_PATH` and the identity ones). Leftover `JWT_SIGNING_KEY`, `JWT_TTL` and `PROMETHEUS_URL` lines are no longer read and can be deleted.
+Upgrading an older `.env`: run `make env` again for a new one with every current variable (it asks first, and removes the stack's data).
 
 Known limits: sign-in has no rate limiting; `SESSION_COOKIE_SECURE` is `false` because the stack serves plain HTTP (set it `true` behind HTTPS).
 
@@ -450,7 +450,7 @@ Each system has its own Makefile (`backend/`, `frontend/`, `identity/`). The roo
 
 | Target | Does |
 | --- | --- |
-| `make env` | Create `.env` from `.env.example` with generated secrets (never overwrites; appends variables an existing `.env` lacks) |
+| `make env` | Write a new `.env` from `.env.example` with generated secrets; if a `.env` or the stack's containers and volumes exist, asks before replacing them (yes deletes the stack's data) |
 | `make up` / `make down` | Build and start / stop the stack |
 | `make test` | Every system's tests: `backend-test`, `frontend-test`, `identity-test` |
 | `make lint` | Every system's checks: `backend-lint`, `frontend-lint`, `identity-lint` |
