@@ -44,7 +44,7 @@ docker compose up                 # .env with freshly generated secrets
 
 make env command allows project to apply copy operation from .env.example to .env and generate environment values that are randomized since it is sensitive. If a `.env` or the stack's containers and volumes already exist, it lists them and asks before replacing them: Postgres keeps the password it was created with, so new secrets need new databases, and answering yes deletes the stack's data. Docker must be running.
 
-Then open the console at <http://localhost:13000> and sign in (see [Test credentials](#test-credentials-and-capabilities)). Grafana is at <http://localhost:13001>. Admin console is at <http://localhost:13000/admin>.
+Then open the console at <http://localhost:13000> and sign in (see [Test credentials](#test-credentials-and-capabilities)). Grafana is at <http://localhost:13001>. Admin console is at <http://localhost:13000/admin/>.
 
 To make a Device faulty while the stack runs, inject a Fault into it (see [Faults](#faults)):
 

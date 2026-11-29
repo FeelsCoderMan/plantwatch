@@ -4,6 +4,9 @@
 server {
     listen ${FRONTEND_HTTP_PORT};
     root /usr/share/nginx/html;
+    # nginx's own redirects (/admin to /admin/) send a bare path: an absolute
+    # one would name this container's port, not the host port the browser used.
+    absolute_redirect off;
 
     # Same origin for the app and the API: no CORS, no backend hostname in the app.
     location /api/ {
