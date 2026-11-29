@@ -1,0 +1,6 @@
+# Check out every text file with LF line endings, on every OS. Git for
+# Windows otherwise converts them to CRLF, and the shell scripts (make env's
+# scripts/make-env.sh, the start.sh files copied into the images) then fail
+# with "bash\r: No such file or directory". Git still detects binary files
+# and leaves them as they are.
+* text=auto eol=lf
