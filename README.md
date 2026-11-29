@@ -82,13 +82,14 @@ flowchart LR
   proxy --> sim["modbus-sim<br/>simulated Devices"]
   backend --> db[("Postgres<br/>Measurements, Events,<br/>Fan control")]
   migrate["migrate (one-shot)"] --> db
+  backend -.->|"same Go module"| migrate
   prometheus["Prometheus"] -->|"scrapes /metrics"| backend
   backend -->|"one fixed query:<br/>poll success"| prometheus
   grafana["Grafana<br/>Plant overview"] --> prometheus
-  you([make backend-fault / backend-temp]) -->|"admin API"| sim
+  you([make backend-fault / backend-temp]) -->|"admin API"| proxy
 ```
 
-The identity service signs every session token with a private key only it holds; the backend checks them with the public key alone and never calls identity on a request, so an identity outage can't stop the device backend or end a session already issued ([Sessions](#sessions-and-revocation)). The backend and the Simulator are separate processes built from one Go module, so both read the same register map. They meet only over Modbus TCP sockets. Each Device has its own port, behind a proxy that can inject Faults on the wire.
+The identity service signs every session token with a private key only it holds; the backend checks them with the public key alone and never calls identity on a request, so an identity outage can't stop the device backend or end a session already issued ([Sessions](#sessions-and-revocation)). The backend, its one-shot `migrate` job and the Simulator are three binaries built from one Go module (`backend/cmd/server`, `migrate`, `modbus-sim`), so the backend and the Simulator read the same register map. They meet only over Modbus TCP sockets. Each Device has its own port, behind a proxy that can inject Faults on the wire.
 
 **Identity layers** (`identity/`, Django). The same one-way rule, enforced by import-linter:
 
