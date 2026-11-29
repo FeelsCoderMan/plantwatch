@@ -2,21 +2,71 @@
 
 An operator console and Go backend for simulated industrial devices on Modbus TCP: live values, relay control and automatic fan control.
 
-A Go backend polls a separate Modbus Simulator (a temperature/humidity Sensor and an 8-Channel relay card) over real sockets, stores every Measurement in Postgres, and pushes it live to a React console. Fan control switches fans from the temperature with hysteresis, by rules set in configuration. Operators switch relays with read-back confirmation, every action and status change lands in an Event log, and Prometheus and Grafana watch it all. Sign-in issues a JWT, and every route checks the specific Capability it needs.
+**Contents:**
 
-**Contents:** [Run it](#run-it) · [Architecture](#architecture) · [Design decisions](#design-decisions) · [Conventions](#conventions) · [Services and ports](#services-and-ports) (API, credentials, response rules) · [Simulator](#simulator) (register map, Faults) · [Metrics and Grafana](#metrics-and-grafana) · [Fan control](#fan-control) · [Polling](#polling) · [Live updates](#live-updates) · [Console](#console-frontend) · [Running the tests](#running-the-tests) · [Known limitations](#known-limitations) · [AI usage](AI_USAGE.md)
+- [Short Description](#short-description)
+- [Dependencies](#dependencies)
+- [Quick Start](#quick-start)
+- [Architecture](#architecture)
+- [Design decisions](#design-decisions)
+- [Conventions](#conventions)
+- [Services and ports](#services-and-ports) (API, credentials, response rules)
+- [Simulator](#simulator) (register map, Faults)
+- [Metrics and Grafana](#metrics-and-grafana)
+- [Fan control](#fan-control)
+- [Assumptions](#assumptions)
+- [Polling](#polling)
+- [Live updates](#live-updates)
+- [Console](#console-frontend)
+- [Make targets](#make-targets)
+- [Migration CLI](#migration-cli)
+- [Logs](#logs)
+- [Running the tests](#running-the-tests)
+- [Known limitations](#known-limitations)
+- [AI usage](AI_USAGE.md)
 
-## Run it
+## Short Description
 
-Requirements: Docker with Compose v2, `make` and `openssl`.
+Backend implemented with golang polls a separated Modbus Simulator over real sockets, stores every measurement into postgres and pushes it live to frontend implemented with React.js. In simulator, fan control switches fans from the temperature with hysteresis, by rules set in configuration. Operators switch relays with read-back confirmation, every action and status change lands in an Event log, and Prometheus and Grafana watch it all. Sign-in issues a JWT, and every route checks the specific Capability it needs. Capabilities are granted from admin console implemented by django framework.
+
+## Dependencies
+
+- Docker with Compose v2
+- make
+- openssl
+
+## Quick Start
 
 ```sh
-make env && docker compose up                 # .env with freshly generated secrets
+make env
+docker compose up                 # .env with freshly generated secrets
 ```
 
-Then open the console at http://localhost:13000 and sign in (see [Test credentials](#test-credentials-and-capabilities)). Grafana is at http://localhost:13001.
+make env command allows project to apply copy operation from .env.example to .env and generate environment values that are randomized since it is sensitive.
 
-**One file configures everything:** the repo-root `.env`. Docker Compose substitutes `${…}` from it and hands it to every container, so each value is defined once. **How each container is built and started** (image version, user, start command, healthcheck) is written once too, in its system's Dockerfile: `backend/`, `identity/` or `frontend/` (ADR 0013); the one compose file at the root only wires them together. Every setting is required and nothing has a built-in default: a missing one stops Compose, or the service, with a message naming it. The secrets in `.env.example` start with `dev-only-`. They are placeholders, never real secrets: `make env` copies the file and replaces each of them with a random value (it never overwrites an existing `.env`).
+Then open the console at <http://localhost:13000> and sign in (see [Test credentials](#test-credentials-and-capabilities)). Grafana is at <http://localhost:13001>. Admin console is at <http://localhost:13000/admin>.
+
+To make a Device faulty while the stack runs, inject a Fault into it (see [Faults](#faults)):
+
+```sh
+make backend-fault MODE=drop DEVICE=sensor                # the Sensor stops answering
+make backend-fault MODE=delay DEVICE=sensor DELAY_MS=1000 # answers too late (timeout)
+make backend-fault MODE=corrupt DEVICE=relay_card         # the relay card answers malformed frames
+make backend-fault MODE=none DEVICE=sensor                # clear it: the Device recovers by itself
+```
+
+`DEVICE` is `sensor` or `relay_card`, and `MODE` is `drop`, `delay` (needs `DELAY_MS`), `corrupt` or `none`. The console's Device strip shows the Device going Degraded, then Offline, and each change lands in the Events tab.
+
+To see Fan control switch the fan, drive the Sensor's temperature (see [Driving the temperature](#driving-the-temperature)):
+
+```sh
+make backend-temp HOLD=31                      # hold at 31 °C: above the Band, so Fan 1 turns on in Auto
+make backend-temp RAMP=25 RATE=0.5             # move to 25 °C at 0.5 °C/s, then hold: Fan 1 turns off below 27 °C
+make backend-temp WALK=1                       # back to the normal random walk
+make backend-sweep FROM=25 TO=32 RATE=0.5      # 25 → 32 → 25 °C: one switch on and one off
+```
+
+Fan control acts only while its Mode is Auto (the default; see [Fan control](#fan-control)). Each switch lands in the Events tab, and in the backend's log: `docker compose logs -f backend | grep fan_auto_switched`. Every other make rule is listed in [Make targets](#make-targets).
 
 ## Architecture
 
@@ -43,7 +93,7 @@ The identity service signs every session token with a private key only it holds;
 **Identity layers** (`identity/`, Django). The same one-way rule, enforced by import-linter:
 
 | Package | Holds |
-|---|---|
+| --- | --- |
 | `access/` | The domain: the Capability catalog and presets, `User`, `CapabilityGrant`, `AccountChange`, the grant rules, sessions and tokens, the seed command, and the Django admin |
 | `api/` | HTTP only: the sign-in endpoints, cookies, the Origin check, the error shape. Imports `access`, never the reverse |
 | `config/` | Settings (from the environment only), routing, request logging, the key generator: the composition root |
@@ -51,7 +101,7 @@ The identity service signs every session token with a private key only it holds;
 **Backend layers** (`backend/internal`). The folder says what role a package has; the package name says which part of the plant, or which technology, it covers. In handler → service → repository terms: handlers are `transport/httpapi`, services are `service/`, repositories are `repository/` (ADR 0012).
 
 | Layer | Holds | Examples |
-|---|---|---|
+| --- | --- | --- |
 | `domain/` | The plant's types and rules; standard library only, no I/O | `device` (status, health, backoff), `measurement`, `registers` (the register map), `access` (the Capability catalog, a session's Identity), `audit` (Events), `control` (the hysteresis rule) |
 | `service/` | Use cases: orchestration, goroutines, queues. Each declares the interfaces it needs | `polling` (one `Loop` for every Device), `ingest`, `journal`, `fancontrol` (sign-in lives in the identity service) |
 | `repository/` | One repository per database table (GORM), satisfying those interfaces | `Measurements`, `Events`, `FanControl` |
@@ -63,14 +113,10 @@ The identity service signs every session token with a private key only it holds;
 | `config/` | Environment → typed settings for each binary; imported only by `cmd` and `app` | |
 | `simulator/` | The stand-in hardware: a separate application, outside the plant's layers | the Devices' models, Modbus servers, fault proxy, admin API |
 
-Outside `internal/`, **`backend/infrastructure/`** holds no Go code: the config `backend/Dockerfile`'s `prometheus` and `grafana` targets copy into their images, `prometheus/` (the scrape config template and its start script) and `grafana/` (the datasource, provisioning and the Plant overview dashboard). The same Dockerfile also has the `postgres` target (the device database), as identity's has its own.
-
-`cmd/<binary>/main.go` only handles signals, loads config and calls its app. Imports point one way: `pkg ← domain ← service ← transport ← app ← cmd`, with repository, adapter and infrastructure beside the services and wired in by `app`. **golangci-lint (`depguard`) fails the build** on an import in any other direction. It also fails on a third-party library used outside the layer that wraps it: gin only in `transport`, GORM only in `infrastructure/postgres` and `repository`, the Modbus library only in `adapter/modbusclient` and the Simulator, and so on.
-
 **Frontend layers** (`frontend/src`), enforced by ESLint the same way: `lib ← api ← live ← features ← app`.
 
 | Folder | Holds |
-|---|---|
+| --- | --- |
 | `lib/` | Plain helpers and shared vocabulary: formatting, time, theme storage, labels several features show |
 | `api/` | Transport, zod schemas (everything from the network is validated here), errors, the messages table, one module per endpoint |
 | `live/` | The console's one store: `LiveFeed`, a facade over the WebSocket connection, the back-fill and the store, plus the pure reducers of the live state |
@@ -81,7 +127,7 @@ Outside `internal/`, **`backend/infrastructure/`** holds no Go code: the config 
 ## Design decisions
 
 | Decision | Why |
-|---|---|
+| --- | --- |
 | **One Go module** for the backend and the Simulator, as separate binaries | Both import the same register map, its single source of truth. They still talk only over real sockets |
 | **One Modbus port per Device** (instead of one port with disjoint ranges) | Faults work per connection: on a shared port, faulting the Sensor would take the relay card down too |
 | **Faults come from a TCP proxy** in front of each Device | Real bytes on the wire: dropped connections, and held-back or malformed frames, which a Modbus handler can't produce |
@@ -113,7 +159,7 @@ Outside `internal/`, **`backend/infrastructure/`** holds no Go code: the config 
 ## Services and ports
 
 | Service | Host port | What it is |
-|---|---|---|
+| --- | --- | --- |
 | `frontend` | **13000** (`FRONTEND_HOST_PORT`) | The operator console (React, served by nginx, which proxies `/api` to the backend) |
 | `backend` | **18080** on `127.0.0.1` only (`BACKEND_HOST_PORT`) | Go HTTP server, and `/metrics` for Prometheus |
 | `postgres` | 5432 on `127.0.0.1` only (`POSTGRES_HOST_PORT`) | Device database, published for local inspection |
@@ -130,7 +176,7 @@ Outside `internal/`, **`backend/infrastructure/`** holds no Go code: the config 
 The backend uses host port 18080 rather than 8080, because 8080 is often already taken on development machines. Change it in `.env`.
 
 | Endpoint | Needs | Meaning |
-|---|---|---|
+| --- | --- | --- |
 | `GET /healthz` | public | 200 while the process is up (never checks dependencies) |
 | `GET /readyz` | public | 200 when the database answers, 503 otherwise |
 | `GET /api/measurements/latest` | `read:sensor` | The newest Measurement per Device and Quantity, e.g. `[{"device":"sensor","quantity":"temperature","value":26.4,"unit":"°C","measured_at":"…"}]`; `[]` before the first Poll |
@@ -147,7 +193,7 @@ The backend uses host port 18080 rather than 8080, because 8080 is often already
 **Identity service endpoints** (served by `identity`, through nginx on the console's origin):
 
 | Endpoint | Needs | Meaning |
-|---|---|---|
+| --- | --- | --- |
 | `POST /api/auth/login` | public | Sign in: `{"username","password"}`. Sets both session cookies and answers `{"username","perms":[…],"expires_at":"…"}` (`expires_at`: the access token's end). A wrong username or password is the same bare `401`; a missing field is `400` with `required`, a body that isn't a JSON object `400` `invalid_json` |
 | `POST /api/auth/refresh` | the refresh cookie | A new access token with the grants read again, and a new refresh token (the used one is refused from then on); the same answer as sign-in. Refused: a bare `401` that clears both cookies |
 | `POST /api/auth/logout` | public | Sign out: ends the refresh token and clears both cookies; bare `204` |
@@ -168,12 +214,12 @@ Every `/api/users` request checks the caller's grants in the identity service's 
 ### Test credentials and Capabilities
 
 | Username | Password | Preset | May |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `viewer` | `viewer-demo` (`SEED_VIEWER_PASSWORD`) | Viewer | every `read:*` Capability |
 | `operator` | `operator-demo` (`SEED_OPERATOR_PASSWORD`) | Operator | every `read:*` and `write:*` Capability |
-| `admin` | `IDENTITY_ADMIN_PASSWORD` in your `.env` (`make env` generates it) | Admin | everything an operator may, plus `read:users` and `write:users`; also signs in to the Django admin at http://localhost:13000/admin/ |
+| `admin` | `IDENTITY_ADMIN_PASSWORD` in your `.env` (`make env` generates it) | Admin | everything an operator may, plus `read:users` and `write:users`; also signs in to the Django admin at <http://localhost:13000/admin/> |
 
-These are **demo accounts**, created once by the identity service (passwords hashed with Django's default hasher) when they don't exist yet: a restart never undoes a revocation or a password change made in the admin. Change them for any real deployment. A preset is only a shortcut that creates grants; what a user may do is their grants alone. The admin is Django's own `is_staff`/`is_superuser` rather than a custom `is_platform_admin` flag, because the admin site already checks `is_staff`, and a second flag could disagree with it. The Capability catalog: `read:sensor`, `read:relay`, `read:thermocouple`, `read:events`, `read:device_status`, `write:relay`, `write:thresholds`, `write:reset`; the identity service adds `read:users` and `write:users` for managing users. There are no fan-speed Capabilities: the fans are relay Channels, seen with `read:relay` and switched with `write:relay`. `read:thermocouple` and `write:reset` are kept for planned features but nothing checks them yet.
+These are **demo accounts**, created once by the identity service (passwords hashed with Django's default hasher) when they don't exist yet: a restart never undoes a revocation or a password change made in the admin. Change them for any real deployment. A preset is only a shortcut that creates grants; what a user may do is their grants alone. The admin is Django's own `is_staff`/`is_superuser` rather than a custom `is_platform_admin` flag, because the admin site already checks `is_staff`, and a second flag could disagree with it. The Capability catalog: `read:sensor`, `read:relay`, `read:thermocouple`, `read:events`, `read:device_status`, `write:relay`, `write:thresholds`, `write:reset`; the identity service adds `read:users` and `write:users` for managing users. `read:fan_speed` and `write:fan_speed` capabilities are not present since variable fan speed is not implemented. Therefore, changing fan's mode or its rule from frontend depends on `read:relay` and `write:relay`. This decision was made because relay is directly related with fan.
 
 <a id="sessions-and-revocation"></a>**Sessions and revocation.** Signing in sets two **HttpOnly, `SameSite=Strict` cookies**: `plantwatch_session` (path `/api`), an RS256 access token valid for `ACCESS_TOKEN_TTL` (5 min), and `plantwatch_refresh` (path `/api/auth`), which ends the session 8 hours after sign-in (`REFRESH_TOKEN_TTL`; refreshing never extends it). The backend accepts only an access token the identity service signed for it (`iss` `plantwatch-identity`, `aud` `plantwatch-backend`, `token_type` `access`, unexpired), checked against the public key it reads at start (`JWT_PUBLIC_KEY_PATH`); it refuses to start without that key. The console refreshes the access token at 80% of its life, and after any `401` refreshes once and retries; a refreshed session reconnects the live updates quietly. **A revoked Capability is gone at the next refresh, so within 5 minutes**; signing out ends the refresh token at once, while an access token already issued lives out its minutes. Script on the page can never read it, and the WebSocket sends it on its upgrade. No valid session gets a bare `401`; a session without the route's Capability gets a bare `403`. Every state-changing request (`POST`, `PUT`, `PATCH`, `DELETE`) must carry an `Origin` whose host and port match the host it was sent to, or it gets a bare `403` (CSRF); the check runs before routing, so a state-changing request to an unknown path from elsewhere also answers `403`, not `404`. A sign-in body larger than 4 KB is refused unread (`400`, `invalid_json`). The live WebSocket is closed with code `4401` when its access token expires (the console refreshes, then reconnects). From the command line:
 
@@ -182,7 +228,7 @@ curl -s -c jar -H 'Origin: http://localhost:13000' -d '{"username":"operator","p
 curl -s -b jar http://localhost:13000/api/devices
 ```
 
-**Seeing a revocation take effect:** sign in to the console as `operator`; in http://localhost:13000/admin/ (as `admin`) open the user `operator`, tick **Revoke** on *Switch relays* (`write:relay`) and save. Within 5 minutes the console's relay buttons disappear without a reload, and a relay switch with that session gets `403`. For a quicker demo set `ACCESS_TOKEN_TTL=1m` in `.env` and run `docker compose up -d identity`. Every grant and revoke, with who did it and when, is in the admin's *Capability grants* list.
+**Seeing a revocation take effect:** sign in to the console as `operator`; in <http://localhost:13000/admin/> (as `admin`) open the user `operator`, tick **Revoke** on *Switch relays* (`write:relay`) and save. Within 5 minutes the console's relay buttons disappear without a reload, and a relay switch with that session gets `403`. For a quicker demo set `ACCESS_TOKEN_TTL=1m` in `.env` and run `docker compose up -d identity`. Every grant and revoke, with who did it and when, is in the admin's *Capability grants* list.
 
 Upgrading an older `.env`: `make env` appends the variables it lacks (`JWT_PUBLIC_KEY_PATH` and the identity ones). Leftover `JWT_SIGNING_KEY`, `JWT_TTL` and `PROMETHEUS_URL` lines are no longer read and can be deleted.
 
@@ -196,7 +242,7 @@ Known limits: sign-in has no rate limiting; `SESSION_COOKIE_SECURE` is `false` b
 ```
 
 | Error code (400) | Meaning |
-|---|---|
+| --- | --- |
 | `required` | A required parameter or field is missing (`field` names it) |
 | `invalid_timestamp` | A time isn't RFC 3339 (`field` names it) |
 | `window_not_increasing` | `from` is not before `to` |
@@ -205,7 +251,7 @@ Known limits: sign-in has no rate limiting; `SESSION_COOKIE_SECURE` is `false` b
 | `invalid_limit` | `limit` isn't a number from 1 to 200 (`field`: `limit`) |
 
 | Relay error code (`502`) | Meaning |
-|---|---|
+| --- | --- |
 | `relay_unreachable` | The relay card didn't answer, or too slowly |
 | `relay_rejected` | The relay card refused the write (a Modbus exception) |
 | `readback_mismatch` | The card answered, but reading the coil back shows the old state |
@@ -213,7 +259,7 @@ Known limits: sign-in has no rate limiting; `SESSION_COOKIE_SECURE` is `false` b
 **Event types.** Each Event has an Actor (a username, or `system`) and `details` by type: `relay_switched` `{channel, label, on}`; `relay_switch_failed` `{channel, label, wanted, error_code}`; `device_status_changed` `{from, to, last_error}` (Actor `system`); `fan_auto_switched` `{rule, channel, label, on, temperature, threshold}` (Actor `system`: a Fan control rule switched a fan, with the temperature that crossed its threshold; `rule` is absent from Events recorded before rules had ids); `fan_control_changed` `{rule, from: {mode, lower, upper}, to: {…}}` (who changed which rule, from what to what: the settings' history). Events are kept forever. Each stored Event is also one backend log line (`event_name` `event_recorded`, with `event_id`, `type`, `actor`, `device` and `details`), except a Device status change, which polling logs as it happens (`device status changed`, with its cause); follow both with `docker compose logs -f backend | grep -E 'event_recorded|device_status_changed'`. An operator's Event is written within the request; status Events go through a bounded queue (64), so a slow database never delays a Poll.
 
 | Device error code (`last_error`) | Meaning |
-|---|---|
+| --- | --- |
 | `timeout` | No answer within `MODBUS_REQUEST_TIMEOUT` |
 | `connection_failed` | Couldn't connect, or the connection was dropped mid-request |
 | `malformed_response` | The answer wasn't a valid Modbus response |
@@ -231,7 +277,7 @@ The Simulator (`modbus-sim`) is a separate process that hosts the simulated Devi
 Consecutive measurements must look like a real room: drifting, never jumping. The Sensor therefore follows a **bounded random walk**:
 
 | Parameter | Value |
-|---|---|
+| --- | --- |
 | Temperature range | 18–35 °C |
 | Humidity range | 30–80 % RH |
 | Start | Middle of each range: 26.5 °C, 55 % RH |
@@ -244,7 +290,7 @@ A background ticker updates the values under a lock; the Modbus server reads the
 ### Register map
 
 | Device | Port | Unit ID | Object | Address | Holds | Encoding |
-|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- |
 | Sensor | `MODBUS_SENSOR_PORT` (5020) | `MODBUS_SENSOR_UNIT_ID` (1) | Input register | 0 | Temperature | °C × 10, signed 16-bit two's complement (−12.3 °C → `0xFF85`) |
 | Sensor | 〃 | 〃 | Input register | 1 | Humidity | % RH × 10, unsigned |
 | Relay card | `MODBUS_RELAY_PORT` (5021) | `MODBUS_RELAY_UNIT_ID` (2) | Coil | 0–7 | Channels 1–8 | 1 = on, 0 = off; all off when the Simulator starts |
@@ -260,7 +306,7 @@ Reading an address outside the map returns `illegal data address`. Asking for an
 Each Device's public port is a **fault-injecting TCP proxy** in front of its Modbus server, so Faults are real bytes on the wire, not odd values. The admin API switches one Device's Fault:
 
 | Mode | What the proxy does | What the backend records |
-|---|---|---|
+| --- | --- | --- |
 | `none` | Passes everything through | — |
 | `drop` | Closes the connection instead of answering | `connection_failed` |
 | `delay` | Holds each response back by `delay_ms` (required, 1–60000; there is no default) | `timeout` once it exceeds the 500 ms request timeout; a short delay is just a slow Device |
@@ -296,7 +342,7 @@ The admin API follows the same response rules as the backend: the Fault as `{"mo
 The backend exposes Prometheus metrics at **`GET /metrics`** (unauthenticated). Prometheus scrapes it over the compose network every 5 s; nginx doesn't forward it, and the backend's own port is bound to 127.0.0.1. Every metric starts with `plantwatch_`, and labels only take bounded values:
 
 | Metric | What it counts |
-|---|---|
+| --- | --- |
 | `plantwatch_polls_total{device,outcome}` | Polls, `outcome` = `ok` or the error code (`timeout`, `connection_failed`, …) |
 | `plantwatch_poll_duration_seconds{device}` | How long each Poll took (histogram) |
 | `plantwatch_device_status{device,status}` | 1 for each Device's current status, 0 for the others |
@@ -309,7 +355,7 @@ The backend exposes Prometheus metrics at **`GET /metrics`** (unauthenticated). 
 
 Plus the client library's Go and process metrics.
 
-**Grafana** (http://localhost:13001) opens on the provisioned **Plant overview** dashboard: temperature and humidity, Device status, poll success and p95 latency, poll failures by reason, relay states, Fan control switches, live connections, dropped work, and HTTP rate and p95 per route. Anyone who can reach it may view; editing needs `GRAFANA_ADMIN_USER` (`admin`) with `GRAFANA_ADMIN_PASSWORD` from `.env` (generated by `make env`). The datasource and the dashboard come from files in `backend/infrastructure/grafana/`; the dashboard's Prometheus is a variable, so `backend/infrastructure/grafana/dashboards/plant-overview.json` imports into any Grafana. Prometheus's own UI is at http://localhost:9090 (2 days of data).
+**Grafana** (<http://localhost:13001>) opens on the provisioned **Plant overview** dashboard: temperature and humidity, Device status, poll success and p95 latency, poll failures by reason, relay states, Fan control switches, live connections, dropped work, and HTTP rate and p95 per route. Anyone who can reach it may view; editing needs `GRAFANA_ADMIN_USER` (`admin`) with `GRAFANA_ADMIN_PASSWORD` from `.env` (generated by `make env`). The datasource and the dashboard come from files in `backend/infrastructure/grafana/`; the dashboard's Prometheus is a variable, so `backend/infrastructure/grafana/dashboards/plant-overview.json` imports into any Grafana. Prometheus's own UI is at <http://localhost:9090> (2 days of data).
 
 **In the console**, each Device's line says how many of its Polls were answered in the last 5 minutes, e.g. "99.7 % of Polls answered in the last 5 minutes (Prometheus)". The backend asks Prometheus one fixed question for it (`GET /api/metrics/poll-success`, `read:device_status`; `PROMETHEUS_HOST` and `PROMETHEUS_HTTP_PORT` in `.env`), every 15 s; "Open the Grafana dashboard" in the header opens the dashboard. Until Prometheus has data the line says so, and if Prometheus can't be reached it says "Can't reach Prometheus."
 
@@ -332,6 +378,7 @@ To see it, sign in as `operator`, then `make backend-sweep FROM=25 TO=32 RATE=0.
 The backend already runs several rules; only the configuration limits them, to 1 rule driving 1 Channel. To allow more, raise `maxFanControlRules` (rules) and `maxChannelsPerRule` (Channels per rule) in `backend/internal/config/constants.go`. Then a rule driving several Channels repeats its id, and a Channel may carry several rules: `FAN_CONTROL_RULES=fan-1:1,fan-1:7,booster:7`. The API already lists every rule (`GET /api/fan-control`) and changes one (`PUT /api/fan-control/{rule}`); the console still shows only each rule's first fan, and a design for several rules is still to come.
 
 - **Rules sharing a Channel:** every rule in Auto decides on each fresh value; the Channel turns on if any asks for on, off if any asks for off. So overlapping Bands act as their narrower overlap: fan-1 at 27–30 °C and booster at 28–32 °C switch the shared fan on above 30 °C (fan-1) and off below 28 °C (booster). Two rules on one Channel **conflict** when some temperature is above one's Band and below the other's (fan-1 27–30 and booster 31–34 at 30.5 °C): a save that would make one is refused (`409` `rules_conflict`), and if the saved Bands of rules brought together in `.env` conflict, the backend refuses to start, with one `fan_control_rules_conflict` record on stderr naming the Channel and both rules' Bands.
+
 
 ## Assumptions
 
@@ -366,7 +413,7 @@ A React + TypeScript app built with Vite and served by nginx. The browser talks 
 **Look.** One centred column under a centred header, with clearly rounded containers (12 px), softer controls (8 px) and pill-shaped state chips. Behind every screen, the sign-in page included, sits a faint wiring drawing (a relay contact, a temperature sensor, a fan and its ground), barely darker than the page in each theme; containers are solid, so no text sits on it, and it's hidden when the system asks for more contrast.
 
 | State | What you see |
-|---|---|
+| --- | --- |
 | Header | Centred: "Control Room", "Welcome, operator", the status line and the Grafana link. **Sign out** is a button in the top-right corner, just left of the theme switch |
 | Relays | One tile per Channel: label and its state: a green "On" (with a green top edge), a grey "Off", or a hatched "Unknown" while the card isn't Online. A Channel a Fan control rule in Auto drives shows a blue "Auto" and "Fan control switches it" instead of a button. "Turn on"/"Turn off" switches it; "Switching…" until the card confirms, and the tile changes only then. A failure stays in the tile, e.g. "Couldn't switch: the relay card didn't answer." Without `write:relay` the tiles show label and state only, with no buttons |
 | Fan control | Under the instruments: the Mode as a chip (blue "Auto", grey "Manual"; amber "Holding" beside it when there's no fresh temperature), "Fan 1 turns on above 30.0 °C and off below 27.0 °C.", a gauge of 18–35 °C with the Band shaded and a needle at the live temperature, and "Fan 1 is on/off". Without a fresh temperature the needle is dashed and "Holding: no fresh temperature." shows. "Change settings" (only with `write:thresholds`) opens the **Fan control settings** dialog: Mode, "Turn on above" and "Turn off below", "Save changes" and "Cancel". A refused value is explained under its field, and the "someone else changed it" question appears inside the dialog. Esc or Cancel closes it without saving, and focus returns to "Change settings" |
@@ -401,7 +448,7 @@ The typeface is **B612** (designed for Airbus cockpit displays), bundled with th
 Each system has its own Makefile (`backend/`, `frontend/`, `identity/`). The root Makefile runs any of their targets as `<system>-<target>`, and they mix in one call: `make backend-test frontend-lint identity-test`. Nothing has a default: a target stops with a message naming what it needs.
 
 | Target | Does |
-|---|---|
+| --- | --- |
 | `make env` | Create `.env` from `.env.example` with generated secrets (never overwrites; appends variables an existing `.env` lacks) |
 | `make up` / `make down` | Build and start / stop the stack |
 | `make test` | Every system's tests: `backend-test`, `frontend-test`, `identity-test` |
