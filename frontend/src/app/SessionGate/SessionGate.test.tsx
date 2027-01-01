@@ -55,7 +55,7 @@ const sessionCases: SessionCase[] = [
     name: "without a session, the sign-in screen and nothing else",
     me: [signedOut],
     steps: [
-      { shows: ["Control Room", "Username", "Password", "Sign in"], hides: ["26.0", "Sign out"] },
+      { shows: ["Plantwatch", "Username", "Password", "Sign in"], hides: ["26.0", "Sign out"] },
     ],
   },
   {

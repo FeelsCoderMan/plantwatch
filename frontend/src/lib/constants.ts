@@ -25,7 +25,7 @@ export const MS_PER_MINUTE = 60 * MS_PER_SECOND;
 export const DECIMALS = 1;
 
 // The console's name, at the top of every screen.
-export const APP_TITLE = "Control Room";
+export const APP_TITLE = "Plantwatch";
 
 // The tablet size limit as a media query, for layouts that change in code,
 // not only in CSS; the same width as --below-tablet in src/styles/sizes.css.
