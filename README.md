@@ -25,6 +25,7 @@ An operator console and Go backend for simulated industrial devices on Modbus TC
 - [Known limitations](#known-limitations)
 - [Roadmap](#roadmap)
 - [AI usage](AI_USAGE.md)
+- [License](#license)
 
 ## Short Description
 
@@ -526,3 +527,7 @@ Not built yet, and how each would be done:
 | Alerting, Modbus RTU, tracing, a Device health score | Not designed yet |
 
 Variable fan speed is out of scope: the fans stay on/off relay Channels. It would need commanded and feedback speed registers, its own Capabilities, a temperature curve for Auto, and a way to surface a lasting mismatch.
+
+## License
+
+[PolyForm Noncommercial 1.0.0](LICENSE): you may use, change and share Plantwatch for any noncommercial purpose. Commercial use is not allowed.
