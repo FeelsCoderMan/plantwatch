@@ -2,6 +2,11 @@
 
 An operator console and Go backend for simulated industrial devices on Modbus TCP: live values, relay control and automatic fan control.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.png">
+  <img alt="The Plantwatch dashboard: Device status, live temperature and humidity, Fan control and the relays" src="docs/images/dashboard-light.png">
+</picture>
+
 **Contents:**
 
 - [Short Description](#short-description)
