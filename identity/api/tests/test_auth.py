@@ -82,9 +82,14 @@ def test_signing_in_answers_who_with_what_until_when(client: Client, operator: U
 @pytest.mark.parametrize(
     ("name", "path", "max_age"),
     [
-        pytest.param("plantwatch_session", "/api", 300, id="the access cookie: whole API, 5 minutes"),
         pytest.param(
-            "plantwatch_refresh", "/api/auth", 28800, id="the refresh cookie: sign-in paths only, 8 hours"
+            "plantwatch_session", "/api", 300, id="the access cookie: whole API, 5 minutes"
+        ),
+        pytest.param(
+            "plantwatch_refresh",
+            "/api/auth",
+            28800,
+            id="the refresh cookie: sign-in paths only, 8 hours",
         ),
     ],
 )
@@ -259,7 +264,10 @@ def test_logging_out_clears_both_cookies(client: Client, operator: User) -> None
     answer = client.post(LOGOUT)
 
     assert answer.status_code == 204
-    assert (cookie(client, "plantwatch_session").value, cookie(client, "plantwatch_refresh").value) == ("", "")
+    assert (
+        cookie(client, "plantwatch_session").value,
+        cookie(client, "plantwatch_refresh").value,
+    ) == ("", "")
 
 
 def test_me_answers_from_the_access_cookie(client: Client, operator: User) -> None:
@@ -295,7 +303,10 @@ def test_me_without_a_valid_access_token_is_401(
 def test_cookies_are_secure_when_configured(client: Client, operator: User) -> None:
     sign_in(client)
 
-    assert (cookie(client, "plantwatch_session")["secure"], cookie(client, "plantwatch_refresh")["secure"]) == (
+    assert (
+        cookie(client, "plantwatch_session")["secure"],
+        cookie(client, "plantwatch_refresh")["secure"],
+    ) == (
         True,
         True,
     )

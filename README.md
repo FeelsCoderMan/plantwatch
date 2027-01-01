@@ -23,6 +23,7 @@ An operator console and Go backend for simulated industrial devices on Modbus TC
 - [Logs](#logs)
 - [Running the tests](#running-the-tests)
 - [Known limitations](#known-limitations)
+- [Roadmap](#roadmap)
 - [AI usage](AI_USAGE.md)
 
 ## Short Description
@@ -507,6 +508,21 @@ make lint     # golangci-lint (incl. the layer rules); the frontend's type-check
 - **No self-service password change, and no forced change at first sign-in.** An admin sets a new user's first password and tells them; a reset works the same way.
 - **User management is platform-wide.** `read:users` and `write:users` cover every user. They stay separate Capabilities so a later organisation scope (team leaders managing their own team's users) can build on them.
 - **The username `catalog` is reserved**: `/api/users/catalog` would otherwise hide that user's own path.
-- **Fan control rules only cool and only read the Sensor's temperature.** A heater rule (on below, off above) would need a direction on each rule, and a second input (such as a thermocouple) a source; neither is configurable yet.
+- **Fan control rules only cool and only read the Sensor's temperature.** A heater rule (on below, off above) would need a direction on each rule, and a second input (such as a [thermocouple](#roadmap)) a source; neither is configurable yet.
 - **One Fan control rule for now** ([To extend](#to-extend-several-rules)); the console designed for several rules is parked.
 - **The simulated room is open loop:** the fan doesn't cool it, so a temperature sweep behaves the same every time.
+
+## Roadmap
+
+Not built yet, and how each would be done:
+
+| Item | Approach |
+|---|---|
+| Automated test for mixed Capabilities | Every route already checks its own Capability. Next: seed users holding some but not all write Capabilities, test one control endpoint `200` and another `403`, and filter the live stream per message by Capability |
+| Thermocouple module | A two-input module in the Simulator, polled on the same `polling.Loop`, charted, gated by `read:thermocouple`; a disconnected input shows its own fault state |
+| Remote reset | A separate `reset-sim` process with a small TCP protocol; `write:reset` after confirming; the Device's data turns Unknown until it recovers; each reset is an Event |
+| Faster first render | Downsample the Trend, or draw it after the first paint |
+| Measurement retention | A job deleting Measurements older than a configured age |
+| Alerting, Modbus RTU, tracing, a Device health score | Not designed yet |
+
+Variable fan speed is out of scope: the fans stay on/off relay Channels. It would need commanded and feedback speed registers, its own Capabilities, a temperature curve for Auto, and a way to surface a lasting mismatch.
